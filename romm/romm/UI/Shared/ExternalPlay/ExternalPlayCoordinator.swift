@@ -64,6 +64,9 @@ final class ExternalPlayCoordinator {
     /// screen has cleared its own "launching" state.
     private(set) var handoffRomId: Int?
 
+    /// The launch step an alert button started, so tests can await it.
+    private(set) var backgroundLaunch: Task<Void, Never>?
+
     private(set) var playTarget: PlayTarget
 
     private let logger = Logger.emulator
@@ -199,7 +202,7 @@ final class ExternalPlayCoordinator {
         // landing in the gap before it runs sees the guard in `play()` and backs
         // off instead of running alongside this.
         isLaunching = true
-        Task { [weak self] in
+        backgroundLaunch = Task { [weak self] in
             guard let self else { return }
             defer { self.isLaunching = false }
             await step(self, resolved, target)

@@ -101,21 +101,6 @@ struct ExternalPlayCoordinatorTests {
         return coordinator
     }
 
-    /// Polls an observable condition instead of sleeping a fixed amount, since
-    /// `confirmAlreadyInTarget()`/`copyToTargetAgain()` finish their work on a
-    /// detached `Task` the test cannot await directly. Bounded, so a regression
-    /// that never flips the condition fails the test instead of hanging it.
-    private func waitUntil(
-        timeout: TimeInterval = 2,
-        _ condition: () -> Bool
-    ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() && Date() < deadline {
-            await Task.yield()
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
-    }
-
     // MARK: - play()
 
     @Test func playForAPasteboardTargetAlreadyCopiedOnceAsksBeforeRelaunching() async {
@@ -172,7 +157,7 @@ struct ExternalPlayCoordinatorTests {
 
         #expect(coordinator.relaunchConfirmation == nil)
         #expect(handoffStore.handedOff.contains(1))
-        await waitUntil { !coordinator.isLaunching }
+        await coordinator.backgroundLaunch?.value
         #expect(launcher.launchedGameIdentifiers == ["manic-id-1"])
         #expect(launcher.launchedPlatformSlugs == ["gba"])
         #expect(coordinator.errorMessage == nil)
@@ -192,7 +177,7 @@ struct ExternalPlayCoordinatorTests {
 
         coordinator.confirmAlreadyInTarget()
 
-        await waitUntil { coordinator.pasteboardHandoff != nil }
+        await coordinator.backgroundLaunch?.value
         // The failed deep link forgets the old handoff before starting a new
         // one, so the ROM ends up not handed off but copied to the pasteboard
         // again, which is the observable shape of "a new handover started".
@@ -298,7 +283,7 @@ struct ExternalPlayCoordinatorTests {
         _ = await coordinator.play(romId: rom.id)
 
         coordinator.continueAfterHandoffIntro()
-        await waitUntil { coordinator.openInItem != nil }
+        await coordinator.backgroundLaunch?.value
 
         #expect(coordinator.handoffIntro == nil)
         #expect(coordinator.openInItem != nil)
