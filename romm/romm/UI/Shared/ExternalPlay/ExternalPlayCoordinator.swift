@@ -64,9 +64,6 @@ final class ExternalPlayCoordinator {
     /// screen has cleared its own "launching" state.
     private(set) var handoffRomId: Int?
 
-    /// The launch step an alert button started, so tests can await it.
-    private(set) var backgroundLaunch: Task<Void, Never>?
-
     private(set) var playTarget: PlayTarget
 
     private let logger = Logger.emulator
@@ -148,31 +145,34 @@ final class ExternalPlayCoordinator {
 
     /// The user confirmed this ROM already made it into the target's library,
     /// so deep link straight in and remember it as handed off from now on.
-    func confirmAlreadyInTarget() {
-        guard let confirmation = relaunchConfirmation else { return }
+    @discardableResult
+    func confirmAlreadyInTarget() -> Task<Void, Never>? {
+        guard let confirmation = relaunchConfirmation else { return nil }
         relaunchConfirmation = nil
         handoffStore.markHandedOff(romId: confirmation.romId, to: confirmation.targetID)
-        launchInBackground(romId: confirmation.romId, targetID: confirmation.targetID) { coordinator, resolved, target in
+        return launchInBackground(romId: confirmation.romId, targetID: confirmation.targetID) { coordinator, resolved, target in
             await coordinator.relaunch(romId: confirmation.romId, resolved: resolved, target: target)
         }
     }
 
     /// The user said the ROM is not in the target yet, so copy it over again.
-    func copyToTargetAgain() {
-        guard let confirmation = relaunchConfirmation else { return }
+    @discardableResult
+    func copyToTargetAgain() -> Task<Void, Never>? {
+        guard let confirmation = relaunchConfirmation else { return nil }
         relaunchConfirmation = nil
-        launchInBackground(romId: confirmation.romId, targetID: confirmation.targetID) { coordinator, resolved, target in
+        return launchInBackground(romId: confirmation.romId, targetID: confirmation.targetID) { coordinator, resolved, target in
             await coordinator.handOver(romId: confirmation.romId, resolved: resolved, target: target)
         }
     }
 
     /// The user read the intro, so hand the ROM over and never show it again
     /// for this target.
-    func continueAfterHandoffIntro() {
-        guard let intro = handoffIntro else { return }
+    @discardableResult
+    func continueAfterHandoffIntro() -> Task<Void, Never>? {
+        guard let intro = handoffIntro else { return nil }
         handoffIntro = nil
         handoffStore.markHandoffIntroSeen(for: intro.targetID)
-        launchInBackground(romId: intro.romId, targetID: intro.targetID) { coordinator, resolved, target in
+        return launchInBackground(romId: intro.romId, targetID: intro.targetID) { coordinator, resolved, target in
             await coordinator.handOver(romId: intro.romId, resolved: resolved, target: target)
         }
     }
@@ -190,19 +190,21 @@ final class ExternalPlayCoordinator {
 
     /// Runs a launch step that an alert button kicked off, once the target is
     /// installed and the ROM is on disk.
+    ///
+    /// - Returns: the running step, nil when it never started.
     private func launchInBackground(
         romId: Int,
         targetID: ExternalEmulatorID,
         _ step: @escaping (ExternalPlayCoordinator, ResolvedDownloadedROM, any PExternalEmulator) async -> Void
-    ) {
+    ) -> Task<Void, Never>? {
         let target = targetID.emulator
-        guard installedOrError(target) else { return }
-        guard let resolved = downloadedOrError(romId: romId, target: target) else { return }
+        guard installedOrError(target) else { return nil }
+        guard let resolved = downloadedOrError(romId: romId, target: target) else { return nil }
         // Set synchronously, before the Task even gets scheduled, so a Play tap
         // landing in the gap before it runs sees the guard in `play()` and backs
         // off instead of running alongside this.
         isLaunching = true
-        backgroundLaunch = Task { [weak self] in
+        return Task { [weak self] in
             guard let self else { return }
             defer { self.isLaunching = false }
             await step(self, resolved, target)

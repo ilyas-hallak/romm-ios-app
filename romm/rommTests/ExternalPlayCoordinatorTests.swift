@@ -140,7 +140,8 @@ struct ExternalPlayCoordinatorTests {
 
     // MARK: - confirmAlreadyInTarget()
 
-    @Test func confirmAlreadyInTargetWithASuccessfulLaunchMarksHandedOffAndLaunches() async {
+    @Test(.timeLimit(.minutes(1)))
+    func confirmAlreadyInTargetWithASuccessfulLaunchMarksHandedOffAndLaunches() async {
         let localROMs = FakeLocalROMs()
         localROMs.addROM(id: 1)
         let handoffStore = FakeHandoffStore()
@@ -153,18 +154,19 @@ struct ExternalPlayCoordinatorTests {
             romId: 1, targetID: .manicEmu, appName: "Manic EMU"
         )
 
-        coordinator.confirmAlreadyInTarget()
+        let launch = coordinator.confirmAlreadyInTarget()
 
         #expect(coordinator.relaunchConfirmation == nil)
         #expect(handoffStore.handedOff.contains(1))
-        await coordinator.backgroundLaunch?.value
+        await launch?.value
         #expect(launcher.launchedGameIdentifiers == ["manic-id-1"])
         #expect(launcher.launchedPlatformSlugs == ["gba"])
         #expect(coordinator.errorMessage == nil)
         #expect(coordinator.pasteboardHandoff == nil)
     }
 
-    @Test func confirmAlreadyInTargetWithARejectedLaunchForgetsAndHandsOverAgain() async {
+    @Test(.timeLimit(.minutes(1)))
+    func confirmAlreadyInTargetWithARejectedLaunchForgetsAndHandsOverAgain() async {
         let localROMs = FakeLocalROMs()
         _ = localROMs.addRealGBARom(id: 2)
         let handoffStore = FakeHandoffStore()
@@ -175,9 +177,7 @@ struct ExternalPlayCoordinatorTests {
             romId: 2, targetID: .manicEmu, appName: "Manic EMU"
         )
 
-        coordinator.confirmAlreadyInTarget()
-
-        await coordinator.backgroundLaunch?.value
+        await coordinator.confirmAlreadyInTarget()?.value
         // The failed deep link forgets the old handoff before starting a new
         // one, so the ROM ends up not handed off but copied to the pasteboard
         // again, which is the observable shape of "a new handover started".
@@ -277,13 +277,13 @@ struct ExternalPlayCoordinatorTests {
         #expect(coordinator.openInItem == nil)
     }
 
-    @Test func continueAfterHandoffIntroRemembersItAndOpensTheMenu() async {
+    @Test(.timeLimit(.minutes(1)))
+    func continueAfterHandoffIntroRemembersItAndOpensTheMenu() async {
         let handoffStore = FakeHandoffStore()
         let (coordinator, rom) = makeRetroArchCoordinator(handoffStore: handoffStore)
         _ = await coordinator.play(romId: rom.id)
 
-        coordinator.continueAfterHandoffIntro()
-        await coordinator.backgroundLaunch?.value
+        await coordinator.continueAfterHandoffIntro()?.value
 
         #expect(coordinator.handoffIntro == nil)
         #expect(coordinator.openInItem != nil)
