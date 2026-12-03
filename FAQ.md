@@ -1,4 +1,8 @@
+<img src="https://ilyashallak.de/romm-app-icon.png" alt="RomM app icon" width="96">
+
 # Frequently Asked Questions
+
+Also online, with a table of contents: [ilyashallak.de/romm/guide](https://ilyashallak.de/romm/guide)
 
 ## Getting started
 
