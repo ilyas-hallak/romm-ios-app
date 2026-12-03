@@ -1,4 +1,8 @@
+<img src="https://ilyashallak.de/romm-app-icon.png" alt="RomM app icon" width="96">
+
 # Frequently Asked Questions
+
+Also online, with a table of contents: [ilyashallak.de/romm/guide](https://ilyashallak.de/romm/guide)
 
 ## Getting started
 
@@ -107,13 +111,37 @@ You can force one under **Settings > Emulator Engine**.
 Connect a physical controller and the on-screen skin disappears on its own.
 While it is hidden you can drag the game up and down with one finger to place it where you want it, and set its size in the in-game menu.
 
+### Can I play with another emulator app instead?
+
+Yes, with **Delta**, **Manic EMU**, **Provenance** or **RetroArch**.
+Go to **Settings > Emulator Engine**, tap **Add an emulator app** and follow the steps: pick the app, install it if needed, and choose its save folder.
+In the App Store version the entry is called **Emulator App**.
+From then on **Play** hands the game to that app.
+
+The first hand-over works a little differently per app, the setup tells you what to expect.
+Some take the game from the share sheet, others get it from the clipboard and you paste it there once.
+After that the game opens there straight away.
+
+The save folder is optional, but with it the app's saves can be synced back to your server, see **Are saves from my emulator app synced too?**
+
+![Emulator settings with the Play with picker and RetroArch added as an emulator app](https://ilyashallak.de/media/romm-guide-emulator-settings.png)
+
 ### Can I play on my TV?
 
 Yes.
-Connect the phone to a TV, by cable or screen mirroring, and **Play on TV** appears in the in-game menu.
+Connect the phone to a TV, by cable or with **Screen Mirroring** from Control Center.
+The app cannot start mirroring by itself, that step is always yours.
 
-The game then renders at the TV's resolution instead of being a mirrored phone screen.
-You can also dim the phone while playing, which saves battery and is nicer in a dark room.
+Then open **Settings > Play on TV**, it shows up once **In-App Emulator** is on:
+
+- **Play on TV** sends just the game, full screen at the TV's resolution, instead of mirroring the phone.
+- **Dim phone screen** turns the phone dark while the game is on the TV and a controller is connected. A tap brings it back.
+- **Phone as Controller** shows the game only on the TV and turns the phone into the touch controls.
+
+![Play on TV settings with the options Play on TV, Dim phone screen and Phone as Controller](https://ilyashallak.de/media/romm-guide-play-on-tv.png)
+
+A cable has almost no lag, AirPlay adds roughly 100 ms.
+For fast games, a USB-C to HDMI adapter is the better choice.
 
 ## Save games
 
@@ -138,9 +166,54 @@ There is an **Undo Load** as well, for when you loaded a state and lost what you
 ### Are my saves synced with the server?
 
 Not unless you turn it on.
-Cloud sync is off by default and can be enabled in **Settings**.
+Go to **Settings** and switch on **Cloud Save Sync**.
+The switch shows up once **In-App Emulator** is on.
 
-With it on, saves are pulled before a game starts and pushed back afterwards, so the same game continues on another device.
+![The Cloud Save Sync switch in Settings](https://ilyashallak.de/media/romm-guide-settings-cloud-save-sync.png)
+
+With it on, the app syncs your saves and save states with your RomM server:
+
+1. Before a game starts, it pulls the newest save from the server.
+2. When you stop playing, it pushes your save back.
+
+So you can stop on your iPhone and continue on your iPad, or on any other device connected to your server.
+
+### Where can I see what is synced?
+
+Tap your profile picture on **Home** and open **Save Sync**.
+It shows what the server has, which device you are registered as, and what **Sync Now** would do.
+Nothing changes until you tap it.
+
+![The account menu with Save Sync, Settings, RetroAchievements and Help](https://ilyashallak.de/media/romm-guide-account-menu.png)
+
+### Will a save I uploaded in the RomM web UI show up in the app?
+
+Yes.
+The app takes the newest save for a game, no matter which client uploaded it.
+It replaces your local save when it is newer, or when your local save is empty.
+
+An empty save never replaces a real one, in either direction.
+So a game you have not played yet on this device cannot wipe your progress on the server.
+
+### The app says there is a save conflict
+
+A conflict means the save changed on this device and on the server since the last sync, for example because you played the same game on two devices.
+The app cannot know which one you want, so it asks.
+
+Tap **Resolve** in the game's sync sheet or in **Save Sync**.
+You see both versions with date, size and device, and pick one:
+
+- **Keep This Device** uploads your local save.
+- **Keep Server** replaces your local save with the server's.
+
+The version you do not keep is backed up on this device first, so nothing is lost.
+
+### Are saves from my emulator app synced too?
+
+Yes, if you chose a save folder when you set up the app under **Settings > Emulator Engine**.
+**Save Sync** then reads that folder and uploads a save when it is newer than what the server has.
+
+The app only reads from that folder, it never writes to it.
 
 ### Can I use my saves with RetroArch or another emulator?
 
@@ -167,11 +240,46 @@ Disconnect the keyboard and try again.
 
 If your controller uses the Nintendo layout, where A and B are swapped compared to Xbox, turn on the face button swap under **Settings > Emulator Engine**.
 
+### Can two people play together?
+
+Yes, in games that support two players.
+Go to **Settings > Second Controller**, it shows up once **In-App Emulator** is on.
+
+Player two can use:
+
+- **A second gamepad.** Pair it in the iOS Bluetooth settings or plug it in. The order they connect in is the order they play in.
+- **A second phone.** Turn on **Phone as Second Controller**. The other phone needs the RomM app and the same Wi-Fi, nothing else. It does not have to be signed in.
+
+![Second Controller settings with gamepads, Phone as Second Controller and Play as Controller](https://ilyashallak.de/media/romm-guide-second-controller.png)
+
+### How do I use my phone as a controller?
+
+On the phone that should be the controller, open **Settings > Second Controller** and tap **Play as Controller**.
+If the app is not set up yet, you find **Play as Controller** on the welcome screen too, no sign-in needed.
+
+On the other device, switch on **Phone as Second Controller** and start a game.
+Both have to be on the same Wi-Fi.
+
 ### Can I change how the on-screen controls look?
 
 Yes, the native engine takes Delta controller skins.
 Go to **Settings > Controller Skins** and import one from a file or a URL, then pick it per system.
 A new skin applies the next time you start a game.
+
+## RetroAchievements
+
+### How do I see my RetroAchievements?
+
+Tap your profile picture on **Home** and open **RetroAchievements**.
+Enter your username from retroachievements.org, which is not your RomM login.
+There is no password, your RomM server looks your progress up with its own key.
+
+![RetroAchievements screen with the username field](https://ilyashallak.de/media/romm-guide-retroachievements.png)
+
+Your earned achievements then show on each game's page.
+Use **Refresh progress** after playing to update them.
+
+The server cannot unlink an account, so the name can be changed later but not removed.
 
 ## Things you might not have found
 
