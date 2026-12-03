@@ -19,6 +19,17 @@ The five tabs are the whole app:
 **Downloads** shows everything stored on this device, grouped by system, with how much space it takes.
 **Search** looks through your whole library at once.
 
+### How do I connect to my server?
+
+Enter your server's address on the setup screen, for example `https://romm.example.com` or a local one like `http://192.168.1.10:8080`.
+Then tap **Sign in with Browser** and approve this device in the browser that opens.
+No password is typed into the app.
+
+Under **Other sign-in options** you can also sign in:
+
+- with your **username and password**,
+- or with an **API token** from your RomM server settings, typed in or scanned as a QR code.
+
 ### How do I play games in the app?
 
 Open **Settings** and turn on **In-App Emulator**.
@@ -81,6 +92,66 @@ What fails is loading the games of a single platform.
 This is usually a reverse proxy cutting off a large response, or a server that is still scanning.
 Try a platform with only a few games.
 If that one loads and a big one does not, the size of the response is the problem, and the proxy timeout or body limit is worth a look.
+
+### Can the app use my home address at home and a public one on the go?
+
+Yes.
+Open **Settings**, tap **Alternative URL** under **RomM account** and enter the second address.
+Whenever the server URL cannot be reached, the app switches to the alternative one.
+Leave it empty to always use the server URL.
+
+### How do I sign out or connect to a different server?
+
+Open **Settings** and scroll to **RomM account**.
+
+- **Logout** signs you out.
+- **Reset Configuration** deletes all settings, including your server and credentials, and takes you back to the setup screen.
+
+## Your library
+
+### How do I make my own collections?
+
+Open the **Collections** tab and tap **Add**.
+Give the collection a name, optionally a description, and choose whether it is public or private.
+Public collections are visible to everyone on your server, private ones only to you.
+
+To put a game in a collection, open the game and tap the folder button next to the favorite heart.
+
+The tab also shows **Virtual Collections**, which your server builds by itself.
+
+### Can I add games to my server from the phone?
+
+Yes.
+Tap your profile picture on **Home**, open **Add ROM**, pick the file and the platform it belongs to.
+After the upload the server scans the file and adds it to your library.
+
+You can also share a ROM file from another app, such as Files, straight to RomM.
+**Uploads** in the same menu shows what is still on its way.
+
+### How do I scan my library for new games?
+
+Tap your profile picture on **Home** and open **Library Scan**.
+Scan all platforms, or pick single ones to keep the scan short.
+
+The entry only shows up if your RomM account is allowed to run server tasks, usually an admin account.
+
+## Downloads and other devices
+
+### Do downloads continue in the background?
+
+Yes, downloads keep going while the app is in the background or closed.
+They stop if you force quit the app from the app switcher.
+
+The **Downloads** tab shows a badge with the number of active downloads.
+Open the download queue there to follow progress, cancel or retry a download.
+
+### Can I send games to a handheld or another device?
+
+Yes, to any device you can reach over SFTP, for example a handheld running Linux.
+Open the game and tap **Send to Device**.
+
+The first time, tap **Add Remote Device** and enter a name, the host name or IP address, the port and your login, either a password or a private key.
+Then pick the target folder on the device and send the game.
 
 ## Playing games
 
