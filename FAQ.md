@@ -19,6 +19,8 @@ The five tabs are the whole app:
 **Downloads** shows everything stored on this device, grouped by system, with how much space it takes.
 **Search** looks through your whole library at once.
 
+![The Home tab with Continue Playing and Recently Added, and the tab bar at the bottom](https://ilyashallak.de/media/romm-guide-home.png)
+
 ### How do I connect to my server?
 
 Enter your server's address on the setup screen, for example `https://romm.example.com` or a local one like `http://192.168.1.10:8080`.
@@ -256,6 +258,8 @@ It shows what the server has, which device you are registered as, and what **Syn
 Nothing changes until you tap it.
 
 ![The account menu with Save Sync, Settings, RetroAchievements and Help](https://ilyashallak.de/media/romm-guide-account-menu.png)
+
+![The Save Sync screen showing this device with saves to upload and download, emulator apps and the Sync Now button](https://ilyashallak.de/media/romm-guide-save-sync.png)
 
 ### Will a save I uploaded in the RomM web UI show up in the app?
 
