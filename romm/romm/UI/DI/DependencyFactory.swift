@@ -201,7 +201,9 @@ class DefaultDependencyFactory: PDependencyFactory {
         SFTPDevicesViewModel()
     }
     
-    static let shared = DefaultDependencyFactory()
+    // Its state is main actor isolated, so the class is Sendable and the
+    // singleton can serve as a default argument in nonisolated contexts.
+    nonisolated static let shared = DefaultDependencyFactory()
     
     // MARK: - Repositories (Singletons)
     
