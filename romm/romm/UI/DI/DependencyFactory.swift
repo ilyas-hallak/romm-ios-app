@@ -201,7 +201,14 @@ class DefaultDependencyFactory: PDependencyFactory {
         SFTPDevicesViewModel()
     }
     
-    static let shared = DefaultDependencyFactory()
+    /// All of this factory's mutable state lives behind `@MainActor` (the
+    /// module-wide default), so the class is safely `Sendable` and this `let`
+    /// can be read without actor isolation. `nonisolated` just lets the
+    /// singleton be named as a default argument from a nonisolated
+    /// declaration, e.g. `init(factory: PDependencyFactory = .shared)`; every
+    /// actual repository, service and use case it hands out still requires
+    /// the main actor to use.
+    nonisolated static let shared = DefaultDependencyFactory()
     
     // MARK: - Repositories (Singletons)
     
