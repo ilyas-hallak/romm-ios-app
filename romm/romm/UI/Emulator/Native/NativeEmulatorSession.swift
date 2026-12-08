@@ -252,8 +252,8 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
 
     private(set) var isFastForwarding = false
 
-    private lazy var teardown = EmulatorCoreTeardown { [logger] in
-        logger.error("Core still stopping after 5 s, left running in the background")
+    private lazy var teardown = EmulatorCoreTeardown { [logger] timeout in
+        logger.error("Core still stopping after \(timeout) s, left running in the background")
     }
 
     /// Tokens of the audio session observers, kept so `stop()` can remove them:
@@ -449,10 +449,13 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         }
         audioObservers.removeAll()
         guard let core = emulatorCore else { return }
-        // No pause first: `stop()` ends the game loop itself and only then
-        // writes the battery, so the save cannot race an in-flight frame.
-        // Capturing `self` keeps the session and its core alive until then.
-        teardown.run({ core.stop() }, then: {
+        // The pause goes through DeltaCore's own queue, so a pause it queued in
+        // `viewDidDisappear` cannot slip in after `stop()` and wait for a frame
+        // forever. Capturing `self` keeps the session and its core alive until then.
+        teardown.run({ [viewController] in
+            viewController.pauseEmulation()
+            core.stop()
+        }, then: {
             guard pushesBattery else { return }
             self.pushBatteryAfterStop()
         })

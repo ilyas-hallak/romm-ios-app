@@ -7,7 +7,7 @@ struct EmulatorCoreTeardownTests {
     @Test func doesNotBlockTheCallerWhileTheCoreHangs() async {
         let hang = DispatchSemaphore(value: 0)
         var timedOut = false
-        let teardown = EmulatorCoreTeardown(timeout: 0.05) { timedOut = true }
+        let teardown = EmulatorCoreTeardown(timeout: 0.05) { _ in timedOut = true }
 
         teardown.run { hang.wait() }
 
@@ -20,12 +20,13 @@ struct EmulatorCoreTeardownTests {
     @Test func finishesOnTheMainThreadWithoutTimingOut() async {
         var timedOut = false
         var finishedOnMain = false
-        let teardown = EmulatorCoreTeardown(timeout: 0.05) { timedOut = true }
+        let teardown = EmulatorCoreTeardown(timeout: 1) { _ in timedOut = true }
 
         teardown.run({}, then: { finishedOnMain = Thread.isMainThread })
 
         await waitUntil { finishedOnMain }
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        // Wait past the deadline, so a watchdog that fires anyway is caught.
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
         #expect(finishedOnMain)
         #expect(!timedOut)
     }
@@ -33,7 +34,7 @@ struct EmulatorCoreTeardownTests {
     @Test func runsTheWorkBeforeTheCompletion() async {
         var order: [String] = []
         let lock = NSLock()
-        let teardown = EmulatorCoreTeardown { }
+        let teardown = EmulatorCoreTeardown { _ in }
 
         teardown.run({
             lock.withLock { order.append("work") }

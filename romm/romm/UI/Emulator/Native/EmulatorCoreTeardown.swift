@@ -6,7 +6,7 @@ import Foundation
 struct EmulatorCoreTeardown {
     var queue = DispatchQueue(label: "de.ilyashallak.romm.emulatorCoreTeardown", qos: .userInitiated)
     var timeout: TimeInterval = 5
-    var onTimeout: () -> Void
+    var onTimeout: (TimeInterval) -> Void
 
     /// Runs `work` on the queue and `completion` back on the main thread. Both
     /// closures keep what they capture alive until the core is really gone.
@@ -19,8 +19,8 @@ struct EmulatorCoreTeardown {
                 completion()
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [onTimeout] in
-            if !state.isFinished { onTimeout() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [onTimeout, timeout] in
+            if !state.isFinished { onTimeout(timeout) }
         }
     }
 }
