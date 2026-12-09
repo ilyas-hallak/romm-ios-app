@@ -363,14 +363,17 @@ final class SaveSyncRunner: PSaveSyncRunner {
     /// on their own, through the same `StateSyncCoordinator` the automatic
     /// pre-launch pull uses.
     private func runStatesSync(romId: Int) async -> [StepOutcome] {
-        await stateSyncCoordinator.syncStates(romId: romId, mode: .bidirectional).map(mapSlotOutcome)
+        await stateSyncCoordinator.syncStates(romId: romId, mode: .bidirectional).map {
+            mapSlotOutcome($0, romId: romId)
+        }
     }
 
-    private func mapSlotOutcome(_ outcome: StateSyncCoordinator.SlotOutcome) -> StepOutcome {
+    private func mapSlotOutcome(_ outcome: StateSyncCoordinator.SlotOutcome, romId: Int) -> StepOutcome {
         switch outcome {
         case .uploaded: return .uploaded
         case .downloaded: return .downloaded
         case .skipped, .recordedBaseline: return .skipped
+        case .heldBySyncChannel: return .failed("ROM \(romId): \(StateSyncCoordinator.heldBySyncChannelReason)")
         case .failed(let message): return .failed(message)
         }
     }
