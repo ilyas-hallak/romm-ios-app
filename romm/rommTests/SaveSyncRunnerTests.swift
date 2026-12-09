@@ -950,6 +950,27 @@ struct SaveSyncRunnerTests {
         #expect(report.errors.count == 1)
     }
 
+    /// A state a RomM 5.5 sync channel holds is counted as failed, with the reason.
+    @Test func stateSyncReportsAStateHeldBySyncChannel() async throws {
+        let store = makeStore()
+        try store.writeState(romId: 5, slot: 0, data: Data([0xAA]))
+        try store.setStateModifiedAt(romId: 5, slot: 0, date: Date(timeIntervalSince1970: 1_700_003_600))
+        let fakes = Fakes()
+        fakes.listStates.statesByRomId[5] = [
+            FakeListServerStatesUseCase.makeSchema(
+                id: 30, romId: 5, fileName: "slot0.state", updatedAt: Date(timeIntervalSince1970: 1_700_000_000)
+            )
+        ]
+        fakes.downloadState.dataForId[30] = Data([0xBB])
+        fakes.updateState.errorForId[30] = APIClientError.conflict("belongs to a sync channel")
+
+        let preview = SyncPreview(deviceId: "d1", reportedSaveCount: 0, operations: [])
+        let report = await makeRunner(store: store, fakes: fakes).run(preview: preview, externalScans: [:], stateRomIds: nil)
+
+        #expect(report.failed == 1)
+        #expect(report.errors.first?.contains(StateSyncCoordinator.heldBySyncChannelReason) == true)
+    }
+
     /// A server state with no recognisable `slotN.state` name (e.g. uploaded
     /// from the RomM web UI) only ever lands in a slot by a synthetic,
     /// order-dependent assignment. Even though this device's copy is newer,

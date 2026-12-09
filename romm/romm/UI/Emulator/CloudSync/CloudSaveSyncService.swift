@@ -389,6 +389,7 @@ final class CloudSaveSyncService {
             // A user-facing force option is a later step; for now the row is
             // left alone rather than risking an overwrite of someone else's save.
             logger.warning("Battery push skipped: negotiate reported a conflict (\(operation.reason ?? "-"))")
+            recordPushRun(conflicts: 1)
         case .download:
             // The server holds a newer save; the next launch's pull picks it up.
             logger.info("Battery push skipped: server save is newer, next launch pulls it")
@@ -405,15 +406,16 @@ final class CloudSaveSyncService {
             let result = try await writeBattery(data: data, deviceId: deviceId, serverId: serverId)
             recordBattery(result)
             recordAutoSync()
+            recordPushRun(uploaded: 1)
             logger.info("Battery pushed id=\(result.id)")
         } catch APIClientError.conflict {
             // The slot moved since our last sync. Nothing to recover here,
             // the next negotiate/pull will pick up the current state.
             logger.warning("Battery push skipped: slot moved on the server (conflict)")
-            recordPushProblem(conflicts: 1)
+            recordPushRun(conflicts: 1)
         } catch {
             logger.error("Battery push failed: \(error.localizedDescription)")
-            recordPushProblem(failed: 1)
+            recordPushRun(failed: 1)
         }
     }
 
@@ -487,12 +489,13 @@ final class CloudSaveSyncService {
         switch outcome {
         case .uploaded, .downloaded:
             recordAutoSync()
+            recordPushRun(uploaded: 1)
             logger.info("State slot \(slot) synced")
         case .heldBySyncChannel:
-            recordPushProblem(failed: 1, reason: StateSyncCoordinator.heldBySyncChannelReason)
+            recordPushRun(failed: 1, reason: StateSyncCoordinator.heldBySyncChannelReason)
         case .failed(let message):
             logger.error(message)
-            recordPushProblem(failed: 1)
+            recordPushRun(failed: 1)
         case .skipped, .recordedBaseline:
             break
         }
@@ -554,11 +557,11 @@ final class CloudSaveSyncService {
     }
     private func recordAutoSync() { recordSyncUseCase.execute(romId: config.romId, trigger: .automatic) }
 
-    /// The account badge only reads recorded runs, so a push that did not make
-    /// it is recorded as one, or it would fail without the user ever knowing.
-    private func recordPushProblem(conflicts: Int = 0, failed: Int = 0, reason: String? = nil) {
+    /// The account badge only reads recorded runs, so every push is recorded as
+    /// one: a failed push shows up, and the next good push clears it again.
+    private func recordPushRun(uploaded: Int = 0, conflicts: Int = 0, failed: Int = 0, reason: String? = nil) {
         recordRunUseCase.execute(SaveSyncOutcome(
-            date: Date(), uploaded: 0, downloaded: 0, conflicts: conflicts, failed: failed, failureReason: reason
+            date: Date(), uploaded: uploaded, downloaded: 0, conflicts: conflicts, failed: failed, failureReason: reason
         ))
     }
 }

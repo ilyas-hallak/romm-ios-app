@@ -23,13 +23,16 @@ private func preview(_ operations: [SyncPreviewOperation]) -> SyncPreview {
     SyncPreview(deviceId: "d1", reportedSaveCount: operations.count, operations: operations)
 }
 
-private func run(uploaded: Int = 0, downloaded: Int = 0, conflicts: Int = 0, failed: Int = 0) -> SaveSyncOutcome {
+private func run(
+    uploaded: Int = 0, downloaded: Int = 0, conflicts: Int = 0, failed: Int = 0, failureReason: String? = nil
+) -> SaveSyncOutcome {
     SaveSyncOutcome(
         date: Date(timeIntervalSince1970: 1_700_000_000),
         uploaded: uploaded,
         downloaded: downloaded,
         conflicts: conflicts,
-        failed: failed
+        failed: failed,
+        failureReason: failureReason
     )
 }
 
@@ -53,8 +56,7 @@ struct SaveSyncStatusTests {
 
     /// A push that failed for one known cause says so instead of a count.
     @Test func aRunWithAKnownCauseExplainsIt() {
-        var outcome = run(failed: 1)
-        outcome.failureReason = "Held by the web player"
+        let outcome = run(failed: 1, failureReason: "Held by the web player")
 
         #expect(SaveSyncStatus(run: outcome).explanation == "Held by the web player")
     }

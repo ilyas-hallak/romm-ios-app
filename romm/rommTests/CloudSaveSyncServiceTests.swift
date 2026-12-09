@@ -511,7 +511,56 @@ struct CloudSaveSyncServiceTests {
         #expect(fakes.uploadSave.calls.first?.slot == SaveSlot.battery)
         #expect(fakes.uploadSave.calls.first?.deviceId == "device-1")
         #expect(fakes.uploadSave.calls.first?.overwrite == nil)
-        #expect(fakes.recordRun.outcomes.isEmpty)
+        #expect(fakes.recordRun.outcomes.map(\.uploaded) == [1])
+        #expect(fakes.recordRun.outcomes.map(\.failed) == [0])
+    }
+
+    /// The negotiated push reaches the same fallback when it names a held row.
+    @Test func negotiatedPushUploadsANewVersionWhenTheRowIsHeldBySyncChannel() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+        fakes.updateSave.error = APIClientError.conflict("belongs to a sync channel")
+        let client = NegotiateStubAPIClient(response: makeNegotiateResponse(operations: [
+            negotiateOperationJSON(action: .upload, romId: 1, fileName: "battery.sav", saveId: 77)
+        ]))
+
+        let service = makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: client)
+        await service.pushBatteryAsync(data: Data([0xAA]))
+
+        #expect(fakes.updateSave.calls.map(\.id) == [77])
+        #expect(fakes.uploadSave.calls.count == 1)
+        #expect(fakes.uploadSave.calls.first?.overwrite == nil)
+    }
+
+    /// A failed push shows in the sync status, the next good one clears it.
+    @Test func aSuccessfulPushReplacesAFailedOneInTheSyncStatus() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        let (service, _) = await makeServiceAfterPull(id: 42, fakes: fakes, store: store)
+        fakes.updateSave.error = APIClientError.invalidResponse(500, "boom")
+        await service.pushBatteryAsync(data: Data([0xAA]))
+        fakes.updateSave.error = nil
+
+        await service.pushBatteryAsync(data: Data([0xBB]))
+
+        #expect(fakes.recordRun.outcomes.map(\.failed) == [1, 0])
+        #expect(SaveSyncStatus(run: try #require(fakes.recordRun.outcomes.last)) == .synced(at: fakes.recordRun.outcomes.last?.date))
+    }
+
+    /// A conflict negotiate reports up front shows the same way as a 409.
+    @Test func aNegotiatedConflictShowsInTheSyncStatus() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+        let client = NegotiateStubAPIClient(response: makeNegotiateResponse(operations: [
+            negotiateOperationJSON(action: .conflict, romId: 1, fileName: "battery.sav", saveId: 77)
+        ]))
+
+        let service = makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: client)
+        await service.pushBatteryAsync(data: Data([0xAA]))
+
+        #expect(fakes.recordRun.outcomes.map(\.conflicts) == [1])
     }
 
     /// The new version becomes the row the next push targets.

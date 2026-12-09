@@ -31,9 +31,9 @@ final class StateSyncCoordinator {
         case failed(String)
     }
 
-    static let heldBySyncChannelReason = String(
-        localized: "Save state not synced, this game's saves are managed by the RomM web player."
-    )
+    static var heldBySyncChannelReason: String {
+        String(localized: "Save state not synced, RomM's save sync holds it, for example after playing in the web player.")
+    }
 
     /// Read-only summary of where a ROM's states stand, for a status row.
     /// Never uploads, downloads, or writes a baseline.

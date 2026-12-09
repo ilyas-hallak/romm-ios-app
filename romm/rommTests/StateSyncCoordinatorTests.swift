@@ -14,9 +14,11 @@ private final class ListStatesStub: PListServerStatesUseCase, @unchecked Sendabl
 
 private final class UploadStateSpy: PUploadStateUseCase, @unchecked Sendable {
     private(set) var emulators: [String?] = []
+    var error: Error?
 
     func execute(romId: Int, emulator: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> StateSchema {
         emulators.append(emulator)
+        if let error { throw error }
         return makeState(id: 40, fileName: fileName, updatedAt: Date())
     }
 }
@@ -113,6 +115,16 @@ struct StateSyncCoordinatorTests {
 
         guard case .heldBySyncChannel = outcome else { Issue.record("expected heldBySyncChannel, got \(outcome)"); return }
         #expect(uploadState.emulators.isEmpty)
+    }
+
+    /// Only an update can hit a held row, a 409 on a fresh upload stays a plain failure.
+    @Test func aConflictOnAFreshUploadIsAPlainFailure() async throws {
+        try store.writeState(romId: 1, slot: 0, data: Data([0x01]))
+        uploadState.error = APIClientError.conflict("conflict")
+
+        let outcome = await makeCoordinator().syncSlot(romId: 1, slot: 0, emulator: "delta-ios")
+
+        guard case .failed = outcome else { Issue.record("expected failed, got \(outcome)"); return }
     }
 
     /// Even when the server clock runs ahead and its differing content looks
