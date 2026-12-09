@@ -7,11 +7,13 @@ All builds of the RomM iOS app, newest first.
 ### Build 58 (2026-12-10)
 
 **New**
-- Support for RomM server 5.5. Saves from your device keep syncing after a game was played in the RomM web player, and updating the server to a supported version no longer asks whether to continue.
-- The Help screen now covers save sync, emulator apps (Delta, Manic EMU, Provenance, RetroArch), playing on TV, a second controller, phone as controller and RetroAchievements, plus getting started, your library and downloads to other devices.
+- Support for RomM server 5.5.x. Saves from the device keep syncing after a game was played in the RomM web player.
+- A server update to a supported version no longer asks whether to continue.
+- The help screen covers everything added since August: save sync and conflicts, emulator apps, TV and two players, RetroAchievements, sign-in, library scan, downloads and SFTP, now with screenshots.
 
 **Fixed**
-- Starting a game from the Downloads list no longer leaves it stuck on Launching, and leaving the app right after no longer hangs it.
+- Resuming or starting a game from the downloads list no longer hangs on "Launching" with the game running unseen, and leaving the app afterwards no longer freezes it.
+- Save sync problems after playing now show up in the account badge instead of failing silently.
 
 ### Build 57 (2026-10-29)
 
