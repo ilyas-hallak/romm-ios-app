@@ -51,6 +51,14 @@ struct SaveSyncStatusTests {
         #expect(SaveSyncStatus(run: run(uploaded: 2, conflicts: 3)) == .conflict(count: 3))
     }
 
+    /// A push that failed for one known cause says so instead of a count.
+    @Test func aRunWithAKnownCauseExplainsIt() {
+        var outcome = run(failed: 1)
+        outcome.failureReason = "Held by the web player"
+
+        #expect(SaveSyncStatus(run: outcome).explanation == "Held by the web player")
+    }
+
     // MARK: - What a check found
 
     @Test func aPlanWithNothingToDoReadsAsSynced() {

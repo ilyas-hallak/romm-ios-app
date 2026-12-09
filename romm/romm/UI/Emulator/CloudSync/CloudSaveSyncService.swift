@@ -35,6 +35,7 @@ final class CloudSaveSyncService {
     private let updateSaveUseCase: PUpdateSaveUseCase
     private let settings: PCloudSaveSyncSettings
     private let recordSyncUseCase: PRecordSyncUseCase
+    private let recordRunUseCase: PRecordSaveSyncRunUseCase
     private let apiClient: PRommAPIClient
     private let syncDevice: PSyncDeviceRepository
 
@@ -64,6 +65,7 @@ final class CloudSaveSyncService {
         downloadStateUseCase: PDownloadStateUseCase,
         settings: PCloudSaveSyncSettings = CloudSaveSyncSettings.shared,
         recordSyncUseCase: PRecordSyncUseCase? = nil,
+        recordRunUseCase: PRecordSaveSyncRunUseCase? = nil,
         apiClient: PRommAPIClient,
         syncDevice: PSyncDeviceRepository
     ) {
@@ -74,6 +76,7 @@ final class CloudSaveSyncService {
         self.updateSaveUseCase = updateSaveUseCase
         self.settings = settings
         self.recordSyncUseCase = recordSyncUseCase ?? RecordSyncUseCase(store: CloudSaveSyncSettings.shared)
+        self.recordRunUseCase = recordRunUseCase ?? RecordSaveSyncRunUseCase(store: CloudSaveSyncSettings.shared)
         self.apiClient = apiClient
         self.syncDevice = syncDevice
         self.stateSyncCoordinator = StateSyncCoordinator(
@@ -325,7 +328,7 @@ final class CloudSaveSyncService {
                 logger.info("State pulled")
             case .failed(let message):
                 logger.error(message)
-            case .uploaded, .skipped, .recordedBaseline:
+            case .uploaded, .skipped, .recordedBaseline, .heldBySyncChannel:
                 break
             }
         }
@@ -398,35 +401,8 @@ final class CloudSaveSyncService {
     /// place; nil means upload a fresh one. Shared by the negotiated push and
     /// its legacy fallback, which only differ in how they arrive at `serverId`.
     private func uploadBattery(data: Data, deviceId: String?, serverId: Int?) async {
-        let cfg = config
         do {
-            let result: SaveSchema
-            if let serverId {
-                result = try await updateSaveUseCase.execute(
-                    id: serverId,
-                    emulator: cfg.emulator,
-                    deviceId: deviceId,
-                    fileName: cfg.batteryFileName,
-                    fileData: data,
-                    screenshotData: nil
-                )
-            } else {
-                result = try await uploadSaveUseCase.execute(
-                    romId: cfg.romId,
-                    emulator: cfg.emulator,
-                    slot: SaveSlot.battery,
-                    deviceId: deviceId,
-                    sessionId: nil,
-                    autocleanup: true,
-                    // No `overwrite`: nothing here established that this device
-                    // wins, so the server's guard is the only thing stopping a
-                    // blind clobber of a row another device just wrote.
-                    overwrite: nil,
-                    fileName: cfg.batteryFileName,
-                    fileData: data,
-                    screenshotData: nil
-                )
-            }
+            let result = try await writeBattery(data: data, deviceId: deviceId, serverId: serverId)
             recordBattery(result)
             recordAutoSync()
             logger.info("Battery pushed id=\(result.id)")
@@ -434,9 +410,49 @@ final class CloudSaveSyncService {
             // The slot moved since our last sync. Nothing to recover here,
             // the next negotiate/pull will pick up the current state.
             logger.warning("Battery push skipped: slot moved on the server (conflict)")
+            recordPushProblem(conflicts: 1)
         } catch {
             logger.error("Battery push failed: \(error.localizedDescription)")
+            recordPushProblem(failed: 1)
         }
+    }
+
+    private func writeBattery(data: Data, deviceId: String?, serverId: Int?) async throws -> SaveSchema {
+        guard let serverId else { return try await createBattery(data: data, deviceId: deviceId) }
+        do {
+            return try await updateSaveUseCase.execute(
+                id: serverId,
+                emulator: config.emulator,
+                deviceId: deviceId,
+                fileName: config.batteryFileName,
+                fileData: data,
+                screenshotData: nil
+            )
+        } catch APIClientError.conflict {
+            // RomM 5.5+ freezes a row a sync channel holds, for example once
+            // the web player saved this game. A new version joins the channel
+            // instead, and its upload guard still catches a real conflict.
+            logger.info("Save \(serverId) is held by a sync channel, uploading a new version")
+            return try await createBattery(data: data, deviceId: deviceId)
+        }
+    }
+
+    private func createBattery(data: Data, deviceId: String?) async throws -> SaveSchema {
+        try await uploadSaveUseCase.execute(
+            romId: config.romId,
+            emulator: config.emulator,
+            slot: SaveSlot.battery,
+            deviceId: deviceId,
+            sessionId: nil,
+            autocleanup: true,
+            // No `overwrite`: nothing here established that this device
+            // wins, so the server's guard is the only thing stopping a
+            // blind clobber of a row another device just wrote.
+            overwrite: nil,
+            fileName: config.batteryFileName,
+            fileData: data,
+            screenshotData: nil
+        )
     }
 
     /// Pre-negotiate push path: client-side timestamp comparison against the
@@ -472,8 +488,11 @@ final class CloudSaveSyncService {
         case .uploaded, .downloaded:
             recordAutoSync()
             logger.info("State slot \(slot) synced")
+        case .heldBySyncChannel:
+            recordPushProblem(failed: 1, reason: StateSyncCoordinator.heldBySyncChannelReason)
         case .failed(let message):
             logger.error(message)
+            recordPushProblem(failed: 1)
         case .skipped, .recordedBaseline:
             break
         }
@@ -534,4 +553,12 @@ final class CloudSaveSyncService {
         serverBatteryUpdatedAt = save.updatedAt
     }
     private func recordAutoSync() { recordSyncUseCase.execute(romId: config.romId, trigger: .automatic) }
+
+    /// The account badge only reads recorded runs, so a push that did not make
+    /// it is recorded as one, or it would fail without the user ever knowing.
+    private func recordPushProblem(conflicts: Int = 0, failed: Int = 0, reason: String? = nil) {
+        recordRunUseCase.execute(SaveSyncOutcome(
+            date: Date(), uploaded: 0, downloaded: 0, conflicts: conflicts, failed: failed, failureReason: reason
+        ))
+    }
 }

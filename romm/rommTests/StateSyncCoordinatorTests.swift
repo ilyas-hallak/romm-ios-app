@@ -23,9 +23,11 @@ private final class UploadStateSpy: PUploadStateUseCase, @unchecked Sendable {
 
 private final class UpdateStateSpy: PUpdateStateUseCase, @unchecked Sendable {
     private(set) var emulators: [String?] = []
+    var error: Error?
 
     func execute(id: Int, emulator: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> StateSchema {
         emulators.append(emulator)
+        if let error { throw error }
         return makeState(id: id, fileName: fileName, updatedAt: Date())
     }
 }
@@ -93,6 +95,23 @@ struct StateSyncCoordinatorTests {
         _ = await makeCoordinator().syncSlot(romId: 1, slot: 0, emulator: "delta-ios")
 
         #expect(updateState.emulators == ["delta-ios"])
+        #expect(uploadState.emulators.isEmpty)
+    }
+
+    /// RomM 5.5 answers 409 for a state a sync channel holds. A second row
+    /// would not help, so the slot reports that instead of a generic failure.
+    @Test func pushReportsAStateHeldBySyncChannelWithoutUploadingASecondRow() async throws {
+        let serverTime = Date(timeIntervalSince1970: 1_700_000_000)
+        try store.writeStateBaseline(romId: 1, slot: 0, baseline: StateSyncBaseline(
+            serverId: 30, serverUpdatedAt: serverTime, contentHash: SaveContentHash.of(Data([0x01]))
+        ))
+        try store.writeState(romId: 1, slot: 0, data: Data([0x02]))
+        listStates.states = [makeState(id: 30, fileName: "slot0.state", updatedAt: serverTime)]
+        updateState.error = APIClientError.conflict("held by a sync channel")
+
+        let outcome = await makeCoordinator().syncSlot(romId: 1, slot: 0, emulator: "delta-ios")
+
+        guard case .heldBySyncChannel = outcome else { Issue.record("expected heldBySyncChannel, got \(outcome)"); return }
         #expect(uploadState.emulators.isEmpty)
     }
 

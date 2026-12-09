@@ -25,8 +25,15 @@ final class StateSyncCoordinator {
         /// Content was identical on both sides; only the baseline was
         /// refreshed, nothing was transferred.
         case recordedBaseline
+        /// RomM 5.5+ refuses to change a state a sync channel holds (409).
+        /// Unlike saves there is no way to add a new version next to it yet.
+        case heldBySyncChannel
         case failed(String)
     }
+
+    static let heldBySyncChannelReason = String(
+        localized: "Save state not synced, this game's saves are managed by the RomM web player."
+    )
 
     /// Read-only summary of where a ROM's states stand, for a status row.
     /// Never uploads, downloads, or writes a baseline.
@@ -272,6 +279,11 @@ final class StateSyncCoordinator {
                 )
             }
             recordBaseline(romId: romId, slot: slot, server: result, contentHash: SaveContentHash.of(data))
+        } catch APIClientError.conflict where existing != nil {
+            // A new row under the same name gets the same 409, and one under
+            // another name would sit outside the channel, so this waits for #226.
+            logger.warning("ROM \(romId) slot \(slot): state \(existing?.id ?? 0) is held by a sync channel")
+            return .heldBySyncChannel
         } catch {
             return failed(romId, slot, "state upload failed (\(error.localizedDescription))")
         }

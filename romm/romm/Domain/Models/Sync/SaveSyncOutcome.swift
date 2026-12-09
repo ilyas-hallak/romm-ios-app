@@ -16,4 +16,6 @@ struct SaveSyncOutcome: Equatable {
     /// Saves left behind because both sides had changed.
     let conflicts: Int
     let failed: Int
+    /// Why it failed, when a single cause is known and worth more than a count.
+    var failureReason: String? = nil
 }
