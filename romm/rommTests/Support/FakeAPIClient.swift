@@ -119,6 +119,7 @@ final class FakeAPIClient: PRommAPIClient {
         if let errorToThrow { throw errorToThrow }
         return CustomLimitOffsetPageSimpleRomSchema(items: [], total: 0, limit: limit, offset: offset, charIndex: [:])
     }
+    func getRoms(byIds romIds: [Int]) async throws -> CustomLimitOffsetPageSimpleRomSchema { fatalError("not used in these tests") }
     func searchRomsWithOpenAPI(query: String) async throws -> CustomLimitOffsetPageSimpleRomSchema { fatalError("not used in these tests") }
     func getRecommendations(limit: Int) async throws -> [RecommendedRomSchema] {
         if let recommendationsErrorToThrow { throw recommendationsErrorToThrow }

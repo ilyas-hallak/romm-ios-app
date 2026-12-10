@@ -19,6 +19,7 @@ class LocalDeviceDetailViewModel {
     private let getLastSyncUseCase: PGetLastSyncUseCase
     private let getDownloadSortOptionUseCase: PGetDownloadSortOptionUseCase
     private let saveDownloadSortOptionUseCase: PSaveDownloadSortOptionUseCase
+    private let fetchServerLastPlayedUseCase: PFetchServerLastPlayedUseCase
 
     init(factory: PDependencyFactory = DefaultDependencyFactory.shared) {
         self.repository = factory.localROMRepository
@@ -26,6 +27,7 @@ class LocalDeviceDetailViewModel {
         self.getLastSyncUseCase = factory.makeGetLastSyncUseCase()
         self.getDownloadSortOptionUseCase = factory.makeGetDownloadSortOptionUseCase()
         self.saveDownloadSortOptionUseCase = factory.makeSaveDownloadSortOptionUseCase()
+        self.fetchServerLastPlayedUseCase = factory.makeFetchServerLastPlayedUseCase()
         self.sortOption = getDownloadSortOptionUseCase.execute()
     }
 
@@ -118,6 +120,37 @@ class LocalDeviceDetailViewModel {
         }
 
         isLoading = false
+
+        // Shown immediately above with whatever "last played" is already on
+        // disk; a ROM played on another device or in the web player only has
+        // that timestamp on the server, so it's folded in once it arrives
+        // instead of making the list wait on a network round trip.
+        Task { await refreshServerLastPlayed() }
+    }
+
+    /// Merges the server's `last_played` into the already displayed ROMs and
+    /// re-sorts. Offline or on failure, the local timestamps are left as is.
+    func refreshServerLastPlayed() async {
+        let romIds = downloadedROMs.map(\.id)
+        guard !romIds.isEmpty else { return }
+
+        guard let serverLastPlayed = try? await fetchServerLastPlayedUseCase.execute(romIds: romIds),
+              !serverLastPlayed.isEmpty else { return }
+
+        for (platform, roms) in romsByPlatform {
+            var changed = false
+            let merged = roms.map { rom -> DownloadedROM in
+                let effective = DownloadedROM.effectiveLastPlayed(local: rom.lastPlayedAt, server: serverLastPlayed[rom.id])
+                guard effective != rom.lastPlayedAt else { return rom }
+                changed = true
+                var updated = rom
+                updated.lastPlayedAt = effective
+                try? repository.saveDownloadedROM(updated)
+                return updated
+            }
+            guard changed else { continue }
+            romsByPlatform[platform] = sortOption.apply(to: merged)
+        }
     }
 
     /// Legacy synchronous method - prefer loadDownloadedROMsAsync() for better performance

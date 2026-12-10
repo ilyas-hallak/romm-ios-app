@@ -254,7 +254,11 @@ class MockDependencyFactory: PDependencyFactory {
     func makeUpdateLastPlayedUseCase() -> PUpdateLastPlayedUseCase {
         UpdateLastPlayedUseCase(romsRepository: romsRepository)
     }
-    
+
+    func makeFetchServerLastPlayedUseCase() -> PFetchServerLastPlayedUseCase {
+        FetchServerLastPlayedUseCase(romsRepository: romsRepository)
+    }
+
     func makeSearchRomsUseCase() -> SearchRomsUseCase {
         SearchRomsUseCase(romsRepository: romsRepository)
     }

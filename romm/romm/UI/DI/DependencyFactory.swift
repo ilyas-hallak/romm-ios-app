@@ -45,6 +45,7 @@ protocol PDependencyFactory {
     func makeToggleRomFavoriteUseCase() -> ToggleRomFavoriteUseCase
     func makeCheckRomFavoriteStatusUseCase() -> CheckRomFavoriteStatusUseCase
     func makeUpdateLastPlayedUseCase() -> PUpdateLastPlayedUseCase
+    func makeFetchServerLastPlayedUseCase() -> PFetchServerLastPlayedUseCase
     func makeSearchRomsUseCase() -> SearchRomsUseCase
     func makeLoadManualUseCase() -> LoadManualUseCase
     func makeGetPlatformsUseCase() -> GetPlatformsUseCase
@@ -294,6 +295,10 @@ class DefaultDependencyFactory: PDependencyFactory {
 
     func makeUpdateLastPlayedUseCase() -> PUpdateLastPlayedUseCase {
         UpdateLastPlayedUseCase(romsRepository: romsRepository)
+    }
+
+    func makeFetchServerLastPlayedUseCase() -> PFetchServerLastPlayedUseCase {
+        FetchServerLastPlayedUseCase(romsRepository: romsRepository)
     }
 
     func makeSearchRomsUseCase() -> SearchRomsUseCase {

@@ -120,6 +120,21 @@ class RomsRepository: PRomsRepository {
         }
     }
     
+    func getRoms(byIds romIds: [Int]) async throws -> [Rom] {
+        guard !romIds.isEmpty else { return [] }
+        logger.info("🕹️ Getting \(romIds.count) ROM(s) by id for their rom_user")
+
+        do {
+            let romsPage = try await apiClient.getRoms(byIds: romIds)
+            let domainRoms = romsPage.items.mapToDomain(resolver: coverResolver)
+            logger.info("✅ Retrieved \(domainRoms.count) ROM(s) by id")
+            return domainRoms
+        } catch {
+            logger.error("❌ Error getting ROMs by id: \(error)")
+            throw RomError.networkError
+        }
+    }
+
     func toggleRomFavorite(romId: Int, isFavorite: Bool) async throws {
         logger.info("❤️ Toggling favorite for ROM \(romId): \(isFavorite)")
         

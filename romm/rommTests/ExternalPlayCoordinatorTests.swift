@@ -74,6 +74,7 @@ private final class NoOpRomsRepository: PRomsRepository, @unchecked Sendable {
         fatalError("not used in these tests")
     }
     func getRomDetails(id: Int) async throws -> RomDetails { fatalError("not used in these tests") }
+    func getRoms(byIds romIds: [Int]) async throws -> [Rom] { fatalError("not used in these tests") }
     func toggleRomFavorite(romId: Int, isFavorite: Bool) async throws { fatalError("not used in these tests") }
     func isRomFavorite(romId: Int) async throws -> Bool { fatalError("not used in these tests") }
     func updateLastPlayed(romId: Int) async throws { lastPlayedRomIds.append(romId) }

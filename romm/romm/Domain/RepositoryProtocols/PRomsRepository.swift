@@ -23,6 +23,10 @@ protocol PRomsRepository {
         filters: RomFilters
     ) async throws -> PaginatedRomsResponse
     func getRomDetails(id: Int) async throws -> RomDetails
+
+    /// Bulk `rom_user` lookup for an exact set of ROM ids, used to pick up a
+    /// ROM's server-side "last played" without fetching the whole library.
+    func getRoms(byIds romIds: [Int]) async throws -> [Rom]
     func toggleRomFavorite(romId: Int, isFavorite: Bool) async throws
     func isRomFavorite(romId: Int) async throws -> Bool
     func updateLastPlayed(romId: Int) async throws
