@@ -719,3 +719,8 @@ class RommAPIClient: PRommAPIClient {
     }
 
 }
+
+extension NSNotification.Name {
+    /// Posted when the server rejects the stored credentials.
+    static let sessionExpired = NSNotification.Name("SessionExpired")
+}

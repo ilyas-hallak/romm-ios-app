@@ -16,11 +16,6 @@ import UIKit
 @Observable
 @MainActor
 final class RomUploadQueueManager {
-    static let shared = RomUploadQueueManager(
-        repository: DefaultDependencyFactory.shared.romUploadRepository,
-        stagingRepository: DefaultDependencyFactory.shared.incomingRomFileRepository
-    )
-
     private(set) var jobs: [RomUploadJob]
 
     @ObservationIgnored private let repository: PRomUploadRepository

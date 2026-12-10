@@ -21,8 +21,6 @@ protocol PDownloadCancelling {
 @Observable
 @MainActor
 final class DownloadQueueManager: PDownloadCancelling {
-    static let shared = DownloadQueueManager(apiClient: DefaultDependencyFactory.shared.apiClient)
-
     /// Rows for ROMs whose file list is still being fetched. They have no job
     /// yet, and without them a tapped Download button would spring back to
     /// "Download" until the server answered.

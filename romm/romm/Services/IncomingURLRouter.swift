@@ -13,8 +13,6 @@ import Foundation
 
 @MainActor
 final class IncomingURLRouter {
-    static let shared = IncomingURLRouter()
-
     private let logger = Logger.auth
     private let fileLogger = Logger.data
     private let clientTokenAuthService: ClientTokenAuthService
@@ -23,9 +21,7 @@ final class IncomingURLRouter {
 
     init(
         clientTokenAuthService: ClientTokenAuthService = ClientTokenAuthService(),
-        makeStageIncomingRomUseCase: @escaping () -> StageIncomingRomUseCase = {
-            DefaultDependencyFactory.shared.makeStageIncomingRomUseCase()
-        },
+        makeStageIncomingRomUseCase: @escaping () -> StageIncomingRomUseCase,
         incomingFileState: IncomingRomFileState = .shared
     ) {
         self.clientTokenAuthService = clientTokenAuthService
