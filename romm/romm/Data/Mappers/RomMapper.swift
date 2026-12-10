@@ -68,6 +68,7 @@ struct RomMapper {
             hasRetroAchievements: apiRom.raId != nil,
             retroAchievementsGameId: apiRom.raId,
             isPlayable: !apiRom.missingFromFs,
+            lastPlayed: apiRom.romUser.lastPlayed,
             sizeBytes: apiRom.fsSizeBytes,
             createdAt: DateFormatter.iso8601Full.string(from: apiRom.createdAt),
             rating: apiRom.metadatum.averageRating,

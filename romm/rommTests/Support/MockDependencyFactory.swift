@@ -254,7 +254,11 @@ class MockDependencyFactory: PDependencyFactory {
     func makeUpdateLastPlayedUseCase() -> PUpdateLastPlayedUseCase {
         UpdateLastPlayedUseCase(romsRepository: romsRepository)
     }
-    
+
+    func makeFetchServerLastPlayedUseCase() -> PFetchServerLastPlayedUseCase {
+        FetchServerLastPlayedUseCase(romsRepository: romsRepository)
+    }
+
     func makeSearchRomsUseCase() -> SearchRomsUseCase {
         SearchRomsUseCase(romsRepository: romsRepository)
     }
@@ -437,7 +441,21 @@ class MockDependencyFactory: PDependencyFactory {
     func makeSaveGroupRomsUseCase() -> PSaveGroupRomsUseCase {
         SaveGroupRomsUseCase()
     }
-    
+
+    lazy var downloadSortPreferenceRepository: PDownloadSortPreferenceRepository = InMemoryDownloadSortPreferenceStore()
+
+    func makeGetDownloadSortOptionUseCase() -> PGetDownloadSortOptionUseCase {
+        GetDownloadSortOptionUseCase(repository: downloadSortPreferenceRepository)
+    }
+
+    func makeSaveDownloadSortOptionUseCase() -> PSaveDownloadSortOptionUseCase {
+        SaveDownloadSortOptionUseCase(repository: downloadSortPreferenceRepository)
+    }
+
+    func makeRecordLocalLastPlayedUseCase() -> PRecordLocalLastPlayedUseCase {
+        RecordLocalLastPlayedUseCase(localROMRepository: localROMRepository)
+    }
+
     // MARK: - SFTP ViewModels
     
     @MainActor func makeSFTPDevicesViewModel() -> SFTPDevicesViewModel {

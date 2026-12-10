@@ -116,6 +116,10 @@ private final class FavouriteRomsRepository: PRomsRepository {
         fatalError("not used in these tests")
     }
 
+    func getRoms(byIds romIds: [Int]) async throws -> [Rom] {
+        fatalError("not used in these tests")
+    }
+
     func getRecommendations(limit: Int) async throws -> [Recommendation] {
         fatalError("not used in these tests")
     }

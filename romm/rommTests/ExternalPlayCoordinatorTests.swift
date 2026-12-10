@@ -74,6 +74,7 @@ private final class NoOpRomsRepository: PRomsRepository, @unchecked Sendable {
         fatalError("not used in these tests")
     }
     func getRomDetails(id: Int) async throws -> RomDetails { fatalError("not used in these tests") }
+    func getRoms(byIds romIds: [Int]) async throws -> [Rom] { fatalError("not used in these tests") }
     func toggleRomFavorite(romId: Int, isFavorite: Bool) async throws { fatalError("not used in these tests") }
     func isRomFavorite(romId: Int) async throws -> Bool { fatalError("not used in these tests") }
     func updateLastPlayed(romId: Int) async throws { lastPlayedRomIds.append(romId) }
@@ -88,7 +89,8 @@ struct ExternalPlayCoordinatorTests {
     private func makeCoordinator(
         localROMs: PLocalROMRepository,
         handoffStore: FakeHandoffStore,
-        launcher: FakeExternalAppLauncher
+        launcher: FakeExternalAppLauncher,
+        onPlayed: @escaping @MainActor (Int) -> Void = { _ in }
     ) -> ExternalPlayCoordinator {
         let factory = MockDependencyFactory(
             romsRepository: NoOpRomsRepository(),
@@ -96,7 +98,7 @@ struct ExternalPlayCoordinatorTests {
             externalEmulatorHandoffStore: handoffStore,
             externalAppLauncher: launcher
         )
-        let coordinator = ExternalPlayCoordinator(factory: factory)
+        let coordinator = ExternalPlayCoordinator(factory: factory, onPlayed: onPlayed)
         coordinator.overrideTarget(.external(.manicEmu))
         return coordinator
     }
@@ -149,7 +151,11 @@ struct ExternalPlayCoordinatorTests {
         handoffStore.cacheGameIdentifier("manic-id-1", romId: 1, kind: .manicGameID)
         let launcher = FakeExternalAppLauncher()
         launcher.launchResult = true
-        let coordinator = makeCoordinator(localROMs: localROMs, handoffStore: handoffStore, launcher: launcher)
+        var playedRomIds: [Int] = []
+        let coordinator = makeCoordinator(
+            localROMs: localROMs, handoffStore: handoffStore, launcher: launcher,
+            onPlayed: { playedRomIds.append($0) }
+        )
         coordinator.relaunchConfirmation = PasteboardRelaunchConfirmation(
             romId: 1, targetID: .manicEmu, appName: "Manic EMU"
         )
@@ -161,6 +167,7 @@ struct ExternalPlayCoordinatorTests {
         await launch?.value
         #expect(launcher.launchedGameIdentifiers == ["manic-id-1"])
         #expect(launcher.launchedPlatformSlugs == ["gba"])
+        #expect(playedRomIds == [1])
         #expect(coordinator.errorMessage == nil)
         #expect(coordinator.pasteboardHandoff == nil)
     }
@@ -172,7 +179,11 @@ struct ExternalPlayCoordinatorTests {
         let handoffStore = FakeHandoffStore()
         let launcher = FakeExternalAppLauncher()
         launcher.launchResult = false
-        let coordinator = makeCoordinator(localROMs: localROMs, handoffStore: handoffStore, launcher: launcher)
+        var playedRomIds: [Int] = []
+        let coordinator = makeCoordinator(
+            localROMs: localROMs, handoffStore: handoffStore, launcher: launcher,
+            onPlayed: { playedRomIds.append($0) }
+        )
         coordinator.relaunchConfirmation = PasteboardRelaunchConfirmation(
             romId: 2, targetID: .manicEmu, appName: "Manic EMU"
         )
@@ -185,6 +196,7 @@ struct ExternalPlayCoordinatorTests {
         #expect(handoffStore.handedOff.contains(2) == false)
         #expect(handoffStore.pasteboardCopied.contains(2))
         #expect(coordinator.pasteboardHandoff != nil)
+        #expect(playedRomIds.isEmpty)
         #expect(coordinator.errorMessage == nil)
     }
 
