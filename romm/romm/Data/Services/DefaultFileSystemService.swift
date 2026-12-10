@@ -17,8 +17,14 @@ final class DefaultFileSystemService: PFileSystemService {
 
     /// The one place that decides where the app keeps its files (ROMs, saves,
     /// BIOS, skins). Code without an injected service reads it from here too.
+    ///
+    /// tvOS only lets an app write to its caches, which the system may purge.
     nonisolated static func documentsDirectory(fileManager: FileManager = .default) -> URL {
+        #if os(tvOS)
+        fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        #else
         fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        #endif
     }
 
     func cachesDirectory() -> URL {

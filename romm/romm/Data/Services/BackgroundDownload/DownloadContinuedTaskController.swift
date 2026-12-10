@@ -153,7 +153,11 @@ final class DownloadContinuedTaskController: PDownloadContinuedTaskController {
         scheduler: PContinuedProcessingScheduler? = nil,
         identifierPrefix: String = DownloadContinuedTaskController.defaultIdentifierPrefix
     ) {
+        #if os(iOS)
         self.scheduler = scheduler ?? BGContinuedProcessingScheduler()
+        #else
+        self.scheduler = scheduler ?? NoContinuedProcessingScheduler()
+        #endif
         self.identifierPrefix = identifierPrefix
     }
 
@@ -314,6 +318,8 @@ final class DownloadContinuedTaskController: PDownloadContinuedTaskController {
 
 // MARK: - BGTaskScheduler backed scheduler
 
+#if os(iOS)
+
 /// The real thing: `BGTaskScheduler` on iOS 26 and later, a no-op before that.
 @MainActor
 final class BGContinuedProcessingScheduler: PContinuedProcessingScheduler {
@@ -439,3 +445,21 @@ final class BGContinuedProcessingTaskHandle: PContinuedProcessingTaskHandle {
         task.setTaskCompleted(success: success)
     }
 }
+#else
+/// tvOS has no continued processing tasks, so downloads run without an activity.
+@MainActor
+final class NoContinuedProcessingScheduler: PContinuedProcessingScheduler {
+    var isSupported: Bool { false }
+
+    func submit(
+        identifier: String,
+        title: String,
+        subtitle: String,
+        launchHandler: @escaping @MainActor (PContinuedProcessingTaskHandle) -> Void
+    ) -> Bool {
+        false
+    }
+
+    func cancelPendingRequest(identifier: String) {}
+}
+#endif

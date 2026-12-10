@@ -75,29 +75,15 @@ struct LocalDevice: PDevice, Codable {
         let deviceModel = UIDevice.current.model
         let systemVersion = UIDevice.current.systemVersion
 
-        // Get available storage
-        var availableBytes: Int64 = 0
-        var totalBytes: Int64 = 0
-
-        do {
-            let values = try storageURL.resourceValues(forKeys: [
-                .volumeAvailableCapacityForImportantUsageKey,
-                .volumeTotalCapacityKey
-            ])
-
-            availableBytes = Int64(values.volumeAvailableCapacityForImportantUsage ?? 0)
-            totalBytes = Int64(values.volumeTotalCapacity ?? 0)
-        } catch {
-            print("Error retrieving storage info: \(error)")
-        }
+        let storage = storageCapacity(at: storageURL)
 
         return LocalDevice(
             name: deviceName,
             isDefault: true,
             deviceModel: deviceModel,
             systemVersion: systemVersion,
-            availableStorageBytes: availableBytes,
-            totalStorageBytes: totalBytes
+            availableStorageBytes: storage.available,
+            totalStorageBytes: storage.total
         )
     }
 
@@ -105,17 +91,30 @@ struct LocalDevice: PDevice, Codable {
 
     /// Updates the storage information for this device
     mutating func updateStorageInfo(storageURL: URL) {
+        let storage = Self.storageCapacity(at: storageURL)
+        availableStorageBytes = storage.available
+        totalStorageBytes = storage.total
+        updatedAt = Date()
+    }
+
+    /// Free and total bytes of the volume `url` lives on, zero if unreadable.
+    nonisolated static func storageCapacity(at url: URL) -> (available: Int64, total: Int64) {
         do {
-            let values = try storageURL.resourceValues(forKeys: [
+            #if os(tvOS)
+            // tvOS has no "important usage" figure, everything there is purgeable.
+            let values = try url.resourceValues(forKeys: [.volumeAvailableCapacityKey, .volumeTotalCapacityKey])
+            let available = Int64(values.volumeAvailableCapacity ?? 0)
+            #else
+            let values = try url.resourceValues(forKeys: [
                 .volumeAvailableCapacityForImportantUsageKey,
                 .volumeTotalCapacityKey
             ])
-
-            availableStorageBytes = Int64(values.volumeAvailableCapacityForImportantUsage ?? 0)
-            totalStorageBytes = Int64(values.volumeTotalCapacity ?? 0)
-            updatedAt = Date()
+            let available = values.volumeAvailableCapacityForImportantUsage ?? 0
+            #endif
+            return (available, Int64(values.volumeTotalCapacity ?? 0))
         } catch {
-            print("Error updating storage info: \(error)")
+            print("Error retrieving storage info: \(error)")
+            return (0, 0)
         }
     }
 

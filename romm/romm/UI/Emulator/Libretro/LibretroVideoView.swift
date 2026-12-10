@@ -9,6 +9,7 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
 
     override class var layerClass: AnyClass { CALayer.self }
 
+    #if os(iOS)
     /// Second layer that receives the same frame, used to paint an external
     /// display (AirPlay or wired). Wired up once and left in place: while no
     /// display is attached the layer sits outside any hierarchy and assigning
@@ -28,6 +29,16 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
     init(frame: CGRect, diagnostics: PExternalDisplayDiagnostics) {
         self.diagnostics = diagnostics
         super.init(frame: frame)
+        configureLayer()
+    }
+    #else
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        configureLayer()
+    }
+    #endif
+
+    private func configureLayer() {
         backgroundColor = .black
         layer.magnificationFilter = .nearest
         layer.contentsGravity = .resizeAspect
@@ -112,6 +123,7 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
         ) else { return }
 
         layer.contents = image
+        #if os(iOS)
         if let mirrorLayer {
             // Our own layer backs a view, which suppresses implicit animations.
             // The external one may not, and then Core Animation cross fades every
@@ -124,6 +136,7 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
             CATransaction.commit()
             diagnostics.externalFrameRendered()
         }
+        #endif
         lastCGImage = image
     }
 

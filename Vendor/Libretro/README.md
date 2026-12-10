@@ -39,3 +39,18 @@ automatisch angelegt; BIOS-Dateien selbst nicht eingecheckt.
 
 Solange das nicht passiert, fällt der Lookup auf den Documents-Pfad zurück
 und zeigt einen Fehler in der UI, wenn dort nichts liegt.
+
+## tvOS
+
+tvOS-Cores kommen als `<core>_libretro_tvos.xcframework` aus
+`scripts/fetch-tvos-core.sh <core> [sha256]`. Der Buildbot hält nur "latest"
+vor, deshalb steht hier, welcher Stand eingecheckt ist. Mit dem Hash als
+zweitem Argument verweigert das Skript jeden anderen Stand.
+
+Der Buildbot liefert nur Geräte-Binaries. Der Simulator-Slice ist derselbe
+arm64-Code mit umgeschriebener Plattform (`vtool`), nur für die Entwicklung auf
+Apple Silicon gedacht.
+
+| Core | Quelle | Last-Modified | SHA-256 (zip) |
+| ---- | ------ | ------------- | ------------- |
+| pcsx_rearmed | `https://buildbot.libretro.com/nightly/apple/tvos-arm64/latest/pcsx_rearmed_libretro_tvos.dylib.zip` | Thu, 10 Dec 2026 07:06:30 GMT | `549d6b85ec887c7005fe86ece27c7cfe901ad82f2b9fb5ff6becf67e9942fcee` |

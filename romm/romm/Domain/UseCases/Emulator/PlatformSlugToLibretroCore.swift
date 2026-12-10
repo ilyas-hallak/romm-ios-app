@@ -9,12 +9,21 @@ enum LibretroCore: String, Codable, Sendable {
     // Zukünftig: case beetlePsx, ...
 
     var dylibName: String {
+        #if os(tvOS)
+        "\(libraryName)_libretro_tvos"
+        #else
+        "\(libraryName)_libretro_ios"
+        #endif
+    }
+
+    /// The core's name on the libretro buildbot, without platform suffix.
+    private var libraryName: String {
         switch self {
-        case .pcsxRearmed: return "pcsx_rearmed_libretro_ios"
-        case .beetlePCEFast: return "mednafen_pce_fast_libretro_ios"
-        case .genesisPlusGX: return "genesis_plus_gx_libretro_ios"
-        case .flycast: return "flycast_libretro_ios"
-        case .ppsspp: return "ppsspp_libretro_ios"
+        case .pcsxRearmed: return "pcsx_rearmed"
+        case .beetlePCEFast: return "mednafen_pce_fast"
+        case .genesisPlusGX: return "genesis_plus_gx"
+        case .flycast: return "flycast"
+        case .ppsspp: return "ppsspp"
         }
     }
 

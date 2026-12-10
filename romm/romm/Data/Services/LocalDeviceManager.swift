@@ -39,22 +39,7 @@ class LocalDeviceManager: ObservableObject {
     func updateStorageInfoAsync() async {
         // Perform storage check in background
         let storage = await Task.detached(priority: .utility) {
-            let documentURL = DefaultFileSystemService.documentsDirectory()
-
-            do {
-                let values = try documentURL.resourceValues(forKeys: [
-                    .volumeAvailableCapacityForImportantUsageKey,
-                    .volumeTotalCapacityKey
-                ])
-
-                let available = Int64(values.volumeAvailableCapacityForImportantUsage ?? 0)
-                let total = Int64(values.volumeTotalCapacity ?? 0)
-
-                return (available: available, total: total)
-            } catch {
-                print("Error retrieving storage info: \(error)")
-                return (available: Int64(0), total: Int64(0))
-            }
+            LocalDevice.storageCapacity(at: DefaultFileSystemService.documentsDirectory())
         }.value
 
         // Update on main thread
