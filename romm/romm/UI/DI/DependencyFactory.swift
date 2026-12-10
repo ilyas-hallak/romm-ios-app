@@ -778,7 +778,10 @@ class DefaultDependencyFactory: PDependencyFactory {
     }
 
     func makeGetROMShareFilesUseCase() -> PGetROMShareFilesUseCase {
-        GetROMShareFilesUseCase(localROMRepository: localROMRepository)
+        GetROMShareFilesUseCase(
+            localROMRepository: localROMRepository,
+            shareRootDirectory: fileSystemService.documentsDirectory()
+        )
     }
 
     func makeRecordLocalLastPlayedUseCase() -> PRecordLocalLastPlayedUseCase {

@@ -22,7 +22,7 @@ final class GetROMShareFilesUseCase: PGetROMShareFilesUseCase {
     /// never imports.
     init(
         localROMRepository: PLocalROMRepository,
-        shareRootDirectory: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        shareRootDirectory: URL
     ) {
         self.localROMRepository = localROMRepository
         self.shareRootDirectory = shareRootDirectory

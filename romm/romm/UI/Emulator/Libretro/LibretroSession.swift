@@ -569,7 +569,7 @@ final class LibretroSession: NSObject {
     }
 
     private func documentsDirectory() -> URL {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        DefaultFileSystemService.documentsDirectory()
     }
 
     deinit {

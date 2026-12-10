@@ -30,7 +30,10 @@ struct GetROMShareFilesUseCaseTests {
     /// which RetroArch never imports (#229).
     @Test func stagesTheCopyInAHiddenFolderInDocuments() throws {
         let source = try writeFile(named: "Game (USA).zip", in: makeRoot())
-        let useCase = GetROMShareFilesUseCase(localROMRepository: StubLocalROMs(romsBaseURL: makeRoot()))
+        let useCase = GetROMShareFilesUseCase(
+            localROMRepository: StubLocalROMs(romsBaseURL: makeRoot()),
+            shareRootDirectory: DefaultFileSystemService().documentsDirectory()
+        )
 
         let result = useCase.execute(fileAt: source)
         defer { result.tempDirectory.map { try? fileManager.removeItem(at: $0) } }
