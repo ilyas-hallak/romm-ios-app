@@ -120,13 +120,22 @@ class RomsRepository: PRomsRepository {
         }
     }
     
+    // The server rejects a `rom_ids` scope larger than this with a 422.
+    private static let maxRomIdsPerRequest = 500
+
     func getRoms(byIds romIds: [Int]) async throws -> [Rom] {
         guard !romIds.isEmpty else { return [] }
         logger.info("🕹️ Getting \(romIds.count) ROM(s) by id for their rom_user")
 
         do {
-            let romsPage = try await apiClient.getRoms(byIds: romIds)
-            let domainRoms = romsPage.items.mapToDomain(resolver: coverResolver)
+            var domainRoms: [Rom] = []
+            var remaining = romIds[...]
+            while !remaining.isEmpty {
+                let chunk = Array(remaining.prefix(Self.maxRomIdsPerRequest))
+                remaining = remaining.dropFirst(chunk.count)
+                let romsPage = try await apiClient.getRoms(byIds: chunk)
+                domainRoms.append(contentsOf: romsPage.items.mapToDomain(resolver: coverResolver))
+            }
             logger.info("✅ Retrieved \(domainRoms.count) ROM(s) by id")
             return domainRoms
         } catch {

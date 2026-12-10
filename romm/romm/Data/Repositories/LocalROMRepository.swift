@@ -27,11 +27,15 @@ protocol PLocalROMRepository {
 
     /// Stamps the local "last played" time for sorting downloaded ROMs offline.
     func recordPlayed(romId: Int) throws
+
+    /// Stamps last played dates onto ROMs still on disk; ROMs deleted meanwhile are skipped.
+    func recordPlayed(_ datesByRomId: [Int: Date]) throws
 }
 
 extension PLocalROMRepository {
     // Test doubles that don't exercise the "last played" sort have nothing to opt into.
     func recordPlayed(romId: Int) throws {}
+    func recordPlayed(_ datesByRomId: [Int: Date]) throws {}
 }
 
 class LocalROMRepository: PLocalROMRepository {
@@ -175,6 +179,15 @@ class LocalROMRepository: PLocalROMRepository {
         guard var rom = try getDownloadedROM(byId: romId) else { return }
         rom.lastPlayedAt = Date()
         try saveDownloadedROM(rom)
+    }
+
+    func recordPlayed(_ datesByRomId: [Int: Date]) throws {
+        guard !datesByRomId.isEmpty else { return }
+        for var rom in try getAllDownloadedROMs() {
+            guard let date = datesByRomId[rom.id] else { continue }
+            rom.lastPlayedAt = date
+            try saveDownloadedROM(rom)
+        }
     }
 
     // MARK: - Private Helper Methods

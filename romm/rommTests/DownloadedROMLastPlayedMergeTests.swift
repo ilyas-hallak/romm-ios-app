@@ -2,9 +2,7 @@ import Testing
 import Foundation
 @testable import romm
 
-// "Last Played" has to reflect whichever side actually knows about the most
-// recent play: the local stamp only covers this device, the server only
-// covers plays reported back to it (and never knows about an offline play).
+// Covers DownloadedROM.effectiveLastPlayed's local/server merge rules.
 
 struct DownloadedROMLastPlayedMergeTests {
 

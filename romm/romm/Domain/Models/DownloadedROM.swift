@@ -28,20 +28,9 @@ struct DownloadedROM: Identifiable, Codable, Equatable, Hashable {
         romsBaseURL.appendingPathComponent(localDirectory)
     }
 
-    /// The more recent of a local and a server "last played" timestamp, either
-    /// of which may be missing: a ROM played only on another device or in the
-    /// web player has no local stamp, and an offline server has no server one.
+    /// The newer of the local and the server timestamp, either may be missing.
     static func effectiveLastPlayed(local: Date?, server: Date?) -> Date? {
-        switch (local, server) {
-        case let (local?, server?):
-            return max(local, server)
-        case let (local?, nil):
-            return local
-        case let (nil, server?):
-            return server
-        case (nil, nil):
-            return nil
-        }
+        [local, server].compactMap { $0 }.max()
     }
 
     static func == (lhs: DownloadedROM, rhs: DownloadedROM) -> Bool {

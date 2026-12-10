@@ -8,26 +8,14 @@ import Foundation
 @testable import romm
 
 /// `refreshServerLastPlayed()` folds the server's `rom_user.last_played` into
-/// the already displayed downloads and re-sorts, without touching disk for
-/// ROMs whose effective timestamp didn't change.
-private final class RecordingLocalROMRepository: PLocalROMRepository, @unchecked Sendable {
-    let romsBaseURL = FileManager.default.temporaryDirectory
-    private(set) var savedROMIds: [Int] = []
-
-    func getAllDownloadedROMs() throws -> [DownloadedROM] { [] }
-    func getDownloadedROMsByPlatform() throws -> [String: [DownloadedROM]] { [:] }
-    func getDownloadedROM(byId id: Int) throws -> DownloadedROM? { nil }
-    func saveDownloadedROM(_ rom: DownloadedROM) throws { savedROMIds.append(rom.id) }
-    func deleteDownloadedROM(_ rom: DownloadedROM) throws {}
-    func getTotalDownloadedSize() throws -> Int64 { 0 }
-    func getDownloadedROMsCount() throws -> Int { 0 }
-}
-
+/// the already displayed downloads and re-sorts.
 private final class StubRomsRepository: PRomsRepository, @unchecked Sendable {
     var lastPlayedById: [Int: Date] = [:]
+    var errorToThrow: Error?
     private(set) var requestedIds: [Int] = []
 
     func getRoms(byIds romIds: [Int]) async throws -> [Rom] {
+        if let errorToThrow { throw errorToThrow }
         requestedIds = romIds
         return romIds.compactMap { id in
             guard let lastPlayed = lastPlayedById[id] else { return nil }
@@ -53,21 +41,6 @@ private final class StubRomsRepository: PRomsRepository, @unchecked Sendable {
 @MainActor
 struct LocalDeviceDetailViewModelServerLastPlayedTests {
 
-    private func rom(_ id: Int, name: String, lastPlayedAt: Date? = nil) -> DownloadedROM {
-        DownloadedROM(
-            id: id,
-            name: name,
-            platformName: "Game Boy",
-            platformSlug: "gb",
-            downloadedAt: Date(),
-            totalSizeBytes: 0,
-            localDirectory: "Game Boy/\(name)",
-            files: [],
-            urlCover: nil,
-            lastPlayedAt: lastPlayedAt
-        )
-    }
-
     private func makeViewModel(romsRepository: StubRomsRepository, localROMRepository: RecordingLocalROMRepository) -> LocalDeviceDetailViewModel {
         let factory = MockDependencyFactory(
             romsRepository: romsRepository,
@@ -85,8 +58,8 @@ struct LocalDeviceDetailViewModelServerLastPlayedTests {
         viewModel.updateSortOption(.lastPlayed)
 
         viewModel.downloadedROMs = [
-            rom(1, name: "Played Locally", lastPlayedAt: Date(timeIntervalSince1970: 100)),
-            rom(2, name: "Played Only On Another Device")
+            makeDownloadedROM(1, name: "Played Locally", lastPlayedAt: Date(timeIntervalSince1970: 100)),
+            makeDownloadedROM(2, name: "Played Only On Another Device")
         ]
         viewModel.romsByPlatform = [
             "Game Boy": viewModel.downloadedROMs
@@ -96,7 +69,7 @@ struct LocalDeviceDetailViewModelServerLastPlayedTests {
 
         #expect(viewModel.romsByPlatform["Game Boy"]?.map(\.id) == [2, 1])
         #expect(viewModel.romsByPlatform["Game Boy"]?.first?.lastPlayedAt == Date(timeIntervalSince1970: 500))
-        #expect(localROMRepository.savedROMIds == [2])
+        #expect(localROMRepository.recordPlayedBatches == [[2: Date(timeIntervalSince1970: 500)]])
         #expect(Set(romsRepository.requestedIds) == [1, 2])
     }
 
@@ -108,12 +81,48 @@ struct LocalDeviceDetailViewModelServerLastPlayedTests {
         viewModel.updateSortOption(.lastPlayed)
 
         let localTimestamp = Date(timeIntervalSince1970: 300)
-        viewModel.downloadedROMs = [rom(1, name: "Played Locally", lastPlayedAt: localTimestamp)]
+        viewModel.downloadedROMs = [makeDownloadedROM(1, name: "Played Locally", lastPlayedAt: localTimestamp)]
         viewModel.romsByPlatform = ["Game Boy": viewModel.downloadedROMs]
 
         await viewModel.refreshServerLastPlayed()
 
         #expect(viewModel.romsByPlatform["Game Boy"]?.first?.lastPlayedAt == localTimestamp)
-        #expect(localROMRepository.savedROMIds.isEmpty)
+        #expect(localROMRepository.recordPlayedBatches.isEmpty)
+    }
+
+    @Test func useCaseFailureLeavesRomsAndDownloadedROMsUnchanged() async {
+        let romsRepository = StubRomsRepository()
+        romsRepository.errorToThrow = FakeAPIError()
+        let localROMRepository = RecordingLocalROMRepository()
+        let viewModel = makeViewModel(romsRepository: romsRepository, localROMRepository: localROMRepository)
+        viewModel.updateSortOption(.lastPlayed)
+
+        let localTimestamp = Date(timeIntervalSince1970: 300)
+        viewModel.downloadedROMs = [makeDownloadedROM(1, name: "Played Locally", lastPlayedAt: localTimestamp)]
+        viewModel.romsByPlatform = ["Game Boy": viewModel.downloadedROMs]
+
+        await viewModel.refreshServerLastPlayed()
+
+        #expect(viewModel.romsByPlatform["Game Boy"]?.first?.lastPlayedAt == localTimestamp)
+        #expect(viewModel.downloadedROMs.first?.lastPlayedAt == localTimestamp)
+        #expect(localROMRepository.recordPlayedBatches.isEmpty)
+    }
+
+    @Test func mergeCarriesTheNewTimestampOverToDownloadedROMsToo() async {
+        let romsRepository = StubRomsRepository()
+        romsRepository.lastPlayedById = [2: Date(timeIntervalSince1970: 500)]
+        let localROMRepository = RecordingLocalROMRepository()
+        let viewModel = makeViewModel(romsRepository: romsRepository, localROMRepository: localROMRepository)
+        viewModel.updateSortOption(.lastPlayed)
+
+        viewModel.downloadedROMs = [
+            makeDownloadedROM(1, name: "Played Locally", lastPlayedAt: Date(timeIntervalSince1970: 100)),
+            makeDownloadedROM(2, name: "Played Only On Another Device")
+        ]
+        viewModel.romsByPlatform = ["Game Boy": viewModel.downloadedROMs]
+
+        await viewModel.refreshServerLastPlayed()
+
+        #expect(viewModel.downloadedROMs.first { $0.id == 2 }?.lastPlayedAt == Date(timeIntervalSince1970: 500))
     }
 }

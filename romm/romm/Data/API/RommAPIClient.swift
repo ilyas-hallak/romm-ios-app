@@ -53,8 +53,7 @@ protocol PRommAPIClient {
         filters: RomFilters
     ) async throws -> CustomLimitOffsetPageSimpleRomSchema
 
-    /// Bulk `rom_user` lookup for an exact set of ROM ids, each item carrying
-    /// its own `rom_user.last_played`.
+    /// Bulk `rom_user` lookup for an exact set of ROM ids.
     func getRoms(byIds romIds: [Int]) async throws -> CustomLimitOffsetPageSimpleRomSchema
 
     // ROM Search API Wrapper methods

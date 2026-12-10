@@ -121,10 +121,7 @@ class LocalDeviceDetailViewModel {
 
         isLoading = false
 
-        // Shown immediately above with whatever "last played" is already on
-        // disk; a ROM played on another device or in the web player only has
-        // that timestamp on the server, so it's folded in once it arrives
-        // instead of making the list wait on a network round trip.
+        // Show the list right away; the server's last_played arrives later.
         Task { await refreshServerLastPlayed() }
     }
 
@@ -137,20 +134,27 @@ class LocalDeviceDetailViewModel {
         guard let serverLastPlayed = try? await fetchServerLastPlayedUseCase.execute(romIds: romIds),
               !serverLastPlayed.isEmpty else { return }
 
-        for (platform, roms) in romsByPlatform {
-            var changed = false
-            let merged = roms.map { rom -> DownloadedROM in
-                let effective = DownloadedROM.effectiveLastPlayed(local: rom.lastPlayedAt, server: serverLastPlayed[rom.id])
-                guard effective != rom.lastPlayedAt else { return rom }
-                changed = true
-                var updated = rom
-                updated.lastPlayedAt = effective
-                try? repository.saveDownloadedROM(updated)
-                return updated
+        var changes: [Int: Date] = [:]
+        for rom in romsByPlatform.values.joined() {
+            let effective = DownloadedROM.effectiveLastPlayed(local: rom.lastPlayedAt, server: serverLastPlayed[rom.id])
+            if let effective, effective != rom.lastPlayedAt {
+                changes[rom.id] = effective
             }
-            guard changed else { continue }
-            romsByPlatform[platform] = sortOption.apply(to: merged)
         }
+        guard !changes.isEmpty else { return }
+
+        try? repository.recordPlayed(changes)
+        for (platform, roms) in romsByPlatform where roms.contains(where: { changes[$0.id] != nil }) {
+            romsByPlatform[platform] = sortOption.apply(to: roms.map { applying(changes, to: $0) })
+        }
+        downloadedROMs = downloadedROMs.map { applying(changes, to: $0) }
+    }
+
+    private func applying(_ changes: [Int: Date], to rom: DownloadedROM) -> DownloadedROM {
+        guard let date = changes[rom.id] else { return rom }
+        var updated = rom
+        updated.lastPlayedAt = date
+        return updated
     }
 
     /// Legacy synchronous method - prefer loadDownloadedROMsAsync() for better performance

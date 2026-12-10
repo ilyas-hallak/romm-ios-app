@@ -45,6 +45,9 @@ final class FakeAPIClient: PRommAPIClient {
     /// Separate from `errorToThrow` so a test can fail recommendations without affecting other endpoints the same load hits.
     var recommendationsErrorToThrow: Error?
 
+    /// Records each `getRoms(byIds:)` call's ids, one entry per call, so tests can assert how a large request was chunked.
+    private(set) var requestedRomIdBatches: [[Int]] = []
+
     // MARK: - Favourites relevant
 
     func getCurrentUser() async throws -> UserSchema {
@@ -119,7 +122,11 @@ final class FakeAPIClient: PRommAPIClient {
         if let errorToThrow { throw errorToThrow }
         return CustomLimitOffsetPageSimpleRomSchema(items: [], total: 0, limit: limit, offset: offset, charIndex: [:])
     }
-    func getRoms(byIds romIds: [Int]) async throws -> CustomLimitOffsetPageSimpleRomSchema { fatalError("not used in these tests") }
+    func getRoms(byIds romIds: [Int]) async throws -> CustomLimitOffsetPageSimpleRomSchema {
+        requestedRomIdBatches.append(romIds)
+        if let errorToThrow { throw errorToThrow }
+        return CustomLimitOffsetPageSimpleRomSchema(items: [], total: 0, limit: romIds.count, offset: 0, charIndex: [:])
+    }
     func searchRomsWithOpenAPI(query: String) async throws -> CustomLimitOffsetPageSimpleRomSchema { fatalError("not used in these tests") }
     func getRecommendations(limit: Int) async throws -> [RecommendedRomSchema] {
         if let recommendationsErrorToThrow { throw recommendationsErrorToThrow }
