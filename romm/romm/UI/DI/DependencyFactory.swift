@@ -663,6 +663,7 @@ class DefaultDependencyFactory: PDependencyFactory {
             uploadStateUseCase: UploadStateUseCase(repository: statesRepository),
             updateStateUseCase: UpdateStateUseCase(repository: statesRepository),
             downloadStateUseCase: DownloadStateUseCase(repository: statesRepository),
+            recordRunUseCase: makeRecordSaveSyncRunUseCase(),
             apiClient: apiClient,
             syncDevice: syncDeviceRepository
         )

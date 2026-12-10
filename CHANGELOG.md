@@ -4,6 +4,15 @@ All builds of the RomM iOS app, newest first.
 
 ## Version 1.0
 
+### Build 58 (2026-12-10)
+
+**New**
+- Support for RomM server 5.5. Saves from your device keep syncing after a game was played in the RomM web player, and updating the server to a supported version no longer asks whether to continue.
+- The Help screen now covers save sync, emulator apps (Delta, Manic EMU, Provenance, RetroArch), playing on TV, a second controller, phone as controller and RetroAchievements, plus getting started, your library and downloads to other devices.
+
+**Fixed**
+- Starting a game from the Downloads list no longer leaves it stuck on Launching, and leaving the app right after no longer hangs it.
+
 ### Build 57 (2026-10-29)
 
 **New**

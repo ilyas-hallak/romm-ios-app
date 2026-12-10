@@ -4,6 +4,7 @@
 //
 
 import Testing
+import Foundation
 @testable import romm
 
 struct HeartbeatRepositoryTests {
@@ -61,6 +62,52 @@ struct HeartbeatRepositoryTests {
         // supported range" even though maxSupportedServerVersion is 5.4.1.
         let repo = HeartbeatRepository(apiClient: FakeAPIClient())
         #expect(repo.isVersionCompatible("5.4.0") == true)
+    }
+
+    // MARK: - checkServerVersion: a changed server version
+
+    private static func repo(serverVersion: String, lastKnown: String) -> HeartbeatRepository {
+        let defaults = UserDefaults(suiteName: "HeartbeatRepositoryTests-\(UUID().uuidString)")!
+        let apiClient = FakeAPIClient()
+        apiClient.heartbeatToReturn = HeartbeatResponse(
+            SYSTEM: SystemDict(VERSION: serverVersion),
+            METADATA_SOURCES: MetadataSourcesDict(),
+            FILESYSTEM: FilesystemDict(),
+            EMULATION: EmulationDict(),
+            FRONTEND: FrontendDict(),
+            OIDC: OIDCDict()
+        )
+        let repo = HeartbeatRepository(apiClient: apiClient, userDefaults: defaults)
+        repo.saveServerVersion(lastKnown)
+        return repo
+    }
+
+    /// The report: updating the server to a supported release still asked
+    /// "Server Version Changed" on every device.
+    @Test func updateToASupportedVersionIsStoredWithoutAWarning() async throws {
+        let repo = Self.repo(serverVersion: "5.5.2", lastKnown: "5.4.0")
+
+        let heartbeat = try await repo.checkServerVersion(allowIncompatibleVersion: false)
+
+        #expect(heartbeat.version == "5.5.2")
+        #expect(repo.getLastKnownServerVersion() == "5.5.2")
+    }
+
+    @Test func updateToASupportedVersionPassesTheFullCheckToo() async throws {
+        let repo = Self.repo(serverVersion: "5.5.2", lastKnown: "5.4.0")
+
+        _ = try await repo.checkServerVersion()
+
+        #expect(repo.getLastKnownServerVersion() == "5.5.2")
+    }
+
+    @Test func updateToAnUnsupportedVersionStillAsks() async throws {
+        let repo = Self.repo(serverVersion: "9.0.0", lastKnown: "5.4.0")
+
+        await #expect(throws: HeartbeatError.self) {
+            try await repo.checkServerVersion(allowIncompatibleVersion: true)
+        }
+        #expect(repo.getLastKnownServerVersion() == "5.4.0")
     }
 
     @Test func nextMinorAboveMaxIsNotCompatible() {

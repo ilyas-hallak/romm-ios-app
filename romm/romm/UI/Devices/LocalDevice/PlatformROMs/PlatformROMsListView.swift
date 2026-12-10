@@ -8,6 +8,12 @@ private struct PendingLaunch: Identifiable {
     var id: Int { rom.id }
 }
 
+/// The resume choice made in the pre-launch sheet, started once the sheet is gone.
+private struct ChosenLaunch {
+    let pending: PendingLaunch
+    let resumeSlot: Int?
+}
+
 /// Shows list of ROMs for a specific platform
 struct PlatformROMsListView: View {
     let platformName: String
@@ -29,6 +35,7 @@ struct PlatformROMsListView: View {
     /// ROM awaiting a resume/new-game choice in the pre-launch sheet, together
     /// with the engine already resolved for it.
     @State private var romPendingLaunch: PendingLaunch?
+    @State private var chosenLaunch: ChosenLaunch?
     /// Slot chosen in the pre-launch sheet; read by the emulator cover builder.
     @State private var pendingResumeSlot: Int?
     /// Files a Share swipe has staged, held here rather than in the swipe action
@@ -106,15 +113,15 @@ struct PlatformROMsListView: View {
             EmulatorRouterView(decision: decision, resumeSlot: pendingResumeSlot)
                 .ignoresSafeArea()
         }
-        .sheet(item: $romPendingLaunch) { pending in
+        .sheet(item: $romPendingLaunch, onDismiss: startChosenLaunch) { pending in
             PreLaunchSheet(
                 romName: pending.rom.name,
                 romId: pending.rom.id,
                 saveStore: saveStore
             ) { resumeSlot in
-                romPendingLaunch = nil
+                chosenLaunch = ChosenLaunch(pending: pending, resumeSlot: resumeSlot)
                 launchingRomId = pending.rom.id
-                present(pending.decision, rom: pending.rom, resumeSlot: resumeSlot)
+                romPendingLaunch = nil
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -214,6 +221,15 @@ struct PlatformROMsListView: View {
             try? await Task.sleep(nanoseconds: UInt64((minVisible - elapsed) * 1_000_000_000))
         }
         present(decision, rom: rom, resumeSlot: nil)
+    }
+
+    /// Presenting the emulator while the sheet is still dismissing swallows the
+    /// cover, leaving Play stuck on "Launching" with the game running unseen.
+    /// A sheet swiped away leaves nothing to start.
+    private func startChosenLaunch() {
+        guard let chosen = chosenLaunch else { return }
+        chosenLaunch = nil
+        present(chosen.pending.decision, rom: chosen.pending.rom, resumeSlot: chosen.resumeSlot)
     }
 
     private func present(_ decision: LaunchDecision, rom: DownloadedROM, resumeSlot: Int?) {

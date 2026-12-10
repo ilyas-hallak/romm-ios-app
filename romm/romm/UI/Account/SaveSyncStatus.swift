@@ -30,9 +30,10 @@ extension SaveSyncStatus {
     /// since that is the only part the user may need to act on.
     init(run: SaveSyncOutcome) {
         if run.failed > 0 {
-            self = .failed(reason: run.failed == 1
+            let countReason = run.failed == 1
                 ? String(localized: "The last sync could not transfer 1 save.")
-                : String(localized: "The last sync could not transfer \(run.failed) saves."))
+                : String(localized: "The last sync could not transfer \(run.failed) saves.")
+            self = .failed(reason: run.failureReason ?? countReason)
         } else if run.conflicts > 0 {
             self = .conflict(count: run.conflicts)
         } else {
