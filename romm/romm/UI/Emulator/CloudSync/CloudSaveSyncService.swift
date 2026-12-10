@@ -46,7 +46,7 @@ final class CloudSaveSyncService {
     private var serverBatteryUpdatedAt: Date?
     /// Routes every state slot through the same decision logic `SaveSyncRunner`
     /// uses, so the two never grow different ideas of "changed".
-    private let stateSyncCoordinator: StateSyncCoordinator
+    private let stateSyncCoordinator: PStateSyncCoordinator
     /// Runs the download/trim/write/confirm chain this service shares with
     /// `SaveSyncRunner` and `BatteryConflictResolver` (see issue #212).
     private let batteryDownloadChain: BatteryDownloadChain
@@ -63,6 +63,7 @@ final class CloudSaveSyncService {
         uploadStateUseCase: PUploadStateUseCase,
         updateStateUseCase: PUpdateStateUseCase,
         downloadStateUseCase: PDownloadStateUseCase,
+        stateSyncCoordinator: PStateSyncCoordinator? = nil,
         settings: PCloudSaveSyncSettings = CloudSaveSyncSettings.shared,
         recordSyncUseCase: PRecordSyncUseCase? = nil,
         recordRunUseCase: PRecordSaveSyncRunUseCase? = nil,
@@ -79,7 +80,7 @@ final class CloudSaveSyncService {
         self.recordRunUseCase = recordRunUseCase ?? RecordSaveSyncRunUseCase(store: CloudSaveSyncSettings.shared)
         self.apiClient = apiClient
         self.syncDevice = syncDevice
-        self.stateSyncCoordinator = StateSyncCoordinator(
+        self.stateSyncCoordinator = stateSyncCoordinator ?? StateSyncCoordinator(
             saveStore: saveStore,
             listStatesUseCase: listStatesUseCase,
             uploadStateUseCase: uploadStateUseCase,
@@ -321,14 +322,14 @@ final class CloudSaveSyncService {
     }
 
     private func pullStates() async {
-        let outcomes = await stateSyncCoordinator.syncStates(romId: config.romId, mode: .pullOnly)
+        let outcomes = await stateSyncCoordinator.syncStates(romId: config.romId, mode: .pullOnly, emulator: config.emulator)
         for outcome in outcomes {
             switch outcome {
             case .downloaded:
                 logger.info("State pulled")
             case .failed(let message):
                 logger.error(message)
-            case .uploaded, .skipped, .recordedBaseline, .heldBySyncChannel:
+            case .uploaded, .skipped, .recordedBaseline, .heldBySyncChannel, .keptAsBranch:
                 break
             }
         }
@@ -493,6 +494,8 @@ final class CloudSaveSyncService {
             logger.info("State slot \(slot) synced")
         case .heldBySyncChannel:
             recordPushRun(failed: 1, reason: StateSyncCoordinator.heldBySyncChannelReason)
+        case .keptAsBranch:
+            recordPushRun(failed: 1, reason: StateSyncCoordinator.keptAsBranchReason)
         case .failed(let message):
             logger.error(message)
             recordPushRun(failed: 1)

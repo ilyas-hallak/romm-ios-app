@@ -88,4 +88,6 @@ class StubRommAPIClient: PRommAPIClient {
     func getTasksStatus() async throws -> [TaskStatusSchema] { fatalError("getTasksStatus not stubbed") }
     func startLibraryScan(_ request: ScanStartRequest) async throws { fatalError("startLibraryScan not stubbed") }
     func completeSyncSession(sessionId: String, operationsCompleted: Int, operationsFailed: Int) async throws { fatalError("completeSyncSession not stubbed") }
+    func getSaveChannels(romFileIds: [Int], deviceId: String?) async throws -> [ChannelSchema] { fatalError("getSaveChannels not stubbed") }
+    func pushSnapshot(manifest: SnapshotManifest, parts: [SnapshotStatePart], deviceId: String?) async throws -> SnapshotPushResult { fatalError("pushSnapshot not stubbed") }
 }

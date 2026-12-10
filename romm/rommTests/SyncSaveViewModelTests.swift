@@ -45,7 +45,9 @@ private final class FakeDownloadSaveUseCase: PDownloadSaveUseCase, @unchecked Se
 
 private final class FakeSyncDeviceRepo: PSyncDeviceRepository, @unchecked Sendable {
     var deviceIdToReturn: String?
+    var snapshotSyncAvailableToReturn = false
     func syncAPIAvailability() async -> SyncAPIAvailability { .available }
+    func snapshotSyncAvailable() async -> Bool { snapshotSyncAvailableToReturn }
     func deviceId() async -> String? { deviceIdToReturn }
     func forgetDevice() { deviceIdToReturn = nil }
     func completeSyncSession(sessionId: String, operationsCompleted: Int, operationsFailed: Int) async throws {}

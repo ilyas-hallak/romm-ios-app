@@ -189,6 +189,8 @@ final class FakeAPIClient: PRommAPIClient {
     func uploadRomChunk(uploadId: String, index: Int, fileURL: URL, progressHandler: ((Double) -> Void)?) async throws { fatalError("not used in these tests") }
     func completeRomUpload(uploadId: String) async throws { fatalError("not used in these tests") }
     func cancelRomUpload(uploadId: String) async throws { fatalError("not used in these tests") }
+    func getSaveChannels(romFileIds: [Int], deviceId: String?) async throws -> [ChannelSchema] { fatalError("not used in these tests") }
+    func pushSnapshot(manifest: SnapshotManifest, parts: [SnapshotStatePart], deviceId: String?) async throws -> SnapshotPushResult { fatalError("not used in these tests") }
 }
 
 // MARK: - Fixtures
