@@ -44,9 +44,13 @@ final class CloudSaveSyncService {
     /// it in place is only safe while the server still agrees (see
     /// `batteryTarget`).
     private var serverBatteryUpdatedAt: Date?
+    /// The last state push. Each one waits for the one before, since two
+    /// slots saved seconds apart would otherwise both build on the same
+    /// snapshot and the second would come back as a branch.
+    private var lastStatePush: Task<Void, Never>?
     /// Routes every state slot through the same decision logic `SaveSyncRunner`
     /// uses, so the two never grow different ideas of "changed".
-    private let stateSyncCoordinator: StateSyncCoordinator
+    private let stateSyncCoordinator: PStateSyncCoordinator
     /// Runs the download/trim/write/confirm chain this service shares with
     /// `SaveSyncRunner` and `BatteryConflictResolver` (see issue #212).
     private let batteryDownloadChain: BatteryDownloadChain
@@ -63,6 +67,7 @@ final class CloudSaveSyncService {
         uploadStateUseCase: PUploadStateUseCase,
         updateStateUseCase: PUpdateStateUseCase,
         downloadStateUseCase: PDownloadStateUseCase,
+        stateSyncCoordinator: PStateSyncCoordinator? = nil,
         settings: PCloudSaveSyncSettings = CloudSaveSyncSettings.shared,
         recordSyncUseCase: PRecordSyncUseCase? = nil,
         recordRunUseCase: PRecordSaveSyncRunUseCase? = nil,
@@ -79,7 +84,7 @@ final class CloudSaveSyncService {
         self.recordRunUseCase = recordRunUseCase ?? RecordSaveSyncRunUseCase(store: CloudSaveSyncSettings.shared)
         self.apiClient = apiClient
         self.syncDevice = syncDevice
-        self.stateSyncCoordinator = StateSyncCoordinator(
+        self.stateSyncCoordinator = stateSyncCoordinator ?? StateSyncCoordinator(
             saveStore: saveStore,
             listStatesUseCase: listStatesUseCase,
             uploadStateUseCase: uploadStateUseCase,
@@ -321,14 +326,14 @@ final class CloudSaveSyncService {
     }
 
     private func pullStates() async {
-        let outcomes = await stateSyncCoordinator.syncStates(romId: config.romId, mode: .pullOnly)
+        let outcomes = await stateSyncCoordinator.syncStates(romId: config.romId, mode: .pullOnly, emulator: config.emulator)
         for outcome in outcomes {
             switch outcome {
             case .downloaded:
                 logger.info("State pulled")
             case .failed(let message):
                 logger.error(message)
-            case .uploaded, .skipped, .recordedBaseline, .heldBySyncChannel:
+            case .uploaded, .skipped, .recordedBaseline, .heldBySyncChannel, .keptAsBranch:
                 break
             }
         }
@@ -478,7 +483,11 @@ final class CloudSaveSyncService {
     /// for the slot; the coordinator re-reads it from disk itself.
     func pushState(slot: Int) {
         guard isEnabled else { return }
-        Task { await self.pushStateAsync(slot: slot) }
+        let previous = lastStatePush
+        lastStatePush = Task {
+            await previous?.value
+            await self.pushStateAsync(slot: slot)
+        }
     }
 
     /// Does the actual state sync `pushState` fires and forgets. Split out,
@@ -493,6 +502,8 @@ final class CloudSaveSyncService {
             logger.info("State slot \(slot) synced")
         case .heldBySyncChannel:
             recordPushRun(failed: 1, reason: StateSyncCoordinator.heldBySyncChannelReason)
+        case .keptAsBranch:
+            recordPushRun(failed: 1, reason: StateSyncCoordinator.keptAsBranchReason)
         case .failed(let message):
             logger.error(message)
             recordPushRun(failed: 1)

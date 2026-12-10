@@ -23,7 +23,9 @@ private final class FakeRecordSaveSyncRunUseCase: PRecordSaveSyncRunUseCase, @un
 
 private final class FakeSyncDeviceRepository: PSyncDeviceRepository, @unchecked Sendable {
     var deviceIdToReturn: String?
+    var snapshotSyncAvailableToReturn = false
     func syncAPIAvailability() async -> SyncAPIAvailability { .available }
+    func snapshotSyncAvailable() async -> Bool { snapshotSyncAvailableToReturn }
     func deviceId() async -> String? { deviceIdToReturn }
     func forgetDevice() { deviceIdToReturn = nil }
     func completeSyncSession(sessionId: String, operationsCompleted: Int, operationsFailed: Int) async throws {}
@@ -198,6 +200,26 @@ private final class UnusedUpdateStateUseCase: PUpdateStateUseCase, @unchecked Se
     }
 }
 
+/// Records how many slot pushes overlap, each one taking a moment.
+private final class OverlapRecordingStateSync: PStateSyncCoordinator, @unchecked Sendable {
+    private(set) var finishedSlots: [Int] = []
+    private(set) var maxInFlight = 0
+    private var inFlight = 0
+
+    func syncStates(romId: Int, mode: StateSyncCoordinator.Mode, emulator: String?) async -> [StateSyncCoordinator.SlotOutcome] { [] }
+
+    func syncSlot(romId: Int, slot: Int, emulator: String?) async -> StateSyncCoordinator.SlotOutcome {
+        inFlight += 1
+        maxInFlight = max(maxInFlight, inFlight)
+        try? await Task.sleep(for: .milliseconds(50))
+        inFlight -= 1
+        finishedSlots.append(slot)
+        return .skipped
+    }
+
+    func statusSummary(romId: Int) async -> StateSyncCoordinator.StateSyncStatus { .inSync }
+}
+
 /// What RomM 5.5 answers for a state a sync channel holds.
 private final class ChannelHeldUpdateStateUseCase: PUpdateStateUseCase, @unchecked Sendable {
     func execute(id: Int, emulator: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> StateSchema {
@@ -243,7 +265,8 @@ struct CloudSaveSyncServiceTests {
         config: CloudSaveSyncService.Config,
         settings: FakeCloudSaveSyncSettings = FakeCloudSaveSyncSettings(),
         apiClient: PRommAPIClient = NegotiateFailingAPIClient(),
-        updateState: PUpdateStateUseCase = UnusedUpdateStateUseCase()
+        updateState: PUpdateStateUseCase = UnusedUpdateStateUseCase(),
+        stateSync: PStateSyncCoordinator? = nil
     ) -> CloudSaveSyncService {
         CloudSaveSyncService(
             config: config,
@@ -257,12 +280,29 @@ struct CloudSaveSyncServiceTests {
             uploadStateUseCase: UnusedUploadStateUseCase(),
             updateStateUseCase: updateState,
             downloadStateUseCase: fakes.downloadState,
+            stateSyncCoordinator: stateSync,
             settings: settings,
             recordSyncUseCase: fakes.recordSync,
             recordRunUseCase: fakes.recordRun,
             apiClient: apiClient,
             syncDevice: fakes.syncDevice
         )
+    }
+
+    /// Two slots saved seconds apart must not build on the same snapshot,
+    /// or the second push comes back as a branch.
+    @Test func statePushesRunOneAfterAnother() async throws {
+        let stateSync = OverlapRecordingStateSync()
+        let service = makeService(store: makeStore(), fakes: Fakes(), config: makeConfig(), stateSync: stateSync)
+
+        service.pushState(slot: 0)
+        service.pushState(slot: 1)
+        for _ in 0..<100 where stateSync.finishedSlots.count < 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        #expect(stateSync.finishedSlots == [0, 1])
+        #expect(stateSync.maxInFlight == 1)
     }
 
     // MARK: - Pull battery + download confirmation

@@ -123,6 +123,8 @@ protocol PDependencyFactory {
     func makeDeleteLocalGameDataUseCase() -> PDeleteLocalGameDataUseCase
     func makeRecordSaveSyncRunUseCase() -> PRecordSaveSyncRunUseCase
     func makeGetLastSaveSyncRunUseCase() -> PGetLastSaveSyncRunUseCase
+    func makeFindStateChannelUseCase() -> PFindStateChannelUseCase
+    func makePushSnapshotUseCase() -> PPushSnapshotUseCase
 
     // Local ROM Use Cases
     func makeGetROMShareFilesUseCase() -> PGetROMShareFilesUseCase
@@ -596,6 +598,7 @@ class DefaultDependencyFactory: PDependencyFactory {
     lazy var saveSyncOutcomeStore: PSaveSyncOutcomeStore = CloudSaveSyncSettings.shared
     lazy var savesRepository: PSavesRepository = SavesRepository(apiClient: apiClient)
     lazy var statesRepository: PStatesRepository = StatesRepository(apiClient: apiClient)
+    lazy var snapshotsRepository: PSnapshotsRepository = SnapshotsRepository(apiClient: apiClient)
     lazy var fileSystemService: PFileSystemService = DefaultFileSystemService()
     lazy var viewModePreferenceRepository: PViewModePreferenceRepository = UserDefaultsViewModePreferenceStore()
     lazy var syncDeviceRepository: PSyncDeviceRepository = SyncDeviceRepository(
@@ -668,6 +671,7 @@ class DefaultDependencyFactory: PDependencyFactory {
             uploadStateUseCase: UploadStateUseCase(repository: statesRepository),
             updateStateUseCase: UpdateStateUseCase(repository: statesRepository),
             downloadStateUseCase: DownloadStateUseCase(repository: statesRepository),
+            stateSyncCoordinator: makeStateSyncCoordinator(),
             recordRunUseCase: makeRecordSaveSyncRunUseCase(),
             apiClient: apiClient,
             syncDevice: syncDeviceRepository
@@ -686,6 +690,7 @@ class DefaultDependencyFactory: PDependencyFactory {
             uploadStateUseCase: makeUploadStateUseCase(),
             updateStateUseCase: makeUpdateStateUseCase(),
             downloadStateUseCase: makeDownloadStateUseCase(),
+            stateSyncCoordinator: makeStateSyncCoordinator(),
             completeSyncSessionUseCase: makeCompleteSyncSessionUseCase(),
             externalSaveFolderStore: externalSaveFolderStore,
             recordRunUseCase: makeRecordSaveSyncRunUseCase(),
@@ -693,16 +698,23 @@ class DefaultDependencyFactory: PDependencyFactory {
         )
     }
 
-    /// Same construction `SaveSyncRunner` builds internally for its own
-    /// acting path, for the read-only status peek `SyncSaveViewModel` needs.
-    private func makeStateSyncCoordinator() -> StateSyncCoordinator {
-        StateSyncCoordinator(
+    /// Snapshots on RomM 5.5 and newer, the legacy states API below.
+    private func makeStateSyncCoordinator() -> PStateSyncCoordinator {
+        let legacy = StateSyncCoordinator(
             saveStore: saveStore,
             listStatesUseCase: makeListServerStatesUseCase(),
             uploadStateUseCase: makeUploadStateUseCase(),
             updateStateUseCase: makeUpdateStateUseCase(),
             downloadStateUseCase: makeDownloadStateUseCase()
         )
+        let snapshots = SnapshotStateSyncCoordinator(
+            saveStore: saveStore,
+            syncDevice: syncDeviceRepository,
+            findChannelUseCase: makeFindStateChannelUseCase(),
+            pushSnapshotUseCase: makePushSnapshotUseCase(),
+            downloadStateUseCase: makeDownloadStateUseCase()
+        )
+        return VersionGatedStateSyncCoordinator(legacy: legacy, snapshots: snapshots, syncDevice: syncDeviceRepository)
     }
 
     func makeRecordSaveSyncRunUseCase() -> PRecordSaveSyncRunUseCase {
@@ -711,6 +723,14 @@ class DefaultDependencyFactory: PDependencyFactory {
 
     func makeGetLastSaveSyncRunUseCase() -> PGetLastSaveSyncRunUseCase {
         GetLastSaveSyncRunUseCase(store: saveSyncOutcomeStore)
+    }
+
+    func makeFindStateChannelUseCase() -> PFindStateChannelUseCase {
+        FindStateChannelUseCase(apiClient: apiClient, snapshotsRepository: snapshotsRepository)
+    }
+
+    func makePushSnapshotUseCase() -> PPushSnapshotUseCase {
+        PushSnapshotUseCase(repository: snapshotsRepository)
     }
 
     // MARK: - Save/State Sync Use Cases

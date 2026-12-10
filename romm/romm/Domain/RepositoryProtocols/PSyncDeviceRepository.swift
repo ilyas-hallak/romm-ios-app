@@ -16,6 +16,12 @@ protocol PSyncDeviceRepository {
     /// uncached version costs one request rather than a wrong verdict.
     func syncAPIAvailability() async -> SyncAPIAvailability
 
+    /// Whether the server exposes the snapshot-sync API (channels + snapshots,
+    /// >= 5.5.0). Async for the same reason as `syncAPIAvailability()`; false
+    /// when the version can't be established, since that is not a verdict a
+    /// caller should treat as "available".
+    func snapshotSyncAvailable() async -> Bool
+
     /// A registered device id, registering once if needed. Nil when the server
     /// is too old or registration fails, so callers can fall back.
     func deviceId() async -> String?
