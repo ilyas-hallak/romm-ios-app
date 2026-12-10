@@ -4,6 +4,11 @@ All builds of the RomM iOS app, newest first.
 
 ## Version 1.0
 
+### Build 59 (2026-12-10)
+
+**New**
+- Sort the games in each platform of the Downloads tab by download date, name or last played. Your choice is remembered.
+
 ### Build 58 (2026-12-10)
 
 **New**
