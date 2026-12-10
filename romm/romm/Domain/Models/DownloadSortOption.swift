@@ -1,13 +1,12 @@
 import Foundation
 
-enum DownloadSortOption: String, CaseIterable, Identifiable, Codable {
+enum DownloadSortOption: String, CaseIterable, Identifiable {
     case downloadDate = "Download Date"
     case alphabetical = "Alphabetical"
     case lastPlayed = "Last Played"
 
     var id: String { rawValue }
 
-    /// Pure sort with no view or persistence dependency, so it can be tested directly.
     func apply(to roms: [DownloadedROM]) -> [DownloadedROM] {
         switch self {
         case .downloadDate:

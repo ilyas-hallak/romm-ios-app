@@ -438,7 +438,7 @@ class MockDependencyFactory: PDependencyFactory {
         SaveGroupRomsUseCase()
     }
 
-    lazy var downloadSortPreferenceRepository: PDownloadSortPreferenceRepository = UserDefaultsDownloadSortPreferenceStore()
+    lazy var downloadSortPreferenceRepository: PDownloadSortPreferenceRepository = InMemoryDownloadSortPreferenceStore()
 
     func makeGetDownloadSortOptionUseCase() -> PGetDownloadSortOptionUseCase {
         GetDownloadSortOptionUseCase(repository: downloadSortPreferenceRepository)

@@ -414,16 +414,16 @@ class RomDetailViewModel {
         markPlayed(romId: rom.id)
     }
 
-    /// Reports the ROM as played to the server, best effort, and stamps the
-    /// local "last played" time so the Downloads sort stays current offline.
+    /// Stamps the local "last played" time so the Downloads sort stays current
+    /// offline, and reports the play to the server, best effort.
     private func markPlayed(romId: Int) {
-        Task { [updateLastPlayedUseCase, recordLocalLastPlayedUseCase, logger] in
+        try? recordLocalLastPlayedUseCase.execute(romId: romId)
+        Task { [updateLastPlayedUseCase, logger] in
             do {
                 try await updateLastPlayedUseCase.execute(romId: romId)
             } catch {
                 logger.warning("Failed to update last_played for ROM \(romId): \(error)")
             }
-            try? recordLocalLastPlayedUseCase.execute(romId: romId)
         }
     }
 

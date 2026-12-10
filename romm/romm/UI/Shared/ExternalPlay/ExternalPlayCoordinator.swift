@@ -75,8 +75,14 @@ final class ExternalPlayCoordinator {
     private let resolveExternalGameIdentifierUseCase: PResolveExternalGameIdentifierUseCase
     private let updateLastPlayedUseCase: PUpdateLastPlayedUseCase
     private let recordLocalLastPlayedUseCase: PRecordLocalLastPlayedUseCase
+    /// Fires only once a ROM actually reached the external app, which `play(romId:)`
+    /// returning true does not mean on its own.
+    private let onPlayed: @MainActor (Int) -> Void
 
-    init(factory: PDependencyFactory = DefaultDependencyFactory.shared) {
+    init(
+        factory: PDependencyFactory = DefaultDependencyFactory.shared,
+        onPlayed: @escaping @MainActor (Int) -> Void = { _ in }
+    ) {
         self.playTargetPreference = factory.playTargetPreference
         self.externalAppLauncher = factory.externalAppLauncher
         self.getDownloadedROMUseCase = factory.makeGetDownloadedROMUseCase()
@@ -85,6 +91,7 @@ final class ExternalPlayCoordinator {
         self.resolveExternalGameIdentifierUseCase = factory.makeResolveExternalGameIdentifierUseCase()
         self.updateLastPlayedUseCase = factory.makeUpdateLastPlayedUseCase()
         self.recordLocalLastPlayedUseCase = factory.makeRecordLocalLastPlayedUseCase()
+        self.onPlayed = onPlayed
         self.playTarget = factory.playTargetPreference.current
     }
 
@@ -440,16 +447,17 @@ final class ExternalPlayCoordinator {
         pasteboardHandoff = PasteboardHandoffInfo(romName: rom.name, appName: appName)
     }
 
-    /// Reports the ROM as played to the server, best effort, and stamps the
-    /// local "last played" time so the Downloads sort stays current offline.
+    /// Stamps the local "last played" time so the Downloads sort stays current
+    /// offline, and reports the play to the server, best effort.
     private func markPlayed(romId: Int) {
-        Task { [updateLastPlayedUseCase, recordLocalLastPlayedUseCase, logger] in
+        try? recordLocalLastPlayedUseCase.execute(romId: romId)
+        onPlayed(romId)
+        Task { [updateLastPlayedUseCase, logger] in
             do {
                 try await updateLastPlayedUseCase.execute(romId: romId)
             } catch {
                 logger.warning("Failed to update last_played for ROM \(romId): \(error)")
             }
-            try? recordLocalLastPlayedUseCase.execute(romId: romId)
         }
     }
 }

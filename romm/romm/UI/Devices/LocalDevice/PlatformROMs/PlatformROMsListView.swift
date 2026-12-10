@@ -60,7 +60,10 @@ struct PlatformROMsListView: View {
         self.recordLocalLastPlayedUseCase = factory.makeRecordLocalLastPlayedUseCase()
         self.saveStore = factory.saveStore
         _share = State(initialValue: factory.makeShareROMViewModel())
-        _externalPlay = State(initialValue: ExternalPlayCoordinator(factory: factory))
+        _externalPlay = State(initialValue: ExternalPlayCoordinator(
+            factory: factory,
+            onPlayed: { [viewModel] romId in viewModel.markPlayedLocally(romId: romId) }
+        ))
     }
 
     var body: some View {
@@ -103,6 +106,11 @@ struct PlatformROMsListView: View {
         }
         .navigationDestination(item: $detailRom) { rom in
             RomDetailView(rom: rom.toRom())
+        }
+        // A play from the detail screen only stamps the ROM on disk, so the
+        // list has to reload to pick up the new "last played" sort position.
+        .onChange(of: detailRom) { _, rom in
+            if rom == nil { Task { await viewModel.loadDownloadedROMsAsync() } }
         }
         #if !APP_STORE
         .fullScreenCover(item: $launchDecision, onDismiss: {
@@ -236,10 +244,12 @@ struct PlatformROMsListView: View {
         // Set the slot before the decision so the cover builder reads it.
         pendingResumeSlot = resumeSlot
         launchDecision = decision
-        Task { [updateLastPlayedUseCase, recordLocalLastPlayedUseCase, viewModel] in
+        // Stamped synchronously so the Downloads sort stays current even if the
+        // server call below is slow or fails.
+        try? recordLocalLastPlayedUseCase.execute(romId: rom.id)
+        viewModel.markPlayedLocally(romId: rom.id)
+        Task { [updateLastPlayedUseCase] in
             try? await updateLastPlayedUseCase.execute(romId: rom.id)
-            try? recordLocalLastPlayedUseCase.execute(romId: rom.id)
-            await viewModel.markPlayedLocally(romId: rom.id)
         }
     }
 

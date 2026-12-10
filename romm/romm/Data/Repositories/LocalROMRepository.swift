@@ -41,12 +41,15 @@ class LocalROMRepository: PLocalROMRepository {
 
     /// Base directory for all ROM downloads
     /// Structure: Documents/ROMs/{Platform}/{ROM-Name}/
-    var romsBaseURL: URL {
-        let documentsURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first!
-        return documentsURL.appendingPathComponent("ROMs")
-    }
+    let romsBaseURL: URL
 
-    init() {
+    init(romsBaseURL: URL? = nil) {
+        if let romsBaseURL {
+            self.romsBaseURL = romsBaseURL
+        } else {
+            let documentsURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first!
+            self.romsBaseURL = documentsURL.appendingPathComponent("ROMs")
+        }
         // Ensure ROMs directory exists
         try? createROMsDirectoryIfNeeded()
     }
@@ -148,7 +151,8 @@ class LocalROMRepository: PLocalROMRepository {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
 
         let metadataData = try encoder.encode(metadata)
-        try metadataData.write(to: metadataURL)
+        // Metadata is rewritten on every play, and a torn file hides the ROM from Downloads.
+        try metadataData.write(to: metadataURL, options: .atomic)
     }
 
     func deleteDownloadedROM(_ rom: DownloadedROM) throws {
