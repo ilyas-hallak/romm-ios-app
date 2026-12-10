@@ -44,6 +44,10 @@ final class CloudSaveSyncService {
     /// it in place is only safe while the server still agrees (see
     /// `batteryTarget`).
     private var serverBatteryUpdatedAt: Date?
+    /// The last state push. Each one waits for the one before, since two
+    /// slots saved seconds apart would otherwise both build on the same
+    /// snapshot and the second would come back as a branch.
+    private var lastStatePush: Task<Void, Never>?
     /// Routes every state slot through the same decision logic `SaveSyncRunner`
     /// uses, so the two never grow different ideas of "changed".
     private let stateSyncCoordinator: PStateSyncCoordinator
@@ -479,7 +483,11 @@ final class CloudSaveSyncService {
     /// for the slot; the coordinator re-reads it from disk itself.
     func pushState(slot: Int) {
         guard isEnabled else { return }
-        Task { await self.pushStateAsync(slot: slot) }
+        let previous = lastStatePush
+        lastStatePush = Task {
+            await previous?.value
+            await self.pushStateAsync(slot: slot)
+        }
     }
 
     /// Does the actual state sync `pushState` fires and forgets. Split out,

@@ -105,6 +105,22 @@ struct SnapshotStateBankTests {
         #expect(bank.entries.keys.sorted() == [1])
     }
 
+    /// After a core switch both cores may hold slot 0; without a session
+    /// nothing says which one the local file is, so the slot is left alone.
+    @Test func aSlotTwoOwnCoresHoldIsLeftOutWithoutASession() {
+        let snap = snapshot([
+            "delta-ios": ["slot0": state(1, "a"), "slot1": state(2, "b")],
+            "libretro-x": ["slot0": state(3, "c")]
+        ])
+
+        let manual = SnapshotStateBank(snapshot: snap, emulator: nil)
+        #expect(manual.entries.keys.sorted() == [1])
+        #expect(manual.core(forUploadOf: 0, emulator: nil) == nil)
+
+        let session = SnapshotStateBank(snapshot: snap, emulator: "libretro-x")
+        #expect(session.entries[0]?.stateId == 3)
+    }
+
     @Test func emptyChannelHasNoSnapshot() {
         let bank = SnapshotStateBank(snapshot: nil, emulator: "delta-ios")
         #expect(bank.snapshotId == nil)
