@@ -29,7 +29,8 @@ trap 'rm -rf "$WORK"' EXIT
 echo "Downloading $URL"
 curl -sSfL -D "$WORK/headers" -o "$WORK/core.zip" "$URL"
 SHA="$(shasum -a 256 "$WORK/core.zip" | cut -d' ' -f1)"
-MODIFIED="$(grep -i '^last-modified:' "$WORK/headers" | cut -d' ' -f2- | tr -d '\r')"
+MODIFIED="$(grep -i '^last-modified:' "$WORK/headers" | cut -d' ' -f2- | tr -d '\r' || true)"
+MODIFIED="${MODIFIED:-unknown}"
 
 if [[ -n "$EXPECTED_SHA" && "$SHA" != "$EXPECTED_SHA" ]]; then
     echo "Hash mismatch: expected $EXPECTED_SHA, got $SHA" >&2

@@ -303,6 +303,7 @@
 				UI/Emulator/Common/EmulatorMenuButtonOverlay.swift,
 				UI/Emulator/Common/RumbleOutput.swift,
 				UI/Emulator/DeltaCoreSmokeTest.swift,
+				UI/Emulator/EmulatorAudioSession.swift,
 				UI/Emulator/EmulatorControllerControls.swift,
 				UI/Emulator/EmulatorControllerState.swift,
 				UI/Emulator/EmulatorControlsOverlay.swift,
