@@ -51,8 +51,7 @@ class LocalROMRepository: PLocalROMRepository {
         if let romsBaseURL {
             self.romsBaseURL = romsBaseURL
         } else {
-            let documentsURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first!
-            self.romsBaseURL = documentsURL.appendingPathComponent("ROMs")
+            self.romsBaseURL = DefaultFileSystemService.documentsDirectory().appendingPathComponent("ROMs")
         }
         // Ensure ROMs directory exists
         try? createROMsDirectoryIfNeeded()

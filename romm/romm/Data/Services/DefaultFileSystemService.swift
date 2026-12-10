@@ -12,6 +12,12 @@ final class DefaultFileSystemService: PFileSystemService {
     }
 
     func documentsDirectory() -> URL {
+        Self.documentsDirectory(fileManager: fileManager)
+    }
+
+    /// The one place that decides where the app keeps its files (ROMs, saves,
+    /// BIOS, skins). Code without an injected service reads it from here too.
+    nonisolated static func documentsDirectory(fileManager: FileManager = .default) -> URL {
         fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }
 

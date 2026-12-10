@@ -19,8 +19,8 @@ final class ControllerSkinRepository: PControllerSkinRepository {
         if let baseDirectory {
             self.baseDirectory = baseDirectory
         } else {
-            let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first!
-            self.baseDirectory = documents.appendingPathComponent("ControllerSkins", isDirectory: true)
+            self.baseDirectory = DefaultFileSystemService.documentsDirectory()
+                .appendingPathComponent("ControllerSkins", isDirectory: true)
         }
     }
 

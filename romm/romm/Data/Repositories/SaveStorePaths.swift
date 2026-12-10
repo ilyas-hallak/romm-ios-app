@@ -2,11 +2,7 @@ import Foundation
 
 enum SaveStorePaths {
     static func defaultRootDirectory() -> URL {
-        let docs = try! FileManager.default.url(
-            for: .documentDirectory, in: .userDomainMask,
-            appropriateFor: nil, create: true
-        )
-        return docs.appendingPathComponent("Saves", isDirectory: true)
+        DefaultFileSystemService.documentsDirectory().appendingPathComponent("Saves", isDirectory: true)
     }
 
     static func romDir(root: URL, romId: Int) -> URL {
