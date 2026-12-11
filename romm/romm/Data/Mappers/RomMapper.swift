@@ -199,7 +199,8 @@ struct RomMapper {
                 fsNameNoTags: $0.fsNameNoTags,
                 fsNameNoExt: $0.fsNameNoExt,
                 sortComparator: $0.sortComparator
-            )}
+            )},
+            isMissingFromServer: apiRom.missingFromFs
         )
     }
     

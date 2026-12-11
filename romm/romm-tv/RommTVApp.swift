@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct RommTVApp: App {
+    @UIApplicationDelegateAdaptor(RommTVAppDelegate.self) private var appDelegate
+
     var body: some Scene {
         WindowGroup {
             #if DEBUG

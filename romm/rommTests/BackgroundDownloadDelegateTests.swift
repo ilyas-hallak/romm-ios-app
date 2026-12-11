@@ -158,17 +158,25 @@ struct BackgroundDownloadDelegateTests {
         let key = makeKey()
         let destination = root.appendingPathComponent("Game Boy/Pokemon Red/red.gb")
         resolver.destinations[key.rawValue] = destination
-        let temporary = makeTempFile(in: root, text: "{\"detail\":\"Not found\"}")
+        let temporary = makeTempFile(in: root, text: "{\"detail\":\"ROM 6684 has no file to download\"}")
 
         delegate.finishDownload(key: key, statusCode: 404, location: temporary)
 
         #expect(
             sink.events == [
-                .rejected(key: key.rawValue, statusCode: 404, serverMessage: "{\"detail\":\"Not found\"}")
+                .rejected(key: key.rawValue, statusCode: 404, serverMessage: "ROM 6684 has no file to download")
             ]
         )
         #expect(!FileManager.default.fileExists(atPath: destination.path))
         #expect(!FileManager.default.fileExists(atPath: temporary.path))
+    }
+
+    /// A 422 carries a list of validation errors under `detail`, which is not
+    /// a sentence, so the body is passed on as it is.
+    @Test func keepsABodyWhoseDetailIsNotText() {
+        let body = "{\"detail\":[{\"loc\":[\"path\"],\"msg\":\"bad\"}]}"
+
+        #expect(BackgroundDownloadDelegate.readableServerMessage(body) == body)
     }
 
     /// A download must not let an expired session pass unnoticed, otherwise the
