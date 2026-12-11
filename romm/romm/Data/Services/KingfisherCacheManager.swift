@@ -16,7 +16,7 @@ class KingfisherCacheManager: ObservableObject {
     
     private let settings = ImageCacheSettings.shared
 
-    private var authModifier: AnyModifier?
+    private var authModifier: CoverAuthModifier?
 
     /// Cover images are decoded at two sizes so list cells don't evict the memory cache.
     enum CoverImageTier {
@@ -229,23 +229,22 @@ class KingfisherCacheManager: ObservableObject {
         let memoryUsed = 0
         
         ImageCache.default.calculateDiskStorageSize { [weak self] result in
-            guard let self = self else { return }
-            
             let diskUsed = switch result {
             case .success(let size): Int(size)
             case .failure(_): 0
             }
-            
-            // Store the calculated disk size for sync access
-            self.lastCalculatedDiskSize = diskUsed
-            
-            // Log cache usage but don't force cleanup - let Kingfisher handle it
-            let limitBytes = self.settings.diskCacheLimitBytes
-            if diskUsed > limitBytes {
-                print("ℹ️ Cache usage: \(diskUsed) bytes (limit: \(limitBytes) bytes)")
-            }
-            
-            DispatchQueue.main.async {
+
+            Task { @MainActor in
+                guard let self else { return }
+                // Store the calculated disk size for sync access
+                self.lastCalculatedDiskSize = diskUsed
+
+                // Log cache usage but don't force cleanup - let Kingfisher handle it
+                let limitBytes = self.settings.diskCacheLimitBytes
+                if diskUsed > limitBytes {
+                    print("ℹ️ Cache usage: \(diskUsed) bytes (limit: \(limitBytes) bytes)")
+                }
+
                 completion(memoryUsed, diskUsed)
             }
         }
@@ -347,40 +346,59 @@ class KingfisherCacheManager: ObservableObject {
     // MARK: - Auth
 
     func configureAuth(tokenProvider: PTokenProvider) {
-        // The host is read per request: at launch there may be no server yet,
-        // and the app can switch to the alternative address at any time.
-        let modifier = AnyModifier { request in
-            guard let serverURL = tokenProvider.getServerURL() else { return request }
-            var r = request
-
-            // Covers loaded before an endpoint switch still point at the old address; rebase
-            // the request onto the active one so it actually reaches a live host.
-            if let requestURL = r.url {
-                r.url = ServerURLRebaser.rebase(
-                    requestURL,
-                    activeBaseURL: serverURL,
-                    knownBaseURLs: tokenProvider.getKnownServerURLs()
-                )
-            }
-
-            guard let serverHost = URL(string: serverURL)?.host,
-                  r.url?.host == serverHost else { return r }
-            let authMethod = tokenProvider.getAuthMethod()
-            switch authMethod {
-            case .clientToken, .deviceFlow:
-                if let token = tokenProvider.getClientToken() {
-                    r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-                }
-            case .classic:
-                if let username = tokenProvider.getUsername(),
-                   let password = tokenProvider.getPassword(),
-                   let data = "\(username):\(password)".data(using: .utf8) {
-                    r.setValue("Basic \(data.base64EncodedString())", forHTTPHeaderField: "Authorization")
-                }
-            }
-            return r
-        }
+        let modifier = CoverAuthModifier(tokenProvider: tokenProvider)
         self.authModifier = modifier
         KingfisherManager.shared.defaultOptions += [.requestModifier(modifier)]
+    }
+}
+
+/// Adds the auth header to cover requests for the active server. Kingfisher
+/// asks from its own queue, the token provider belongs to the main actor.
+@MainActor
+private final class CoverAuthModifier: AsyncImageDownloadRequestModifier {
+    private let tokenProvider: PTokenProvider
+
+    init(tokenProvider: PTokenProvider) {
+        self.tokenProvider = tokenProvider
+    }
+
+    nonisolated var onDownloadTaskStarted: (@Sendable (Kingfisher.DownloadTask?) -> Void)? { nil }
+
+    nonisolated func modified(for request: URLRequest) async -> URLRequest? {
+        await authorized(request)
+    }
+
+    private func authorized(_ request: URLRequest) -> URLRequest {
+        // The host is read per request: at launch there may be no server yet,
+        // and the app can switch to the alternative address at any time.
+        guard let serverURL = tokenProvider.getServerURL() else { return request }
+        var r = request
+
+        // Covers loaded before an endpoint switch still point at the old address; rebase
+        // the request onto the active one so it actually reaches a live host.
+        if let requestURL = r.url {
+            r.url = ServerURLRebaser.rebase(
+                requestURL,
+                activeBaseURL: serverURL,
+                knownBaseURLs: tokenProvider.getKnownServerURLs()
+            )
+        }
+
+        guard let serverHost = URL(string: serverURL)?.host,
+              r.url?.host == serverHost else { return r }
+        let authMethod = tokenProvider.getAuthMethod()
+        switch authMethod {
+        case .clientToken, .deviceFlow:
+            if let token = tokenProvider.getClientToken() {
+                r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            }
+        case .classic:
+            if let username = tokenProvider.getUsername(),
+               let password = tokenProvider.getPassword(),
+               let data = "\(username):\(password)".data(using: .utf8) {
+                r.setValue("Basic \(data.base64EncodedString())", forHTTPHeaderField: "Authorization")
+            }
+        }
+        return r
     }
 }

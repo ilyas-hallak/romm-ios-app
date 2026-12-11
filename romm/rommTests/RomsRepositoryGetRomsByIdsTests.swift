@@ -10,6 +10,7 @@ import Testing
 import Foundation
 @testable import romm
 
+@MainActor
 struct RomsRepositoryGetRomsByIdsTests {
 
     @Test func requestsAHugeIdListAsBatchesOf500InOrder() async throws {

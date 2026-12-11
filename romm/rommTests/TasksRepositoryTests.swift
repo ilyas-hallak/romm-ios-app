@@ -7,6 +7,7 @@ import Testing
 import Foundation
 @testable import romm
 
+@MainActor
 struct TasksRepositoryTests {
 
     private static func schema(taskType: String, status: String) -> TaskStatusSchema {

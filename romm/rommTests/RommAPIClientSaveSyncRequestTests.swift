@@ -12,6 +12,7 @@ import Foundation
 import Testing
 @testable import romm
 
+@MainActor
 struct RommAPIClientSaveSyncRequestTests {
 
     // A save response just complete enough for SaveSchema to decode; only its

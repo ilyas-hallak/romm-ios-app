@@ -16,6 +16,7 @@ enum HTTPMethod: String {
     case patch = "PATCH"
 }
 
+@MainActor
 protocol PRommAPIClient {
     func makeRequest<T: Codable>(path: String, method: HTTPMethod, body: Data?, responseType: T.Type) async throws -> T
     func makeRequest(path: String, method: HTTPMethod, body: Data?) async throws -> Data

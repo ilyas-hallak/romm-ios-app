@@ -7,6 +7,7 @@ import Testing
 import Foundation
 @testable import romm
 
+@MainActor
 struct ScanRepositoryTests {
 
     /// `startScan` always reads the heartbeat first, so every test that calls

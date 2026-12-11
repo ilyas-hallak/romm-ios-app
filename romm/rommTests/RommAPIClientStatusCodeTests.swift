@@ -18,6 +18,7 @@ private final class CallCounter: @unchecked Sendable {
     func mark() { count += 1 }
 }
 
+@MainActor
 struct RommAPIClientStatusCodeTests {
 
     /// Counts only the posts of `client`, other suites post `.sessionExpired` concurrently.

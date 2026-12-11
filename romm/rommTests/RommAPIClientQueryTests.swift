@@ -10,6 +10,7 @@ import Testing
 import Foundation
 @testable import romm
 
+@MainActor
 struct RommAPIClientQueryTests {
 
     private func makeClient() -> RommAPIClient {

@@ -10,6 +10,7 @@ import Testing
 import Foundation
 @testable import romm
 
+@MainActor
 struct RecommendationsDecodingTests {
 
     private func decodeLossy(_ json: String) throws -> [RecommendedRomSchema] {
@@ -131,6 +132,7 @@ struct RecommendationsDecodingTests {
     }
 }
 
+@MainActor
 struct RomsRepositoryRecommendationsTests {
 
     @Test func mapsRecommendationsToDomainPreservingOrderAndSeedName() async throws {

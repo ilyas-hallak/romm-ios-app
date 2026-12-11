@@ -5,6 +5,7 @@ import Foundation
 // FakeAPIClient, the makeCollection/makeUser fixtures, and FakeAPIError live in
 // Support/FakeAPIClient.swift so several test files can share them.
 
+@MainActor
 struct RomsRepositoryFavouritesTests {
 
     @Test func addsRomToExistingFavouritesCollection() async throws {

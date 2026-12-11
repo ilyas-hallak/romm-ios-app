@@ -74,6 +74,7 @@ private final class FakeSyncDevice: PSyncDeviceRepository, @unchecked Sendable {
     func completeSyncSession(sessionId: String, operationsCompleted: Int, operationsFailed: Int) async throws {}
 }
 
+@MainActor
 struct SyncPreviewUseCaseTests {
 
     private func makeStore() -> LocalSaveStoreRepository {
@@ -85,11 +86,13 @@ struct SyncPreviewUseCaseTests {
 
     private func makeUseCase(
         store: PSaveStore,
-        client: FakeNegotiateClient = FakeNegotiateClient(),
+        client: FakeNegotiateClient? = nil,
         device: FakeSyncDevice = FakeSyncDevice(),
         token: FakeTokenProvider = FakeTokenProvider()
     ) -> SyncPreviewUseCase {
-        SyncPreviewUseCase(saveStore: store, syncDevice: device, apiClient: client, tokenProvider: token)
+        SyncPreviewUseCase(
+            saveStore: store, syncDevice: device, apiClient: client ?? FakeNegotiateClient(), tokenProvider: token
+        )
     }
 
     private func operation(

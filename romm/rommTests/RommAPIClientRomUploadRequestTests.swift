@@ -11,6 +11,7 @@ import Foundation
 import Testing
 @testable import romm
 
+@MainActor
 struct RommAPIClientRomUploadRequestTests {
 
     // MARK: - startRomUpload

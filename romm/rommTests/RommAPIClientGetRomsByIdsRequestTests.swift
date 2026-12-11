@@ -10,6 +10,7 @@ import Foundation
 import Testing
 @testable import romm
 
+@MainActor
 struct RommAPIClientGetRomsByIdsRequestTests {
 
     @Test func sendsARepeatedRomIdsParameterAndACappedLimit() async throws {

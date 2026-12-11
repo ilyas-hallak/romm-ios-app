@@ -7,6 +7,7 @@ import Foundation
 import Testing
 @testable import romm
 
+@MainActor
 struct URLSessionConfigurationWithoutCookiesTests {
 
     @Test func withoutCookiesDisablesCookieStorage() {
