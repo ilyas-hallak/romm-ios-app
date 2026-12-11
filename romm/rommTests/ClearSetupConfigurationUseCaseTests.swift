@@ -25,15 +25,15 @@ struct ClearSetupConfigurationUseCaseTests {
         #expect(sharedSignIn.getServerURL() == nil)
     }
 
-    /// A Keychain hiccup while clearing the shared item must not surface as a
-    /// thrown error, since the real sign-out (setup + configuration) already
+    /// A failure while clearing the shared item must not surface as a thrown
+    /// error, since the real sign-out (setup + configuration) already
     /// happened above it and callers reset their state only when this
     /// succeeds.
     @Test func aSharedSignInClearFailureDoesNotFailTheWholeSignOut() throws {
         let setupRepository = RecordingSetupRepository()
         let configurationService = RecordingConfigurationService()
         let sharedSignIn = FakeSharedSignInRepository()
-        sharedSignIn.clearError = SharedSignInRepositoryError.deletionFailed(-1)
+        sharedSignIn.clearError = StubError()
 
         let useCase = ClearSetupConfigurationUseCase(
             setupRepository: setupRepository,
@@ -48,6 +48,8 @@ struct ClearSetupConfigurationUseCaseTests {
         #expect(sharedSignIn.clearCallCount == 1)
     }
 }
+
+private struct StubError: Error {}
 
 private final class RecordingSetupRepository: PSetupRepository {
     private(set) var clearCallCount = 0

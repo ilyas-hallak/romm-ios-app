@@ -27,8 +27,8 @@ final class TVPairingViewModel {
         }
     }
     private(set) var phase: TVPairingPhase = .enteringServerURL
-    /// Whether `serverURL` came from the iPhone's shared iCloud Keychain item,
-    /// rather than being typed in on the TV.
+    /// Whether `serverURL` came from the iPhone's shared iCloud item, rather
+    /// than being typed in on the TV.
     private(set) var isSharedServerURL = false
 
     /// Called once the token is stored, so the root view can switch to the library.
@@ -42,6 +42,7 @@ final class TVPairingViewModel {
     /// Set by "Use Another Server" so a later re-check (foreground, focus)
     /// doesn't immediately re-offer the same address the user just declined.
     private var declinedSharedServerURL: String?
+    private var sharedSignInObserver: NSObjectProtocol?
 
     init(
         deviceAuthService: PDeviceAuthService,
@@ -53,11 +54,30 @@ final class TVPairingViewModel {
         self.setupRepository = setupRepository
         self.sharedSignInRepository = sharedSignInRepository
         self.clientTokenService = clientTokenService
+
+        // The value can arrive after launch, since iCloud delivers it
+        // asynchronously rather than on a fixed schedule.
+        sharedSignInObserver = NotificationCenter.default.addObserver(
+            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+            object: NSUbiquitousKeyValueStore.default,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkSharedSignIn() }
+        }
+    }
+
+    deinit {
+        // Block based observers are not removed automatically.
+        MainActor.assumeIsolated {
+            if let sharedSignInObserver {
+                NotificationCenter.default.removeObserver(sharedSignInObserver)
+            }
+        }
     }
 
     /// Re-checks the iCloud-shared server URL and starts pairing with it right
     /// away. Called on first appearance and whenever the pairing screen
-    /// becomes visible again, since Keychain sync from the iPhone can lag.
+    /// becomes visible again, since iCloud sync from the iPhone can lag.
     func checkSharedSignIn() {
         guard case .enteringServerURL = phase else { return }
         guard let url = sharedSignInRepository.getServerURL(), !url.isEmpty else { return }
