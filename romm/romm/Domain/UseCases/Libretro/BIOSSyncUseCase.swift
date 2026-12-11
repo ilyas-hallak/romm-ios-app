@@ -5,7 +5,13 @@ protocol PBIOSSyncUseCase {
     func loadStatuses(for core: LibretroCore) async throws -> [BIOSFileStatus]
     func download(status: BIOSFileStatus, into systemDir: URL) async throws
     /// Gibt fehlende, harte Anforderungen zurück (für Launch-Warnung).
-    func missingMandatory(for core: LibretroCore) async -> [LibretroBIOSFile]
+    /// `platformSlug` grenzt bei Cores mit einem BIOS-pflichtigen CD-Format
+    /// (Sega CD, PC Engine CD) ein, welches ROMM-Platform gerade startet.
+    func missingMandatory(for core: LibretroCore, platformSlug: String) async -> [LibretroBIOSFile]
+    /// Lädt jede Datei herunter, die lokal fehlt, aber auf dem Server liegt.
+    /// Best effort: eine einzelne fehlgeschlagene Datei bricht den Lauf nicht
+    /// ab, `missingMandatory` prüft danach ohnehin, ob wirklich etwas fehlt.
+    func syncMissing(for core: LibretroCore) async
 }
 
 final class BIOSSyncUseCase: PBIOSSyncUseCase {
@@ -77,17 +83,24 @@ final class BIOSSyncUseCase: PBIOSSyncUseCase {
         logger.info("BIOS gespeichert: \(target.path) (\(data.count) bytes)")
     }
 
-    func missingMandatory(for core: LibretroCore) async -> [LibretroBIOSFile] {
+    func missingMandatory(for core: LibretroCore, platformSlug: String) async -> [LibretroBIOSFile] {
         let dir = systemDirectory()
         let files = LibretroBIOSRequirement.files(for: core)
-        if let anyOf = LibretroBIOSRequirement.atLeastOneOfFileNames(for: core) {
-            let hasAny = files.contains { req in
-                anyOf.contains(req.fileName) && fileSystem.fileExists(at: req.localURL(in: dir))
-            }
-            if hasAny { return [] }
+        if let anyOf = LibretroBIOSRequirement.atLeastOneOfFileNames(for: core, platformSlug: platformSlug) {
+            let candidates = files.filter { anyOf.contains($0.fileName) }
+            let hasAny = candidates.contains { fileSystem.fileExists(at: $0.localURL(in: dir)) }
+            return hasAny ? [] : candidates
         }
         return files.filter { $0.required }.filter { req in
             !fileSystem.fileExists(at: req.localURL(in: dir))
+        }
+    }
+
+    func syncMissing(for core: LibretroCore) async {
+        guard let statuses = try? await loadStatuses(for: core) else { return }
+        let dir = systemDirectory()
+        for status in statuses where !status.existsLocally && status.canDownload {
+            try? await download(status: status, into: dir)
         }
     }
 

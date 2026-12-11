@@ -35,16 +35,29 @@ private struct FakeCoreAvailability: PLibretroCoreAvailability {
     func isAvailable(_ core: LibretroCore) -> Bool { available.contains(core) }
 }
 
+private final class FakeBIOSSync: PBIOSSyncUseCase {
+    var missing: [LibretroBIOSFile] = []
+    private(set) var syncedCores: [LibretroCore] = []
+
+    func systemDirectory() -> URL { URL(fileURLWithPath: "/tmp/LibretroSystem") }
+    func loadStatuses(for core: LibretroCore) async throws -> [BIOSFileStatus] { [] }
+    func download(status: BIOSFileStatus, into systemDir: URL) async throws {}
+    func missingMandatory(for core: LibretroCore, platformSlug: String) async -> [LibretroBIOSFile] { missing }
+    func syncMissing(for core: LibretroCore) async { syncedCores.append(core) }
+}
+
 @MainActor
 struct TVLibretroPlaybackHandlerTests {
     private let downloaded = FakeDownloadedROMs()
     private let resolver = FakeROMFileResolver()
+    private let biosSync = FakeBIOSSync()
 
     private func makeHandler(available: Set<LibretroCore> = [.pcsxRearmed]) -> TVLibretroPlaybackHandler {
         TVLibretroPlaybackHandler(
             getDownloadedROM: downloaded,
             resolveROMFile: resolver,
             platformCores: TVPlatformCores(availability: FakeCoreAvailability(available: available)),
+            biosSync: biosSync,
             makeCloudSync: { _, _, _ in nil }
         )
     }
@@ -65,16 +78,16 @@ struct TVLibretroPlaybackHandlerTests {
     }
 
     /// Dreamcast maps to Flycast, which only ships for iOS.
-    @Test func aPlatformWhoseCoreIsNotBundledCannotBePlayed() {
+    @Test func aPlatformWhoseCoreIsNotBundledCannotBePlayed() async {
         downloaded.downloadedIds = [1]
         #expect(!makeHandler().canPlay(rom: rom(slug: "dc")))
-        #expect(throws: TVPlaybackError.self) { try makeHandler().makePlayback(rom: rom(slug: "dc")) }
+        await #expect(throws: TVPlaybackError.self) { try await makeHandler().makePlayback(rom: rom(slug: "dc")) }
     }
 
-    @Test func playbackResolvesTheFileForTheCore() throws {
+    @Test func playbackResolvesTheFileForTheCore() async throws {
         downloaded.downloadedIds = [1]
 
-        let playback = try makeHandler().makePlayback(rom: rom())
+        let playback = try await makeHandler().makePlayback(rom: rom())
 
         #expect(playback.core == .pcsxRearmed)
         #expect(playback.romId == 1)
@@ -83,22 +96,38 @@ struct TVLibretroPlaybackHandlerTests {
         #expect(playback.sharesStatesWithIPhone)
     }
 
-    @Test func theBatteryIsNamedAfterTheResolvedFile() throws {
+    @Test func theBatteryIsNamedAfterTheResolvedFile() async throws {
         downloaded.downloadedIds = [1]
         var batteryFileName: String?
         let handler = TVLibretroPlaybackHandler(
             getDownloadedROM: downloaded,
             resolveROMFile: resolver,
             platformCores: TVPlatformCores(availability: FakeCoreAvailability(available: [.pcsxRearmed])),
+            biosSync: biosSync,
             makeCloudSync: { _, _, name in
                 batteryFileName = name
                 return nil
             }
         )
 
-        _ = try handler.makePlayback(rom: rom())
+        _ = try await handler.makePlayback(rom: rom())
 
         #expect(batteryFileName == "Crash Bandicoot (USA).srm")
+    }
+
+    @Test func missingBIOSOnTheServerBlocksPlaybackWithAClearError() async {
+        downloaded.downloadedIds = [1]
+        biosSync.missing = [LibretroBIOSFile(fileName: "bios_CD_U.bin", canonicalMD5: nil, required: false, note: nil)]
+
+        await #expect(throws: TVPlaybackError.self) { try await makeHandler().makePlayback(rom: rom()) }
+    }
+
+    @Test func playingSyncsBIOSForTheCoreBeforeResolvingTheFile() async throws {
+        downloaded.downloadedIds = [1]
+
+        _ = try await makeHandler().makePlayback(rom: rom())
+
+        #expect(biosSync.syncedCores == [.pcsxRearmed])
     }
 
     @Test func homeOnlyFlagsPlatformsWithABundledCore() {

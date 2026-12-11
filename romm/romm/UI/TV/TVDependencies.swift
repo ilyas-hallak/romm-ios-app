@@ -26,6 +26,7 @@ final class TVDependencies {
     let sharedSignInRepository: PSharedSignInRepository
     let downloadQueueManager: DownloadQueueManager
     let platformCores = TVPlatformCores(availability: BundledLibretroCoreAvailability())
+    let biosSync: PBIOSSyncUseCase
     let playbackHandler: TVRomPlaybackHandling
 
     init(
@@ -50,11 +51,13 @@ final class TVDependencies {
         self.deviceAuthService = deviceAuthService
         self.sharedSignInRepository = sharedSignInRepository
         self.downloadQueueManager = DownloadQueueManager(apiClient: apiClient)
+        self.biosSync = BIOSSyncUseCase(apiClient: apiClient, fileSystem: DefaultFileSystemService())
         let cloudSync = TVCloudSaveSyncFactory(apiClient: apiClient)
         self.playbackHandler = playbackHandler ?? TVLibretroPlaybackHandler(
             getDownloadedROM: GetDownloadedROMUseCase(localROMRepository: LocalROMRepository()),
             resolveROMFile: ResolveROMFileUseCase(resolver: ROMFileResolver(fileSystem: DefaultFileSystemService())),
             platformCores: platformCores,
+            biosSync: biosSync,
             makeCloudSync: cloudSync.make
         )
     }

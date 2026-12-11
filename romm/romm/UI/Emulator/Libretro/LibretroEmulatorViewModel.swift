@@ -67,7 +67,7 @@ final class LibretroEmulatorViewModel {
         self.resumeSlot = resumeSlot
         isLoading = true
         Task { @MainActor in
-            let missing = await biosSync.missingMandatory(for: core)
+            let missing = await biosSync.missingMandatory(for: core, platformSlug: rom.platformSlug ?? "")
             if !missing.isEmpty {
                 let names = missing.map { $0.fileName }.joined(separator: ", ")
                 errorMessage = String(localized: "Required BIOS files are missing for \(core.displayName): \(names). Download them in Settings → BIOS Files.")

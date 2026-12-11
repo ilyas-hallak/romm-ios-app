@@ -70,8 +70,17 @@ enum LibretroBIOSRequirement {
                 )
             ]
         case .beetlePCEFast:
-            // HuCard games need no BIOS. (PCE-CD would need syscard3.pce — out of scope for now.)
-            return []
+            // HuCard games need no BIOS. PCE-CD needs the system card below;
+            // gated per platform in `atLeastOneOfFileNames`, since plain
+            // HuCard play must stay unaffected.
+            return [
+                LibretroBIOSFile(
+                    fileName: "syscard3.pce",
+                    canonicalMD5: "38179df8f4ac870017db21ebcbf53114",
+                    required: false,
+                    note: "PC Engine CD – Super CD-ROM² System V3.xx"
+                )
+            ]
         case .genesisPlusGX:
             // Master System / Game Gear / SG-1000 / Genesis carts need no BIOS.
             // Sega CD needs a region BIOS; any one region is enough (see below).
@@ -118,24 +127,39 @@ enum LibretroBIOSRequirement {
             // Die Assets (ppge_atlas, flash0/font, vfpu-Tabellen) liefert die App
             // selbst mit, siehe PPSSPPAssetsInstaller.
             return []
-        case .gambatte, .fceumm, .snes9x, .mgba:
-            // Cartridge-Formate (GB/GBC, NES, SNES, GBA), kein BIOS nötig.
+        case .gambatte, .fceumm, .snes9x, .mgba, .mednafenNGP, .mednafenWSwan, .stella, .prosystem:
+            // Cartridge-Formate (GB/GBC, NES, SNES, GBA, NGP(C), WonderSwan, 2600, 7800), kein BIOS nötig.
             return []
+        case .handy:
+            return [
+                LibretroBIOSFile(
+                    fileName: "lynxboot.img",
+                    canonicalMD5: "fcd403db69f54290b51035d82f835e7b",
+                    required: true,
+                    note: "Lynx Boot ROM"
+                )
+            ]
         }
     }
 
     /// Mindestens eine dieser Dateien muss existieren, sonst kein Start.
     /// PCSX ReARMed akzeptiert jede Regionalvariante; mindestens eine reicht.
-    static func atLeastOneOfFileNames(for core: LibretroCore) -> [String]? {
+    /// `platformSlug` entscheidet bei Cores, die sowohl BIOS-freie Formate als
+    /// auch ein BIOS-pflichtiges CD-Format abdecken (Sega CD, PC Engine CD):
+    /// nur für das CD-Format greift das Gate, Cartridge-Spiele auf demselben
+    /// Core bleiben unberührt.
+    static func atLeastOneOfFileNames(for core: LibretroCore, platformSlug: String) -> [String]? {
         switch core {
         case .pcsxRearmed:
             return ["scph5500.bin", "scph5501.bin", "scph5502.bin"]
         case .beetlePCEFast:
-            return nil
+            guard PlatformSlugToLibretroCore.isPCECDSlug(platformSlug) else { return nil }
+            return ["syscard3.pce"]
         case .genesisPlusGX:
-            // No hard gate: SMS/GG/SG-1000/Genesis carts boot without any BIOS.
-            // Sega CD BIOS is optional and only needed for CD images.
-            return nil
+            // No hard gate for SMS/GG/SG-1000/Genesis carts, they boot without
+            // any BIOS. Sega CD needs one of the region BIOS files.
+            guard PlatformSlugToLibretroCore.isSegaCDSlug(platformSlug) else { return nil }
+            return ["bios_CD_U.bin", "bios_CD_E.bin", "bios_CD_J.bin"]
         case .flycast:
             // Kein "eines von mehreren": dc_boot.bin UND dc_flash.bin sind beide
             // required, das deckt `files(for:)` mit required: true bereits ab.
@@ -143,7 +167,10 @@ enum LibretroBIOSRequirement {
         case .ppsspp:
             // Kein BIOS, also auch kein Start-Gate.
             return nil
-        case .gambatte, .fceumm, .snes9x, .mgba:
+        case .gambatte, .fceumm, .snes9x, .mgba, .mednafenNGP, .mednafenWSwan, .stella, .prosystem:
+            return nil
+        case .handy:
+            // lynxboot.img ist immer required: true, das Gate oben deckt es ab.
             return nil
         }
     }
@@ -156,7 +183,7 @@ enum LibretroBIOSRequirement {
         case .pcsxRearmed:
             return ["ps", "ps1", "psx", "playstation"]
         case .beetlePCEFast:
-            return ["pce", "pc-engine", "turbografx-16", "tg16"]
+            return ["pce", "pc-engine", "turbografx-16", "tg16", "turbografx-cd"]
         case .genesisPlusGX:
             return ["sms", "master-system", "gamegear", "game-gear", "sg1000", "segacd", "sega-cd"]
         case .flycast:
@@ -171,6 +198,16 @@ enum LibretroBIOSRequirement {
             return ["snes", "super-nes"]
         case .mgba:
             return ["gba", "game-boy-advance"]
+        case .mednafenNGP:
+            return ["neo-geo-pocket", "neo-geo-pocket-color"]
+        case .mednafenWSwan:
+            return ["wonderswan", "wonderswan-color"]
+        case .stella:
+            return ["atari2600"]
+        case .prosystem:
+            return ["atari7800"]
+        case .handy:
+            return ["lynx"]
         }
     }
 }

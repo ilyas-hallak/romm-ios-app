@@ -20,10 +20,14 @@ struct TVPlayback: Identifiable {
 
 enum TVPlaybackError: LocalizedError {
     case noCore
+    case biosMissing(core: LibretroCore)
 
     var errorDescription: String? {
         switch self {
-        case .noCore: return String(localized: "This platform can't be played on Apple TV yet.")
+        case .noCore:
+            return String(localized: "This platform can't be played on Apple TV yet.")
+        case .biosMissing(let core):
+            return String(localized: "BIOS missing on your RomM server. \(core.displayName) needs it to start.")
         }
     }
 }
@@ -34,5 +38,7 @@ protocol TVRomPlaybackHandling {
     func isDownloaded(rom: Rom) -> Bool
     /// Downloaded, and a core for its platform ships with this build.
     func canPlay(rom: Rom) -> Bool
-    func makePlayback(rom: Rom) throws -> TVPlayback
+    /// Syncs missing BIOS from the server before building the playback, then
+    /// fails with `.biosMissing` if the platform still can't boot.
+    func makePlayback(rom: Rom) async throws -> TVPlayback
 }

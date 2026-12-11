@@ -13,7 +13,7 @@ final class BIOSSettingsViewModel: ObservableObject {
     }
 
     private let useCase: PBIOSSyncUseCase
-    private let cores: [LibretroCore] = [.pcsxRearmed, .flycast]
+    private let cores: [LibretroCore] = [.pcsxRearmed, .flycast, .genesisPlusGX, .beetlePCEFast]
 
     init(useCase: PBIOSSyncUseCase) {
         self.useCase = useCase

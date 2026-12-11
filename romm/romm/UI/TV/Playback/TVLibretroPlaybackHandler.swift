@@ -18,17 +18,20 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
     private let getDownloadedROM: PGetDownloadedROMUseCase
     private let resolveROMFile: PResolveROMFileUseCase
     private let platformCores: TVPlatformCores
+    private let biosSync: PBIOSSyncUseCase
     private let makeCloudSync: CloudSyncFactory
 
     init(
         getDownloadedROM: PGetDownloadedROMUseCase,
         resolveROMFile: PResolveROMFileUseCase,
         platformCores: TVPlatformCores,
+        biosSync: PBIOSSyncUseCase,
         makeCloudSync: @escaping CloudSyncFactory
     ) {
         self.getDownloadedROM = getDownloadedROM
         self.resolveROMFile = resolveROMFile
         self.platformCores = platformCores
+        self.biosSync = biosSync
         self.makeCloudSync = makeCloudSync
     }
 
@@ -40,9 +43,15 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         platformCores.core(forPlatformSlug: rom.platformSlug) != nil && isDownloaded(rom: rom)
     }
 
-    func makePlayback(rom: Rom) throws -> TVPlayback {
-        guard let core = platformCores.core(forPlatformSlug: rom.platformSlug) else {
+    func makePlayback(rom: Rom) async throws -> TVPlayback {
+        guard let platformSlug = rom.platformSlug,
+              let core = platformCores.core(forPlatformSlug: platformSlug) else {
             throw TVPlaybackError.noCore
+        }
+        await biosSync.syncMissing(for: core)
+        let missingBIOS = await biosSync.missingMandatory(for: core, platformSlug: platformSlug)
+        guard missingBIOS.isEmpty else {
+            throw TVPlaybackError.biosMissing(core: core)
         }
         let resolved = try getDownloadedROM.execute(romId: rom.id)
         let fileURL = try resolveROMFile.execute(
