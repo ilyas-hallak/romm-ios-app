@@ -22,14 +22,7 @@ struct TVRootView: View {
 
     var body: some View {
         if session.isPaired {
-            TVHomeView(
-                viewModel: TVHomeViewModel(
-                    getPlatformsUseCase: dependencies.makeGetPlatformsUseCase(),
-                    platformCores: dependencies.platformCores
-                ),
-                dependencies: dependencies,
-                onLogOut: { session.logOut() }
-            )
+            TVTabView(dependencies: dependencies, onLogOut: { session.logOut() })
         } else {
             TVPairingView(viewModel: makePairingViewModel())
         }

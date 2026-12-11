@@ -17,6 +17,7 @@ struct TVLibretroPlayerView: View {
     @State private var hasController = Self.anyExtendedGamepadConnected()
 
     private let onQuit: () -> Void
+    private let getLastSyncUseCase: PGetLastSyncUseCase?
 
     init(
         romFileURL: URL,
@@ -24,6 +25,7 @@ struct TVLibretroPlayerView: View {
         core: LibretroCore,
         resumeSlot: Int? = nil,
         cloudSync: CloudSaveSyncService? = nil,
+        getLastSyncUseCase: PGetLastSyncUseCase? = nil,
         onQuit: @escaping () -> Void
     ) {
         self._viewModel = State(wrappedValue: TVLibretroPlayerViewModel(
@@ -33,6 +35,7 @@ struct TVLibretroPlayerView: View {
             resumeSlot: resumeSlot,
             cloudSync: cloudSync
         ))
+        self.getLastSyncUseCase = getLastSyncUseCase
         self.onQuit = onQuit
     }
 
@@ -92,6 +95,8 @@ struct TVLibretroPlayerView: View {
         .fullScreenCover(isPresented: $showMenu) {
             TVPauseMenuView(
                 session: viewModel.session,
+                romId: viewModel.romId,
+                getLastSyncUseCase: getLastSyncUseCase,
                 onResume: { showMenu = false },
                 onQuit: {
                     isQuitting = true

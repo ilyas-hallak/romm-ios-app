@@ -27,6 +27,9 @@ final class TVDependencies {
     let downloadQueueManager: DownloadQueueManager
     let platformCores = TVPlatformCores(availability: BundledLibretroCoreAvailability())
     let playbackHandler: TVRomPlaybackHandling
+    let localROMRepository: PLocalROMRepository
+    let localDeviceManager = LocalDeviceManager.shared
+    let getLastSyncUseCase: PGetLastSyncUseCase
 
     init(
         apiClient: PRommAPIClient? = nil,
@@ -50,9 +53,11 @@ final class TVDependencies {
         self.deviceAuthService = deviceAuthService
         self.sharedSignInRepository = sharedSignInRepository
         self.downloadQueueManager = DownloadQueueManager(apiClient: apiClient)
+        self.localROMRepository = LocalROMRepository()
+        self.getLastSyncUseCase = GetLastSyncUseCase(store: CloudSaveSyncSettings.shared)
         let cloudSync = TVCloudSaveSyncFactory(apiClient: apiClient)
         self.playbackHandler = playbackHandler ?? TVLibretroPlaybackHandler(
-            getDownloadedROM: GetDownloadedROMUseCase(localROMRepository: LocalROMRepository()),
+            getDownloadedROM: GetDownloadedROMUseCase(localROMRepository: self.localROMRepository),
             resolveROMFile: ResolveROMFileUseCase(resolver: ROMFileResolver(fileSystem: DefaultFileSystemService())),
             platformCores: platformCores,
             makeCloudSync: cloudSync.make
@@ -69,5 +74,9 @@ final class TVDependencies {
 
     func makeGetRomDetailsUseCase() -> GetRomDetailsUseCase {
         GetRomDetailsUseCase(romsRepository: romsRepository)
+    }
+
+    func makeGetRecommendationsUseCase() -> GetRecommendationsUseCase {
+        GetRecommendationsUseCase(romsRepository: romsRepository)
     }
 }

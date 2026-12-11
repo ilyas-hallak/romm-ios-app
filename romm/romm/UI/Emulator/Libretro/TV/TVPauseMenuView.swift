@@ -13,12 +13,15 @@ import SwiftUI
 /// `focusedItem` from there too.
 struct TVPauseMenuView: View {
     let session: LibretroSession?
+    let romId: Int
+    let getLastSyncUseCase: PGetLastSyncUseCase?
     let onResume: () -> Void
     let onQuit: () -> Void
 
     @FocusState private var focusedItem: TVPauseMenuItem?
     @State private var statusMessage: String?
     @State private var showQuitConfirmation = false
+    @State private var lastSync: SyncMetadata?
 
     /// The one slot tvOS saves to. 0-based to match the on-disk layout
     /// (`slot0.state`…) the save-state storage and cloud sync already use.
@@ -27,34 +30,12 @@ struct TVPauseMenuView: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.85).ignoresSafeArea()
-            VStack(spacing: 28) {
-                Text("Paused")
-                    .font(.title2.bold())
-                if let statusMessage {
-                    Text(statusMessage)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                Text("Save states from iPhone can't be loaded here, in-game saves sync")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                VStack(spacing: 18) {
-                    Button("Resume", action: onResume)
-                        .focused($focusedItem, equals: .resume)
-                    Button("Save State", action: save)
-                        .focused($focusedItem, equals: .save)
-                    Button("Load State", action: load)
-                        .disabled(!hasState)
-                        .focused($focusedItem, equals: .load)
-                    Button("Quit", role: .destructive) { showQuitConfirmation = true }
-                        .focused($focusedItem, equals: .quit)
-                }
-            }
-            .padding(60)
+            menuCard
         }
         .onAppear {
             focusedItem = .resume
             session?.onMenuCommand = { handle($0) }
+            lastSync = getLastSyncUseCase?.execute(romId: romId)
         }
         .onDisappear {
             session?.onMenuCommand = nil
@@ -67,7 +48,81 @@ struct TVPauseMenuView: View {
         }
     }
 
+    /// A rounded, glassy card instead of a bare full-screen overlay, so the
+    /// menu reads as part of this app rather than a generic tvOS sheet.
+    private var menuCard: some View {
+        VStack(spacing: 28) {
+            Text("Paused")
+                .font(RommTypography.heading)
+            if let statusMessage {
+                Text(statusMessage)
+                    .font(RommTypography.body)
+                    .foregroundStyle(.secondary)
+            }
+            Text("Save states from iPhone can't be loaded here, in-game saves sync")
+                .font(RommTypography.caption)
+                .foregroundStyle(.secondary)
+            syncStatusLine
+            VStack(spacing: 18) {
+                menuButton("Resume", item: .resume, action: onResume)
+                menuButton("Save State", item: .save, action: save)
+                menuButton("Load State", item: .load, disabled: !hasState, action: load)
+                menuButton("Quit", item: .quit, role: .destructive) { showQuitConfirmation = true }
+            }
+        }
+        .padding(48)
+        .background(
+            RoundedRectangle(cornerRadius: RommRadii.card)
+                .fill(Color.black.opacity(0.75))
+        )
+        .padding(60)
+    }
+
+    /// Background fill tracks `focusedItem` directly instead of a custom
+    /// `ButtonStyle`, so the Siri Remote focus ring and the controller-driven
+    /// focus (`handle(_:)`) always agree on what's highlighted.
+    @ViewBuilder
+    private func menuButton(
+        _ title: String,
+        item: TVPauseMenuItem,
+        role: ButtonRole? = nil,
+        disabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        let isFocused = focusedItem == item
+        Button(role: role, action: action) {
+            Text(title)
+                .font(RommTypography.body)
+                .foregroundStyle(role == .destructive ? Color.red : Color.primary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+                .padding(.horizontal, 32)
+                .background(
+                    RoundedRectangle(cornerRadius: RommRadii.field)
+                        .fill(isFocused ? RommColors.accent.opacity(0.9) : Color.white.opacity(0.08))
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .opacity(disabled ? 0.4 : 1)
+        .focused($focusedItem, equals: item)
+    }
+
     private var hasState: Bool { session?.hasState(slot: saveSlot) == true }
+
+    @ViewBuilder
+    private var syncStatusLine: some View {
+        if let lastSync {
+            Label("Saved to server", systemImage: "checkmark.circle.fill")
+                .font(RommTypography.caption)
+                .foregroundStyle(RommColors.success)
+                .help(lastSync.date.formatted(.relative(presentation: .named)))
+        } else {
+            Label("Not synced yet", systemImage: "icloud.slash")
+                .font(RommTypography.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
 
     /// Moves the same focus a Siri Remote would, so the two input methods
     /// never disagree about which item is selected.

@@ -22,17 +22,20 @@ final class TVRomDetailViewModel {
     private let getRomDetailsUseCase: GetRomDetailsUseCase
     let downloadQueueManager: DownloadQueueManager
     private let playbackHandler: TVRomPlaybackHandling
+    let getLastSyncUseCase: PGetLastSyncUseCase
 
     init(
         rom: Rom,
         getRomDetailsUseCase: GetRomDetailsUseCase,
         downloadQueueManager: DownloadQueueManager,
-        playbackHandler: TVRomPlaybackHandling
+        playbackHandler: TVRomPlaybackHandling,
+        getLastSyncUseCase: PGetLastSyncUseCase
     ) {
         self.rom = rom
         self.getRomDetailsUseCase = getRomDetailsUseCase
         self.downloadQueueManager = downloadQueueManager
         self.playbackHandler = playbackHandler
+        self.getLastSyncUseCase = getLastSyncUseCase
     }
 
     var downloadStatus: DownloadTask.Status? {

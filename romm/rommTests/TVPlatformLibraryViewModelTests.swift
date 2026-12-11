@@ -22,7 +22,8 @@ struct TVPlatformLibraryViewModelTests {
         repository.totalRoms = 150
         let viewModel = TVPlatformLibraryViewModel(
             platform: makePlatform(),
-            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository)
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository()
         )
 
         await viewModel.load()
@@ -37,7 +38,8 @@ struct TVPlatformLibraryViewModelTests {
         repository.totalRoms = 150
         let viewModel = TVPlatformLibraryViewModel(
             platform: makePlatform(),
-            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository)
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository()
         )
 
         await viewModel.load()
@@ -58,7 +60,8 @@ struct TVPlatformLibraryViewModelTests {
         repository.totalRoms = 150
         let viewModel = TVPlatformLibraryViewModel(
             platform: makePlatform(),
-            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository)
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository()
         )
 
         await viewModel.load()
@@ -75,7 +78,8 @@ struct TVPlatformLibraryViewModelTests {
         repository.totalRoms = 70
         let viewModel = TVPlatformLibraryViewModel(
             platform: makePlatform(),
-            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository)
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository()
         )
 
         await viewModel.load()
@@ -102,7 +106,8 @@ struct TVPlatformLibraryViewModelTests {
         repository.totalRoms = 150
         let viewModel = TVPlatformLibraryViewModel(
             platform: makePlatform(),
-            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository)
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository()
         )
 
         await viewModel.load()
@@ -135,7 +140,8 @@ struct TVPlatformLibraryViewModelTests {
         repository.errorAtOffset = 60
         let viewModel = TVPlatformLibraryViewModel(
             platform: makePlatform(),
-            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository)
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository()
         )
 
         await viewModel.load()

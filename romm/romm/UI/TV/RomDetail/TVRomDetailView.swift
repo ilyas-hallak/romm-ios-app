@@ -2,7 +2,8 @@
 //  TVRomDetailView.swift
 //  romm-tv
 //
-//  Cover, metadata and the Download / Play actions for one ROM.
+//  Cover, metadata and the Download / Play actions for one ROM, over a
+//  blurred full-screen backdrop of the cover itself.
 //
 
 import SwiftUI
@@ -16,52 +17,72 @@ struct TVRomDetailView: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 64) {
-            TVCoverImage(url: viewModel.rom.detailCoverURL.flatMap(URL.init))
-                .aspectRatio(2.0 / 3.0, contentMode: .fit)
-                .frame(width: 360)
+        ZStack {
+            backdrop
 
-            VStack(alignment: .leading, spacing: 20) {
-                Text(viewModel.rom.name)
-                    .font(.system(size: 48, weight: .bold))
-
-                HStack(spacing: 16) {
-                    if let platformName = viewModel.details?.platformDisplayName {
-                        Text(platformName)
+            HStack(alignment: .top, spacing: 64) {
+                TVCoverImage(url: viewModel.rom.detailCoverURL.flatMap(URL.init), cornerRadius: RommRadii.card)
+                    .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                    .frame(width: 360)
+                    .overlay(alignment: .topTrailing) {
+                        if viewModel.isDownloaded {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(.white, RommColors.success)
+                                .padding(10)
+                                .accessibilityLabel("On this Apple TV")
+                        }
                     }
-                    if let sizeBytes = viewModel.details?.sizeBytes {
-                        Text(ByteCountFormatter.string(fromByteCount: Int64(sizeBytes), countStyle: .file))
+
+                VStack(alignment: .leading, spacing: 20) {
+                    Text(viewModel.rom.name)
+                        .font(RommTypography.title)
+
+                    HStack(spacing: 16) {
+                        if let platformName = viewModel.details?.platformDisplayName {
+                            Text(platformName)
+                        }
+                        if let sizeBytes = viewModel.details?.sizeBytes {
+                            Text(ByteCountFormatter.string(fromByteCount: Int64(sizeBytes), countStyle: .file))
+                        }
                     }
-                }
-                .font(.title3)
-                .foregroundStyle(.secondary)
+                    .font(RommTypography.body)
+                    .foregroundStyle(.secondary)
 
-                if let summary = viewModel.details?.summary, !summary.isEmpty {
-                    Text(summary)
-                        .font(.body)
-                        .lineLimit(6)
-                }
+                    if let summary = viewModel.details?.summary, !summary.isEmpty {
+                        Text(summary)
+                            .font(RommTypography.body)
+                            .lineLimit(10)
+                            .frame(maxWidth: 900, alignment: .leading)
+                    }
 
-                if let errorMessage = viewModel.errorMessage {
-                    Text(errorMessage)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
+                    if let errorMessage = viewModel.errorMessage {
+                        Text(errorMessage)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
 
-                HStack(spacing: 24) {
-                    downloadButton
+                    HStack(spacing: 24) {
+                        downloadButton
+                        if viewModel.canPlay {
+                            Button("Play") { viewModel.play() }
+                                .buttonStyle(.borderedProminent)
+                                .tint(RommColors.accent)
+                                .focused($isPlayFocused)
+                        }
+                    }
+                    .padding(.top, 12)
+
                     if viewModel.canPlay {
-                        Button("Play") { viewModel.play() }
-                            .buttonStyle(.borderedProminent)
-                            .focused($isPlayFocused)
+                        syncStatusLine
                     }
                 }
-                .padding(.top, 12)
-            }
 
-            Spacer()
+                Spacer()
+            }
+            .padding(.horizontal, RommSpacing.screenMarginHorizontal)
+            .padding(.vertical, RommSpacing.screenMarginVertical)
         }
-        .padding(80)
         .task { await viewModel.load() }
         // The Download button that held focus is gone once the download ends.
         .onChange(of: viewModel.canPlay) { _, canPlay in
@@ -73,8 +94,27 @@ struct TVRomDetailView: View {
                 romId: playback.romId,
                 core: playback.core,
                 cloudSync: playback.cloudSync,
+                getLastSyncUseCase: viewModel.getLastSyncUseCase,
                 onQuit: { viewModel.endPlayback() }
             )
+        }
+    }
+
+    private var backdrop: some View {
+        TVCoverImage(url: viewModel.rom.detailCoverURL.flatMap(URL.init))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .blur(radius: 50)
+            .overlay(RommColors.background.opacity(0.75))
+            .ignoresSafeArea()
+    }
+
+    @ViewBuilder
+    private var syncStatusLine: some View {
+        if let lastSync = viewModel.getLastSyncUseCase.execute(romId: viewModel.rom.id) {
+            Label("Saved to server", systemImage: "checkmark.circle.fill")
+                .font(RommTypography.caption)
+                .foregroundStyle(RommColors.success)
+                .help(lastSync.date.formatted(.relative(presentation: .named)))
         }
     }
 

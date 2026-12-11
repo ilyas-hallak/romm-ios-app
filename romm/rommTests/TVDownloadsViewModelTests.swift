@@ -1,0 +1,249 @@
+//
+//  TVDownloadsViewModelTests.swift
+//  rommTests
+//
+//  The Downloads tab: loading what is on disk, deleting, and playing,
+//  including the re-download path when tvOS has purged a game's files.
+//
+
+import Testing
+import Foundation
+@testable import romm
+
+@MainActor
+struct TVDownloadsViewModelTests {
+
+    @Test func loadFillsDownloadedROMsAndComputesTotalSize() async {
+        let repository = FakeLocalROMRepositoryWithContent()
+        repository.roms = [
+            makeDownloadedROM(id: 1, name: "Chrono Trigger", sizeBytes: 4_000_000),
+            makeDownloadedROM(id: 2, name: "Super Metroid", sizeBytes: 6_000_000)
+        ]
+        let viewModel = makeViewModel(
+            repository: repository,
+            queueHandling: FakeTVDownloadQueueHandling(),
+            playbackHandler: FakeTVRomPlaybackHandling()
+        )
+
+        await viewModel.load()
+
+        #expect(viewModel.downloadedROMs.count == 2)
+        #expect(viewModel.totalSizeFormatted == ByteCountFormatter.string(fromByteCount: 10_000_000, countStyle: .file))
+    }
+
+    @Test func deleteRemovesTheRomAndCallsTheRepository() async {
+        let repository = FakeLocalROMRepositoryWithContent()
+        let rom = makeDownloadedROM(id: 1, name: "Chrono Trigger")
+        repository.roms = [rom]
+        let viewModel = makeViewModel(
+            repository: repository,
+            queueHandling: FakeTVDownloadQueueHandling(),
+            playbackHandler: FakeTVRomPlaybackHandling()
+        )
+        await viewModel.load()
+
+        viewModel.delete(rom)
+
+        #expect(viewModel.downloadedROMs.isEmpty)
+        #expect(repository.deletedROMIds == [1])
+    }
+
+    @Test func playWhenAlreadyPlayableStartsPlaybackImmediately() async {
+        let repository = FakeLocalROMRepositoryWithContent()
+        let rom = makeDownloadedROM(id: 1, name: "Chrono Trigger")
+        repository.roms = [rom]
+
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = true
+        playbackHandler.makePlaybackResult = .success(makeTVPlayback(romId: 1))
+
+        let queueHandling = FakeTVDownloadQueueHandling()
+        let viewModel = makeViewModel(repository: repository, queueHandling: queueHandling, playbackHandler: playbackHandler)
+        await viewModel.load()
+
+        viewModel.play(rom)
+
+        #expect(viewModel.activePlayback?.romId == 1)
+        #expect(queueHandling.enqueuedRomIds.isEmpty)
+    }
+
+    @Test func playWhenFileWasRemovedReDownloadsAndThenPlays() async {
+        let repository = FakeLocalROMRepositoryWithContent()
+        let rom = makeDownloadedROM(id: 1, name: "Chrono Trigger")
+        repository.roms = [rom]
+
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+        playbackHandler.isDownloadedResult = false
+        playbackHandler.makePlaybackResult = .success(makeTVPlayback(romId: 1))
+
+        let queueHandling = FakeTVDownloadQueueHandling()
+        // Simulates the download finishing: once it has been queued, the
+        // playback handler would see the file on disk again and report that
+        // a core can play it.
+        queueHandling.onEnqueue = { [weak playbackHandler] _ in
+            playbackHandler?.canPlayResult = true
+        }
+
+        let viewModel = makeViewModel(repository: repository, queueHandling: queueHandling, playbackHandler: playbackHandler)
+        await viewModel.load()
+
+        viewModel.play(rom)
+
+        #expect(queueHandling.enqueuedRomIds == [1])
+        #expect(viewModel.reDownloadingRomId == 1)
+
+        let becamePlayable = await waitUntil(timeout: .seconds(3)) {
+            viewModel.activePlayback != nil
+        }
+
+        #expect(becamePlayable)
+        #expect(viewModel.activePlayback?.romId == 1)
+        #expect(viewModel.reDownloadingRomId == nil)
+    }
+
+    @Test func playWhenNoCoreExistsSetsAnErrorAndDoesNotEnqueue() async {
+        let repository = FakeLocalROMRepositoryWithContent()
+        let rom = makeDownloadedROM(id: 1, name: "Chrono Trigger")
+        repository.roms = [rom]
+
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+        playbackHandler.isDownloadedResult = true
+
+        let queueHandling = FakeTVDownloadQueueHandling()
+        let viewModel = makeViewModel(repository: repository, queueHandling: queueHandling, playbackHandler: playbackHandler)
+        await viewModel.load()
+
+        viewModel.play(rom)
+
+        #expect(viewModel.errorMessage != nil)
+        #expect(viewModel.activePlayback == nil)
+        #expect(queueHandling.enqueuedRomIds.isEmpty)
+    }
+
+    // MARK: - Helpers
+
+    private func makeViewModel(
+        repository: PLocalROMRepository,
+        queueHandling: TVDownloadQueueHandling,
+        playbackHandler: TVRomPlaybackHandling
+    ) -> TVDownloadsViewModel {
+        TVDownloadsViewModel(
+            localROMRepository: repository,
+            downloadQueueManager: queueHandling,
+            localDeviceManager: LocalDeviceManager.shared,
+            playbackHandler: playbackHandler,
+            getLastSyncUseCase: FakeGetLastSyncUseCase()
+        )
+    }
+
+    private func makeDownloadedROM(id: Int, name: String, sizeBytes: Int64 = 1_000_000) -> DownloadedROM {
+        DownloadedROM(
+            id: id,
+            name: name,
+            platformName: "SNES",
+            platformSlug: "snes",
+            downloadedAt: Date(),
+            totalSizeBytes: sizeBytes,
+            localDirectory: "SNES/\(name)",
+            files: [DownloadedROMFile(fileName: "\(name).sfc", fileSizeBytes: sizeBytes)],
+            urlCover: nil
+        )
+    }
+
+    private func makeTVPlayback(romId: Int) -> TVPlayback {
+        TVPlayback(
+            romFileURL: FileManager.default.temporaryDirectory.appendingPathComponent("rom-\(romId)"),
+            romId: romId,
+            core: .snes9x,
+            cloudSync: nil
+        )
+    }
+
+    /// Polls `condition` until it is true or `timeout` elapses, used instead of
+    /// a fixed sleep to wait on the view model's background re-download task.
+    private func waitUntil(timeout: Duration, condition: () -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
+}
+
+// MARK: - Test doubles
+
+private final class FakeLocalROMRepositoryWithContent: PLocalROMRepository, @unchecked Sendable {
+    let romsBaseURL = FileManager.default.temporaryDirectory
+    var roms: [DownloadedROM] = []
+    private(set) var deletedROMIds: [Int] = []
+
+    func getAllDownloadedROMs() throws -> [DownloadedROM] { roms }
+
+    func getDownloadedROMsByPlatform() throws -> [String: [DownloadedROM]] {
+        Dictionary(grouping: roms, by: \.platformName)
+    }
+
+    func getDownloadedROM(byId id: Int) throws -> DownloadedROM? {
+        roms.first { $0.id == id }
+    }
+
+    func saveDownloadedROM(_ rom: DownloadedROM) throws {
+        roms.removeAll { $0.id == rom.id }
+        roms.append(rom)
+    }
+
+    func deleteDownloadedROM(_ rom: DownloadedROM) throws {
+        deletedROMIds.append(rom.id)
+        roms.removeAll { $0.id == rom.id }
+    }
+
+    func getTotalDownloadedSize() throws -> Int64 {
+        roms.reduce(0) { $0 + $1.totalSizeBytes }
+    }
+
+    func getDownloadedROMsCount() throws -> Int { roms.count }
+}
+
+@MainActor
+private final class FakeTVRomPlaybackHandling: TVRomPlaybackHandling {
+    var isDownloadedResult = true
+    var canPlayResult = true
+    var makePlaybackResult: Result<TVPlayback, Error> = .failure(FakeError.generic)
+    private(set) var makePlaybackCallCount = 0
+
+    func isDownloaded(rom: Rom) -> Bool { isDownloadedResult }
+    func canPlay(rom: Rom) -> Bool { canPlayResult }
+
+    func makePlayback(rom: Rom) throws -> TVPlayback {
+        makePlaybackCallCount += 1
+        return try makePlaybackResult.get()
+    }
+}
+
+@MainActor
+private final class FakeTVDownloadQueueHandling: TVDownloadQueueHandling {
+    var tasks: [DownloadTask] = []
+    var statusByRomId: [Int: DownloadTask.Status] = [:]
+    private(set) var enqueuedRomIds: [Int] = []
+    var onEnqueue: ((Rom) -> Void)?
+
+    func status(forRomId id: Int) -> DownloadTask.Status? {
+        statusByRomId[id]
+    }
+
+    func enqueue(rom: Rom) {
+        enqueuedRomIds.append(rom.id)
+        onEnqueue?(rom)
+    }
+}
+
+private final class FakeGetLastSyncUseCase: PGetLastSyncUseCase {
+    func execute(romId: Int) -> SyncMetadata? { nil }
+}
+
+private enum FakeError: Error {
+    case generic
+}

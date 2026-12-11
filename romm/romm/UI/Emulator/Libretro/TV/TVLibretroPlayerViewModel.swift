@@ -16,7 +16,7 @@ final class TVLibretroPlayerViewModel {
     var onMenuRequested: (() -> Void)?
 
     private let romFileURL: URL
-    private let romId: Int
+    let romId: Int
     private let resumeSlot: Int?
     private let cloudSync: CloudSaveSyncService?
     private let saveStates: PEmulatorSaveStatesUseCase

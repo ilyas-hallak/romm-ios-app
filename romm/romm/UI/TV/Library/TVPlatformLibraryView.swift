@@ -11,7 +11,7 @@ struct TVPlatformLibraryView: View {
     @State private var viewModel: TVPlatformLibraryViewModel
     let dependencies: TVDependencies
 
-    private let columns = [GridItem(.adaptive(minimum: 220), spacing: 40)]
+    private let columns = [GridItem(.adaptive(minimum: 220), spacing: RommSpacing.cardSpacing)]
 
     init(viewModel: TVPlatformLibraryViewModel, dependencies: TVDependencies) {
         _viewModel = State(wrappedValue: viewModel)
@@ -25,11 +25,9 @@ struct TVPlatformLibraryView: View {
             } else if let errorMessage = viewModel.errorMessage, viewModel.roms.isEmpty {
                 Text(errorMessage).foregroundStyle(.secondary).padding(.top, 120)
             } else if viewModel.roms.isEmpty {
-                Text("No ROMs on this platform yet.")
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 120)
+                emptyState
             } else {
-                LazyVGrid(columns: columns, spacing: 40) {
+                LazyVGrid(columns: columns, spacing: RommSpacing.cardSpacing) {
                     ForEach(viewModel.roms) { rom in
                         NavigationLink {
                             TVRomDetailView(
@@ -37,15 +35,16 @@ struct TVPlatformLibraryView: View {
                                     rom: rom,
                                     getRomDetailsUseCase: dependencies.makeGetRomDetailsUseCase(),
                                     downloadQueueManager: dependencies.downloadQueueManager,
-                                    playbackHandler: dependencies.playbackHandler
+                                    playbackHandler: dependencies.playbackHandler,
+                                    getLastSyncUseCase: dependencies.getLastSyncUseCase
                                 )
                             )
                         } label: {
-                            VStack(spacing: 8) {
-                                TVCoverImage(url: rom.listCoverURL.flatMap(URL.init))
-                                    .aspectRatio(2.0 / 3.0, contentMode: .fit)
-                                Text(rom.name).font(.caption).lineLimit(1)
-                            }
+                            TVGameCard(
+                                title: rom.name,
+                                coverURL: rom.listCoverURL.flatMap(URL.init),
+                                isOnThisAppleTV: viewModel.downloadedRomIds.contains(rom.id)
+                            )
                         }
                         .buttonStyle(.card)
                         .onAppear {
@@ -53,14 +52,31 @@ struct TVPlatformLibraryView: View {
                         }
                     }
                 }
-                .padding(60)
+                .padding(.horizontal, RommSpacing.screenMarginHorizontal)
+                .padding(.vertical, RommSpacing.screenMarginVertical)
 
                 if viewModel.isLoadingMore {
                     ProgressView().padding(.vertical, 40)
                 }
             }
         }
+        .background(RommColors.background)
         .navigationTitle(viewModel.platform.displayName)
         .task { await viewModel.load() }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: RommSpacing.sectionSpacing / 2) {
+            Image(systemName: "gamecontroller")
+                .font(.system(size: 60))
+                .foregroundStyle(.secondary)
+            Text("No ROMs Yet")
+                .font(RommTypography.heading)
+            Text("No ROMs on this platform yet.")
+                .font(RommTypography.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, 120)
     }
 }

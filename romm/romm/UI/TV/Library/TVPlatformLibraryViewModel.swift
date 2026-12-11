@@ -17,8 +17,11 @@ final class TVPlatformLibraryViewModel {
     private(set) var isLoading = false
     private(set) var isLoadingMore = false
     private(set) var errorMessage: String?
+    /// ROM ids already on this Apple TV, so the grid can badge them like the home shelves do.
+    private(set) var downloadedRomIds: Set<Int> = []
 
     private let getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase
+    private let localROMRepository: PLocalROMRepository
     private static let pageSize = 60
     /// Within this many items of the end of the loaded list, the next page starts fetching.
     private static let loadMoreThreshold = 12
@@ -26,9 +29,14 @@ final class TVPlatformLibraryViewModel {
     private var offset = 0
     private var hasMoreRoms = true
 
-    init(platform: Platform, getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase) {
+    init(
+        platform: Platform,
+        getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase,
+        localROMRepository: PLocalROMRepository
+    ) {
         self.platform = platform
         self.getRomsWithFiltersUseCase = getRomsWithFiltersUseCase
+        self.localROMRepository = localROMRepository
     }
 
     func load() async {
@@ -36,6 +44,7 @@ final class TVPlatformLibraryViewModel {
         errorMessage = nil
         offset = 0
         hasMoreRoms = true
+        downloadedRomIds = Set((try? localROMRepository.getAllDownloadedROMs().map(\.id)) ?? [])
         do {
             let response = try await fetchPage(offset: 0)
             roms = response.roms

@@ -389,6 +389,8 @@
 				UI/Settings/ControllerSkins/SkinChoicesSheet.swift,
 				UI/Settings/ExternalDisplaySettingsView.swift,
 				UI/Settings/SecondController/SecondControllerSettingsView.swift,
+				UI/TV/Downloads/TVDownloadsView.swift,
+				UI/TV/Downloads/TVDownloadsViewModel.swift,
 				UI/TV/Home/TVHomeView.swift,
 				UI/TV/Home/TVHomeViewModel.swift,
 				UI/TV/Library/TVPlatformLibraryView.swift,
@@ -402,8 +404,10 @@
 				UI/TV/RomDetail/TVRomDetailViewModel.swift,
 				UI/TV/Settings/TVSettingsView.swift,
 				UI/TV/Shared/TVCoverImage.swift,
+				UI/TV/Shared/TVGameCard.swift,
 				UI/TV/TVDependencies.swift,
 				UI/TV/TVRootView.swift,
+				UI/TV/TVTabView.swift,
 			);
 			target = 44C746D77B0B1B8B8A265368 /* romm-AppStore */;
 		};
@@ -415,6 +419,7 @@
 				UI/Emulator/Libretro/TV/TVLibretroPlayerView.swift,
 				UI/Emulator/Libretro/TV/TVLibretroPlayerViewModel.swift,
 				UI/Emulator/Libretro/TV/TVPauseMenuView.swift,
+				UI/TV/Downloads/TVDownloadsView.swift,
 				UI/TV/Home/TVHomeView.swift,
 				UI/TV/Library/TVPlatformLibraryView.swift,
 				UI/TV/Pairing/QRCodeView.swift,
@@ -422,7 +427,9 @@
 				UI/TV/RomDetail/TVRomDetailView.swift,
 				UI/TV/Settings/TVSettingsView.swift,
 				UI/TV/Shared/TVCoverImage.swift,
+				UI/TV/Shared/TVGameCard.swift,
 				UI/TV/TVRootView.swift,
+				UI/TV/TVTabView.swift,
 			);
 			target = 5DA7E41F2E43D870003680D9 /* romm */;
 		};
