@@ -459,6 +459,8 @@ final class LibretroFrontend {
     /// exactly one; zero on a 120 Hz panel every other tick, and two when the
     /// core is 60 Hz on a 50 Hz output.
     private func stepEmulation(displayFrameDuration: Double) {
+        let signpost = LibretroSignposts.frame.beginInterval("tick")
+        defer { LibretroSignposts.frame.endInterval("tick", signpost) }
         let coreInterval = 1.0 / coreFPS
         frameAccumulator += displayFrameDuration
 
@@ -474,7 +476,9 @@ final class LibretroFrontend {
             // until the game presents, so a 30 Hz title advances two frames per
             // call and would run at double speed.
             guard !coreIsAheadOfAudio() else { throttled += 1; break }
-            retro_run?()
+            LibretroSignposts.frame.withIntervalSignpost("retro_run") {
+                retro_run?()
+            }
             analogSwitch.frameDidRun()
             runs += 1
         }

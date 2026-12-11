@@ -10,6 +10,8 @@ extension LibretroFrontend {
     }
 
     static let videoRefreshCallback: LibretroABI.VideoRefreshFn = { data, width, height, pitch in
+        let signpost = LibretroSignposts.frame.beginInterval("video")
+        defer { LibretroSignposts.frame.endInterval("video", signpost) }
         MainActor.assumeIsolated {
             let s = LibretroFrontend.shared
             s.frameCount &+= 1
@@ -56,12 +58,16 @@ extension LibretroFrontend {
     static let audioBatchCallback: LibretroABI.AudioSampleBatchFn = { data, frames in
         guard let data = data else { return frames }
         MainActor.assumeIsolated {
-            LibretroFrontend.shared.enqueueAudio(data, frames: frames)
+            LibretroSignposts.frame.withIntervalSignpost("audio") {
+                LibretroFrontend.shared.enqueueAudio(data, frames: frames)
+            }
         }
         return frames
     }
 
-    static let inputPollCallback: LibretroABI.InputPollFn = { }
+    static let inputPollCallback: LibretroABI.InputPollFn = {
+        LibretroSignposts.frame.emitEvent("input poll")
+    }
 
     static let inputStateCallback: LibretroABI.InputStateFn = { port, device, index, id in
         switch device {

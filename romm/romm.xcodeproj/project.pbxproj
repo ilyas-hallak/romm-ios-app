@@ -357,6 +357,7 @@
 				UI/Emulator/Libretro/LibretroLog.h,
 				UI/Emulator/Libretro/LibretroLog.mm,
 				UI/Emulator/Libretro/LibretroSession.swift,
+				UI/Emulator/Libretro/LibretroSignposts.swift,
 				UI/Emulator/Libretro/LibretroTouchControllerView.swift,
 				UI/Emulator/Libretro/LibretroVideoSink.swift,
 				UI/Emulator/Libretro/LibretroVideoView.swift,
