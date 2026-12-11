@@ -64,6 +64,8 @@
 		5D0261A00000000000000009 /* genesis_plus_gx_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0261A00000000000000004 /* genesis_plus_gx_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		5D0261A00000000000000010 /* mednafen_pce_fast_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0261A00000000000000005 /* mednafen_pce_fast_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		5D0261A00000000000000011 /* mgba_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0261A00000000000000012 /* mgba_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		5D0274A00000000000000002 /* ppsspp_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0274A00000000000000001 /* ppsspp_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		5D0274A00000000000000003 /* PPSSPPAssets in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600000000CE42 /* PPSSPPAssets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -213,6 +215,7 @@
 				5D0261A00000000000000009 /* genesis_plus_gx_libretro_tvos.xcframework in Embed Frameworks */,
 				5D0261A00000000000000010 /* mednafen_pce_fast_libretro_tvos.xcframework in Embed Frameworks */,
 				5D0261A00000000000000011 /* mgba_libretro_tvos.xcframework in Embed Frameworks */,
+				5D0274A00000000000000002 /* ppsspp_libretro_tvos.xcframework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -254,6 +257,7 @@
 		5D0261A00000000000000004 /* genesis_plus_gx_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = genesis_plus_gx_libretro_tvos.xcframework; sourceTree = "<group>"; };
 		5D0261A00000000000000005 /* mednafen_pce_fast_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = mednafen_pce_fast_libretro_tvos.xcframework; sourceTree = "<group>"; };
 		5D0261A00000000000000012 /* mgba_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = mgba_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		5D0274A00000000000000001 /* ppsspp_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = ppsspp_libretro_tvos.xcframework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -807,6 +811,7 @@
 				5D0261A00000000000000004 /* genesis_plus_gx_libretro_tvos.xcframework */,
 				5D0261A00000000000000005 /* mednafen_pce_fast_libretro_tvos.xcframework */,
 				5D0261A00000000000000012 /* mgba_libretro_tvos.xcframework */,
+				5D0274A00000000000000001 /* ppsspp_libretro_tvos.xcframework */,
 			);
 			name = Libretro;
 			path = ../Vendor/Libretro;
@@ -1182,6 +1187,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5D0274A00000000000000003 /* PPSSPPAssets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
