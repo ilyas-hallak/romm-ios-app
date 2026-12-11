@@ -157,7 +157,8 @@ struct TVDownloadsViewModelTests {
             romFileURL: FileManager.default.temporaryDirectory.appendingPathComponent("rom-\(romId)"),
             romId: romId,
             core: .snes9x,
-            cloudSync: nil
+            cloudSync: nil,
+            sharesStatesWithIPhone: false
         )
     }
 
