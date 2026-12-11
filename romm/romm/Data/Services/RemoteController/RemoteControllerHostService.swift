@@ -35,8 +35,10 @@ final class RemoteControllerHostService: PRemoteControllerHostService {
             }
             listener.stateUpdateHandler = { [weak self] state in
                 guard case .failed(let error) = state else { return }
-                Logger.ui.error("Remote pad listener failed: \(error.localizedDescription)")
-                MainActor.assumeIsolated { self?.stopAdvertising() }
+                MainActor.assumeIsolated {
+                    Logger.ui.error("Remote pad listener failed: \(error.localizedDescription)")
+                    self?.stopAdvertising()
+                }
             }
             listener.start(queue: .main)
             self.listener = listener

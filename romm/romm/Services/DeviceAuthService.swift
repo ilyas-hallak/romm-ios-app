@@ -29,7 +29,7 @@ final class DeviceAuthService: PDeviceAuthService {
 
     /// Scopes the app requests. Read access across the library plus the writes we
     /// actually perform (save/state assets, user-rom props, device registration).
-    static let defaultScopes: [String] = [
+    nonisolated static let defaultScopes: [String] = [
         "me.read",
         "roms.read",
         "platforms.read",

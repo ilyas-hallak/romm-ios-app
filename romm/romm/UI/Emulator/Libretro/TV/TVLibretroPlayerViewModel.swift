@@ -29,18 +29,18 @@ final class TVLibretroPlayerViewModel {
         core: LibretroCore,
         resumeSlot: Int? = nil,
         cloudSync: CloudSaveSyncService? = nil,
-        saveStates: PEmulatorSaveStatesUseCase = EmulatorSaveStatesUseCase(saveStore: LocalSaveStoreRepository()),
-        aspectRatioPreference: PLibretroAspectRatioPreference = InMemoryLibretroAspectRatioPreference(),
-        screenPositionPreference: PEmulatorScreenPositionPreference = InMemoryEmulatorScreenPositionPreference()
+        saveStates: PEmulatorSaveStatesUseCase? = nil,
+        aspectRatioPreference: PLibretroAspectRatioPreference? = nil,
+        screenPositionPreference: PEmulatorScreenPositionPreference? = nil
     ) {
         self.romFileURL = romFileURL
         self.romId = romId
         self.core = core
         self.resumeSlot = resumeSlot
         self.cloudSync = cloudSync
-        self.saveStates = saveStates
-        self.aspectRatioPreference = aspectRatioPreference
-        self.screenPositionPreference = screenPositionPreference
+        self.saveStates = saveStates ?? EmulatorSaveStatesUseCase(saveStore: LocalSaveStoreRepository())
+        self.aspectRatioPreference = aspectRatioPreference ?? InMemoryLibretroAspectRatioPreference()
+        self.screenPositionPreference = screenPositionPreference ?? InMemoryEmulatorScreenPositionPreference()
     }
 
     func bootstrap() {

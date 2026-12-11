@@ -20,13 +20,13 @@ final class IncomingURLRouter {
     private let incomingFileState: IncomingRomFileState
 
     init(
-        clientTokenAuthService: ClientTokenAuthService = ClientTokenAuthService(),
+        clientTokenAuthService: ClientTokenAuthService? = nil,
         makeStageIncomingRomUseCase: @escaping () -> StageIncomingRomUseCase,
-        incomingFileState: IncomingRomFileState = .shared
+        incomingFileState: IncomingRomFileState? = nil
     ) {
-        self.clientTokenAuthService = clientTokenAuthService
+        self.clientTokenAuthService = clientTokenAuthService ?? ClientTokenAuthService()
         self.makeStageIncomingRomUseCase = makeStageIncomingRomUseCase
-        self.incomingFileState = incomingFileState
+        self.incomingFileState = incomingFileState ?? .shared
     }
 
     func handle(_ url: URL) {

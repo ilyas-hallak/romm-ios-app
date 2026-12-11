@@ -5,7 +5,7 @@ import CryptoKit
 ///
 /// A disc image can run to several hundred MB, so `Data(contentsOf:)` risks a
 /// jetsam. Everything here reads in chunks and feeds the digest incrementally.
-enum FileHashing {
+nonisolated enum FileHashing {
 
     /// Large enough that the syscall overhead disappears, small enough to stay
     /// invisible in the memory graph.

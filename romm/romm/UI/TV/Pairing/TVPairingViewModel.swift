@@ -46,13 +46,13 @@ final class TVPairingViewModel {
     init(
         deviceAuthService: PDeviceAuthService,
         setupRepository: PSetupRepository,
-        sharedSignInRepository: PSharedSignInRepository = SharedSignInRepository(),
-        clientTokenService: ClientTokenAuthService = ClientTokenAuthService()
+        sharedSignInRepository: PSharedSignInRepository? = nil,
+        clientTokenService: ClientTokenAuthService? = nil
     ) {
         self.deviceAuthService = deviceAuthService
         self.setupRepository = setupRepository
-        self.sharedSignInRepository = sharedSignInRepository
-        self.clientTokenService = clientTokenService
+        self.sharedSignInRepository = sharedSignInRepository ?? SharedSignInRepository()
+        self.clientTokenService = clientTokenService ?? ClientTokenAuthService()
     }
 
     /// Re-checks the iCloud-shared server URL and starts pairing with it right

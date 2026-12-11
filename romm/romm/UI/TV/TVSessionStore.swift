@@ -21,9 +21,10 @@ final class TVSessionStore {
 
     init(
         setupRepository: PSetupRepository,
-        clientTokenService: ClientTokenAuthService = ClientTokenAuthService(),
+        clientTokenService: ClientTokenAuthService? = nil,
         downloadQueueManager: PDownloadCancelling
     ) {
+        let clientTokenService = clientTokenService ?? ClientTokenAuthService()
         self.setupRepository = setupRepository
         self.clientTokenService = clientTokenService
         self.downloadQueueManager = downloadQueueManager

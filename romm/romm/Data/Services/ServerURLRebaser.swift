@@ -14,7 +14,7 @@ import Foundation
 /// `https://host/romm` working, and the prefix must be followed by `/`, `?` or the end of the
 /// string so `https://host` never matches `https://hostother...`. A foreign host, such as an
 /// external cover CDN, matches none of the known bases and is returned untouched.
-enum ServerURLRebaser {
+nonisolated enum ServerURLRebaser {
     static func rebase(_ url: URL, activeBaseURL: String, knownBaseURLs: [String]) -> URL {
         let urlString = url.absoluteString
         let trimmedActive = trimmed(activeBaseURL)

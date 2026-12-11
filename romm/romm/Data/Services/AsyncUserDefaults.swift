@@ -10,7 +10,6 @@ import Foundation
 /// Thread-safe async wrapper for UserDefaults to prevent main thread blocking
 actor AsyncUserDefaults {
     private let userDefaults: UserDefaults
-    private let backgroundQueue = DispatchQueue(label: "com.romm.userdefaults", qos: .utility)
 
     init(userDefaults: UserDefaults = .standard) {
         self.userDefaults = userDefaults
@@ -42,38 +41,27 @@ actor AsyncUserDefaults {
 
     func set(_ value: String?, forKey key: String) {
         userDefaults.set(value, forKey: key)
-        // Fire and forget synchronization on background queue
-        backgroundQueue.async { [userDefaults] in
-            userDefaults.synchronize()
-        }
+        userDefaults.synchronize()
     }
 
     func set(_ value: Bool, forKey key: String) {
         userDefaults.set(value, forKey: key)
-        backgroundQueue.async { [userDefaults] in
-            userDefaults.synchronize()
-        }
+        userDefaults.synchronize()
     }
 
     func set(_ value: Int, forKey key: String) {
         userDefaults.set(value, forKey: key)
-        backgroundQueue.async { [userDefaults] in
-            userDefaults.synchronize()
-        }
+        userDefaults.synchronize()
     }
 
     func set(_ value: Any?, forKey key: String) {
         userDefaults.set(value, forKey: key)
-        backgroundQueue.async { [userDefaults] in
-            userDefaults.synchronize()
-        }
+        userDefaults.synchronize()
     }
 
     func removeObject(forKey key: String) {
         userDefaults.removeObject(forKey: key)
-        backgroundQueue.async { [userDefaults] in
-            userDefaults.synchronize()
-        }
+        userDefaults.synchronize()
     }
 }
 

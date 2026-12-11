@@ -356,5 +356,5 @@ struct RomFilters {
     }
     
     // Empty filters (no filtering applied)
-    static let empty = RomFilters()
+    nonisolated static let empty = RomFilters()
 }
