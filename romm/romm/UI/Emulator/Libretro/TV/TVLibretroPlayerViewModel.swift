@@ -61,6 +61,7 @@ final class TVLibretroPlayerViewModel {
             findROMsByFileStem: NoOpFindROMsByFileStemUseCase(),
             aspectRatioPreference: aspectRatioPreference,
             screenPositionPreference: screenPositionPreference,
+            menuShortcutPreference: FixedL1R1MenuShortcutPreference(),
             faceButtonPreference: faceButtonPreference,
             cloudSync: cloudSync
         )
@@ -84,4 +85,15 @@ final class TVLibretroPlayerViewModel {
 /// starts fresh.
 private struct NoOpFindROMsByFileStemUseCase: PFindROMsByFileStemUseCase {
     func execute(stem: String) throws -> Set<Int> { [] }
+}
+
+/// tvOS always opens the pause menu on L1+R1, not a user choice: a physical
+/// controller's B button already doubles as the system Menu press (see
+/// `LibretroGameViewController`), so B itself can't also be the shortcut
+/// without pausing on every ordinary press.
+private final class FixedL1R1MenuShortcutPreference: PEmulatorMenuShortcutPreference {
+    var current: EmulatorMenuShortcut {
+        get { .l1r1 }
+        set {}
+    }
 }

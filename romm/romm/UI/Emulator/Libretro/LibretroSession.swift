@@ -637,7 +637,16 @@ final class LibretroSession: NSObject {
     }
 }
 
-final class LibretroGameViewController: UIViewController {
+#if os(tvOS)
+/// `GCEventViewController` is what actually suppresses a game controller's
+/// B-to-system-`.menu`-press bridging (see `viewDidLoad`); a plain
+/// `UIViewController` lets it through regardless of `pressesBegan`.
+typealias LibretroGameViewControllerBase = GCEventViewController
+#else
+typealias LibretroGameViewControllerBase = UIViewController
+#endif
+
+final class LibretroGameViewController: LibretroGameViewControllerBase {
     private let core: LibretroCore
     private let aspectRatioPreference: PLibretroAspectRatioPreference
     private let screenPositionPreference: PEmulatorScreenPositionPreference
@@ -732,8 +741,20 @@ final class LibretroGameViewController: UIViewController {
     }
 
     /// A keyboard's Escape counts as the remote's Menu button.
+    ///
+    /// Belt and suspenders alongside `controllerUserInteractionEnabled`:
+    /// while a connected extended gamepad has its physical B held, a `.menu`
+    /// press is the system's own B-to-menu bridging, not the Siri Remote, so
+    /// it is ignored here too. The Siri Remote only ever exposes a
+    /// microGamepad, never an extended one, so this never swallows its own
+    /// Menu button.
     private static func isMenuPress(_ press: UIPress) -> Bool {
-        press.type == .menu || press.key?.keyCode == .keyboardEscape
+        guard press.type == .menu || press.key?.keyCode == .keyboardEscape else { return false }
+        return !anyExtendedGamepadHasBHeld()
+    }
+
+    private static func anyExtendedGamepadHasBHeld() -> Bool {
+        GCController.controllers().contains { $0.extendedGamepad?.buttonB.isPressed == true }
     }
 
     /// Presses only travel up from the focused view, so the player has to
@@ -750,6 +771,17 @@ final class LibretroGameViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+
+        #if os(tvOS)
+        // Belongs to GCEventViewController: NO is the default, but set it
+        // explicitly to document intent. Without it, a connected game
+        // controller's B button also arrives as a system `.menu` press,
+        // which would pause the game on every ordinary B press. L1+R1 is the
+        // dedicated shortcut instead (see `LibretroControllerInput`); the
+        // Siri Remote's own Menu button and a keyboard's Escape are
+        // unaffected, they never go through this flag.
+        controllerUserInteractionEnabled = false
+        #endif
 
         #if !os(tvOS)
         // Re-apply placement + control visibility when a physical controller
