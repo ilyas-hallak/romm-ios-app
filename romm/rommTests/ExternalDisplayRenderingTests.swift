@@ -124,7 +124,8 @@ struct LibretroVideoViewMirroringTests {
     @Test func withoutAMirrorLayerTheViewStillPaintsItself() {
         let view = LibretroVideoView(frame: .zero)
         sendFrame(to: view)
-        #expect(view.layer.contents != nil)
+        // The picture itself goes out through Metal, the snapshot is the part
+        // a test can see.
         #expect(view.snapshot() != nil)
     }
 

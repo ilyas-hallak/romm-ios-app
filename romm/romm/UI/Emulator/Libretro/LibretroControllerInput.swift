@@ -53,6 +53,20 @@ final class LibretroControllerInput {
     /// while the buttons stay held.
     private var comboLatched = false
 
+    /// The attached pad, sampled by `pollPad`.
+    private weak var pad: GCExtendedGamepad?
+
+    private struct ButtonBinding {
+        let element: GCControllerButtonInput
+        let button: LibretroABI.JoypadButton
+    }
+
+    /// Resolved once per attach or preference change, `pollPad` walks it every frame.
+    private var buttonBindings: [ButtonBinding] = []
+
+    /// Last stick positions handed on, so polling only forwards real movement.
+    private var stickPositions: [LibretroABI.AnalogStick: SIMD2<Float>] = [:]
+
     /// The configured combo, resolved here instead of on every button event: the
     /// preference sits in UserDefaults and changes at most a handful of times per
     /// session, while `send` runs up to once a frame. Kept current by
@@ -84,56 +98,57 @@ final class LibretroControllerInput {
         // buttonState synchronously without an actor hop.
         controller.handlerQueue = .main
 
-        // D-Pad
-        pad.dpad.up.valueChangedHandler    = handler(for: .up)
-        pad.dpad.down.valueChangedHandler  = handler(for: .down)
-        pad.dpad.left.valueChangedHandler  = handler(for: .left)
-        pad.dpad.right.valueChangedHandler = handler(for: .right)
-
-        installFaceButtonHandlers(on: pad)
-
-        // Shoulders
-        pad.leftShoulder.valueChangedHandler  = handler(for: .l)
-        pad.rightShoulder.valueChangedHandler = handler(for: .r)
-
-        // Triggers, treated as digital buttons, analog value ignored.
-        pad.leftTrigger.valueChangedHandler  = handler(for: .l2)
-        pad.rightTrigger.valueChangedHandler = handler(for: .r2)
-
-        // Thumbstick clicks are absent on some gamepads, hence the optional chain.
-        pad.leftThumbstickButton?.valueChangedHandler  = handler(for: .l3)
-        pad.rightThumbstickButton?.valueChangedHandler = handler(for: .r3)
-
-        // Start / Select. buttonMenu is always present on an extended gamepad and
-        // carries Start, which most PS1 titles need to get past their title
-        // screen. buttonOptions is absent on some controllers, those simply have
-        // no Select. The in-game menu is reached via the on-screen menu button
-        // that appears whenever the touch controls hide, or via the optional
-        // shortcut combo below.
-        pad.buttonMenu.valueChangedHandler = handler(for: .start)
-        pad.buttonOptions?.valueChangedHandler = handler(for: .select)
-
+        self.pad = pad
+        installButtonHandlers(on: pad)
+        // Taken as the starting point, so the first poll does not centre a
+        // stick that something else is holding for this player.
+        stickPositions = [.left: Self.position(of: pad.leftThumbstick), .right: Self.position(of: pad.rightThumbstick)]
         pad.leftThumbstick.valueChangedHandler = stickHandler(for: .left)
         pad.rightThumbstick.valueChangedHandler = stickHandler(for: .right)
     }
 
     /// Picks up the face-button swap and the menu shortcut after they changed in
-    /// the in-game menu, without restarting the core. Rebinding the four face
-    /// handlers is what makes the swap live: the alternative, resolving the
-    /// preference inside every handler, would pay a UserDefaults read per button
-    /// event for a value that hardly ever changes.
+    /// the in-game menu, without restarting the core. Rebinding the handlers is
+    /// what makes the swap live: the alternative, resolving the preference
+    /// inside every handler, would pay a UserDefaults read per button event for
+    /// a value that hardly ever changes.
     func reloadPreferences(for controller: GCController?) {
         comboButtons = Self.comboButtons(for: menuShortcutPreference?.current ?? .none)
         // A face button held while the swap lands would send its release to the
         // newly mapped button and leave the old one stuck down in the core.
         releaseFaceButtons()
         guard let pad = controller?.extendedGamepad else { return }
-        installFaceButtonHandlers(on: pad)
+        self.pad = pad
+        installButtonHandlers(on: pad)
+    }
+
+    /// Brings the core up to date with the pad as it is right now. Runs from the
+    /// core's input poll inside `retro_run`, so a press the system has already
+    /// seen counts for this frame even if its handler has not run yet on the
+    /// main queue. Only changes are forwarded, so whatever else drives this
+    /// player is left alone. The menu combo is left to the handlers, opening
+    /// the menu from inside `retro_run` would pause the core mid frame.
+    func pollPad() {
+        guard !isNavigatingMenu, let pad else { return }
+        for binding in buttonBindings where binding.element.isPressed != pressedButtons.contains(binding.button) {
+            let pressed = binding.element.isPressed
+            frontend?.setButton(binding.button, pressed: pressed, player: player)
+            if pressed {
+                pressedButtons.insert(binding.button)
+            } else {
+                pressedButtons.remove(binding.button)
+            }
+        }
+        pollStick(.left, pad.leftThumbstick)
+        pollStick(.right, pad.rightThumbstick)
     }
 
     /// Removes all handlers from the controller and clears any latched buttons.
     func detach(from controller: GCController?) {
         clearHandlers(on: controller?.extendedGamepad)
+        pad = nil
+        buttonBindings = []
+        stickPositions = [:]
         pressedButtons.removeAll()
         comboLatched = false
         stickX.reset()
@@ -176,16 +191,57 @@ final class LibretroControllerInput {
 
     // MARK: - Private helpers
 
-    /// Face buttons (SNES/libretro layout: bottom = B, right = A, left = Y, top = X).
-    /// GCController uses Xbox names: buttonA = bottom, buttonB = right,
-    /// buttonX = left, buttonY = top. The pairs flip when the player has told us
-    /// their pad is labelled the other way round.
-    private func installFaceButtonHandlers(on pad: GCExtendedGamepad) {
-        let swapped = faceButtonPreference?.isSwapped ?? false
-        pad.buttonA.valueChangedHandler = handler(for: Self.faceButton(.bottom, swapped: swapped))
-        pad.buttonB.valueChangedHandler = handler(for: Self.faceButton(.right, swapped: swapped))
-        pad.buttonX.valueChangedHandler = handler(for: Self.faceButton(.left, swapped: swapped))
-        pad.buttonY.valueChangedHandler = handler(for: Self.faceButton(.top, swapped: swapped))
+    /// Every digital button of the pad and the libretro button it drives.
+    private static func bindings(of pad: GCExtendedGamepad, faceButtonsSwapped swapped: Bool) -> [ButtonBinding] {
+        var bindings: [ButtonBinding] = [
+            .init(element: pad.dpad.up, button: .up),
+            .init(element: pad.dpad.down, button: .down),
+            .init(element: pad.dpad.left, button: .left),
+            .init(element: pad.dpad.right, button: .right),
+            // Face buttons (SNES/libretro layout: bottom = B, right = A, left = Y,
+            // top = X). GCController uses Xbox names: buttonA = bottom, buttonB =
+            // right, buttonX = left, buttonY = top. The pairs flip when the player
+            // has told us their pad is labelled the other way round.
+            .init(element: pad.buttonA, button: faceButton(.bottom, swapped: swapped)),
+            .init(element: pad.buttonB, button: faceButton(.right, swapped: swapped)),
+            .init(element: pad.buttonX, button: faceButton(.left, swapped: swapped)),
+            .init(element: pad.buttonY, button: faceButton(.top, swapped: swapped)),
+            .init(element: pad.leftShoulder, button: .l),
+            .init(element: pad.rightShoulder, button: .r),
+            // Triggers, treated as digital buttons, analog value ignored.
+            .init(element: pad.leftTrigger, button: .l2),
+            .init(element: pad.rightTrigger, button: .r2),
+            // buttonMenu is always present on an extended gamepad and carries
+            // Start, which most PS1 titles need to get past their title screen.
+            // The in-game menu is reached via the on-screen menu button that
+            // appears whenever the touch controls hide, or via the optional
+            // shortcut combo.
+            .init(element: pad.buttonMenu, button: .start)
+        ]
+        // Absent on some pads: thumbstick clicks, and Select, which those pads
+        // simply do not have.
+        if let l3 = pad.leftThumbstickButton { bindings.append(.init(element: l3, button: .l3)) }
+        if let r3 = pad.rightThumbstickButton { bindings.append(.init(element: r3, button: .r3)) }
+        if let select = pad.buttonOptions { bindings.append(.init(element: select, button: .select)) }
+        return bindings
+    }
+
+    private func installButtonHandlers(on pad: GCExtendedGamepad) {
+        buttonBindings = Self.bindings(of: pad, faceButtonsSwapped: faceButtonPreference?.isSwapped ?? false)
+        for binding in buttonBindings {
+            binding.element.valueChangedHandler = handler(for: binding.button)
+        }
+    }
+
+    private static func position(of element: GCControllerDirectionPad) -> SIMD2<Float> {
+        SIMD2(element.xAxis.value, element.yAxis.value)
+    }
+
+    private func pollStick(_ stick: LibretroABI.AnalogStick, _ element: GCControllerDirectionPad) {
+        let position = Self.position(of: element)
+        guard stickPositions[stick] != position else { return }
+        stickPositions[stick] = position
+        moveStick(stick, x: position.x, y: position.y)
     }
 
     /// Lifts all four face buttons in the core, whichever way round they are
@@ -259,6 +315,7 @@ final class LibretroControllerInput {
     }
 
     private func moveStick(_ stick: LibretroABI.AnalogStick, x: Float, y: Float) {
+        stickPositions[stick] = SIMD2(x, y)
         guard isNavigatingMenu else {
             let mapped = Self.libretroStickValue(x: x, y: y)
             frontend?.setStick(stick, x: mapped.x, y: mapped.y, player: player)
