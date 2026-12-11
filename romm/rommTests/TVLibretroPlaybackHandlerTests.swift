@@ -50,17 +50,26 @@ private struct FakeCoreAvailability: PLibretroCoreAvailability {
     func isAvailable(_ core: LibretroCore) -> Bool { available.contains(core) }
 }
 
+private final class FakeGamepadFaceButtonPreference: PGamepadFaceButtonPreference {
+    var isSwapped: Bool
+    init(isSwapped: Bool = false) { self.isSwapped = isSwapped }
+}
+
 @MainActor
 struct TVLibretroPlaybackHandlerTests {
     private let downloaded = FakeDownloadedROMs()
     private let resolver = FakeROMFileResolver()
 
-    private func makeHandler(available: Set<LibretroCore> = [.pcsxRearmed]) -> TVLibretroPlaybackHandler {
+    private func makeHandler(
+        available: Set<LibretroCore> = [.pcsxRearmed],
+        faceButtonPreference: PGamepadFaceButtonPreference? = nil
+    ) -> TVLibretroPlaybackHandler {
         TVLibretroPlaybackHandler(
             getDownloadedROM: downloaded,
             resolveROMFile: resolver,
             platformCores: TVPlatformCores(availability: FakeCoreAvailability(available: available)),
-            makeCloudSync: { _, _, _ in nil }
+            makeCloudSync: { _, _, _ in nil },
+            faceButtonPreference: faceButtonPreference
         )
     }
 
@@ -125,6 +134,18 @@ struct TVLibretroPlaybackHandlerTests {
         _ = try handler.makePlayback(rom: rom())
 
         #expect(batteryFileName == "Crash Bandicoot (USA).srm")
+    }
+
+    /// The face-button swap preference is app-wide, not per-ROM, but still has
+    /// to reach the player through `TVPlayback`, the same way `cloudSync` does.
+    @Test func playbackCarriesTheFaceButtonPreferenceThrough() throws {
+        downloaded.downloadedIds = [1]
+        let preference = FakeGamepadFaceButtonPreference(isSwapped: true)
+
+        let playback = try makeHandler(faceButtonPreference: preference).makePlayback(rom: rom())
+
+        #expect(playback.faceButtonPreference === preference)
+        #expect(playback.faceButtonPreference?.isSwapped == true)
     }
 
     @Test func homeOnlyFlagsPlatformsWithABundledCore() {

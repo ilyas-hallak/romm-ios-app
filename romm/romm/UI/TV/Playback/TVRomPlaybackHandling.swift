@@ -16,6 +16,7 @@ struct TVPlayback: Identifiable {
     let core: LibretroCore
     let cloudSync: CloudSaveSyncService?
     let sharesStatesWithIPhone: Bool
+    let faceButtonPreference: PGamepadFaceButtonPreference?
 }
 
 enum TVPlaybackError: LocalizedError {

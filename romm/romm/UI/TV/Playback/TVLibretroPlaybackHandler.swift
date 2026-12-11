@@ -19,17 +19,20 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
     private let resolveROMFile: PResolveROMFileUseCase
     private let platformCores: TVPlatformCores
     private let makeCloudSync: CloudSyncFactory
+    private let faceButtonPreference: PGamepadFaceButtonPreference?
 
     init(
         getDownloadedROM: PGetDownloadedROMUseCase,
         resolveROMFile: PResolveROMFileUseCase,
         platformCores: TVPlatformCores,
-        makeCloudSync: @escaping CloudSyncFactory
+        makeCloudSync: @escaping CloudSyncFactory,
+        faceButtonPreference: PGamepadFaceButtonPreference? = nil
     ) {
         self.getDownloadedROM = getDownloadedROM
         self.resolveROMFile = resolveROMFile
         self.platformCores = platformCores
         self.makeCloudSync = makeCloudSync
+        self.faceButtonPreference = faceButtonPreference
     }
 
     func isDownloaded(rom: Rom) -> Bool {
@@ -63,7 +66,8 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
             romId: rom.id,
             core: core,
             cloudSync: makeCloudSync(rom, core, batteryFileName),
-            sharesStatesWithIPhone: StateCoreScope.iPhoneSharesStates(platformSlug: rom.platformSlug, with: core)
+            sharesStatesWithIPhone: StateCoreScope.iPhoneSharesStates(platformSlug: rom.platformSlug, with: core),
+            faceButtonPreference: faceButtonPreference
         )
     }
 }

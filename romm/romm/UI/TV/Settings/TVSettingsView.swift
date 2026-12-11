@@ -10,8 +10,17 @@ import SwiftUI
 
 struct TVSettingsView: View {
     let accountLabel: String?
+    let faceButtonPreference: PGamepadFaceButtonPreference
     let onLogOut: () -> Void
     @State private var showConfirmation = false
+    @State private var swapFaceButtons: Bool
+
+    init(accountLabel: String?, faceButtonPreference: PGamepadFaceButtonPreference, onLogOut: @escaping () -> Void) {
+        self.accountLabel = accountLabel
+        self.faceButtonPreference = faceButtonPreference
+        self.onLogOut = onLogOut
+        self._swapFaceButtons = State(initialValue: faceButtonPreference.isSwapped)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
@@ -27,6 +36,19 @@ struct TVSettingsView: View {
 
                 Button("Sign Out", role: .destructive) { showConfirmation = true }
                     .buttonStyle(.bordered)
+            }
+
+            VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {
+                Text("Controller")
+                    .font(RommTypography.caption)
+                    .foregroundStyle(.secondary)
+
+                Toggle("Swap A/B and X/Y", isOn: $swapFaceButtons)
+                    .font(RommTypography.body)
+                    .tint(RommColors.accent)
+                    .onChange(of: swapFaceButtons) { _, newValue in
+                        faceButtonPreference.isSwapped = newValue
+                    }
             }
 
             Spacer()

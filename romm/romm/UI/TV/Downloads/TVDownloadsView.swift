@@ -42,6 +42,7 @@ struct TVDownloadsView: View {
                 cloudSync: playback.cloudSync,
                 getLastSyncUseCase: viewModel.getLastSyncUseCase,
                 sharesStatesWithIPhone: playback.sharesStatesWithIPhone,
+                faceButtonPreference: playback.faceButtonPreference,
                 onQuit: { viewModel.endPlayback() }
             )
         }

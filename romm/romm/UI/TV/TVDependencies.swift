@@ -30,6 +30,7 @@ final class TVDependencies {
     let localROMRepository: PLocalROMRepository
     let localDeviceManager = LocalDeviceManager.shared
     let getLastSyncUseCase: PGetLastSyncUseCase
+    let faceButtonPreference: PGamepadFaceButtonPreference = UserDefaultsGamepadFaceButtonPreferenceStore()
 
     init(
         apiClient: PRommAPIClient? = nil,
@@ -60,7 +61,8 @@ final class TVDependencies {
             getDownloadedROM: GetDownloadedROMUseCase(localROMRepository: self.localROMRepository),
             resolveROMFile: ResolveROMFileUseCase(resolver: ROMFileResolver(fileSystem: DefaultFileSystemService())),
             platformCores: platformCores,
-            makeCloudSync: cloudSync.make
+            makeCloudSync: cloudSync.make,
+            faceButtonPreference: faceButtonPreference
         )
     }
 

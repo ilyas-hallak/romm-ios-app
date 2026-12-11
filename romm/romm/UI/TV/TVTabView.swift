@@ -45,7 +45,11 @@ struct TVTabView: View {
 
             Tab("Settings", systemImage: "gearshape") {
                 NavigationStack {
-                    TVSettingsView(accountLabel: accountLabel, onLogOut: onLogOut)
+                    TVSettingsView(
+                        accountLabel: accountLabel,
+                        faceButtonPreference: dependencies.faceButtonPreference,
+                        onLogOut: onLogOut
+                    )
                 }
             }
         }

@@ -17,6 +17,7 @@ struct TVPauseMenuView: View {
     let getLastSyncUseCase: PGetLastSyncUseCase?
     /// Whether the iPhone's states for this game load here (same core).
     let sharesStatesWithIPhone: Bool
+    let faceButtonPreference: PGamepadFaceButtonPreference?
     let onResume: () -> Void
     let onQuit: () -> Void
 
@@ -24,6 +25,7 @@ struct TVPauseMenuView: View {
     @State private var statusMessage: String?
     @State private var showQuitConfirmation = false
     @State private var lastSync: SyncMetadata?
+    @State private var swapFaceButtons = false
 
     /// The one slot tvOS saves to. 0-based to match the on-disk layout
     /// (`slot0.state`…) the save-state storage and cloud sync already use.
@@ -38,6 +40,7 @@ struct TVPauseMenuView: View {
             focusedItem = .resume
             session?.onMenuCommand = { handle($0) }
             lastSync = getLastSyncUseCase?.execute(romId: romId)
+            swapFaceButtons = faceButtonPreference?.isSwapped ?? false
         }
         .onDisappear {
             session?.onMenuCommand = nil
@@ -67,6 +70,9 @@ struct TVPauseMenuView: View {
                     .foregroundStyle(.secondary)
             }
             syncStatusLine
+            if faceButtonPreference != nil {
+                faceButtonSwapToggle
+            }
             VStack(spacing: 18) {
                 menuButton("Resume", item: .resume, action: onResume)
                 menuButton("Save State", item: .save, action: save)
@@ -113,6 +119,20 @@ struct TVPauseMenuView: View {
     }
 
     private var hasState: Bool { session?.hasState(slot: saveSlot) == true }
+
+    /// Toggling swaps the mapping immediately and releases whatever face
+    /// button is currently held, the same two things the iPhone's in-game
+    /// toggle does, so nothing is left stuck down in the core.
+    private var faceButtonSwapToggle: some View {
+        Toggle("Swap A/B and X/Y", isOn: $swapFaceButtons)
+            .font(RommTypography.body)
+            .tint(RommColors.accent)
+            .padding(.horizontal, 32)
+            .onChange(of: swapFaceButtons) { _, newValue in
+                faceButtonPreference?.isSwapped = newValue
+                session?.reloadControllerPreferences()
+            }
+    }
 
     @ViewBuilder
     private var syncStatusLine: some View {

@@ -158,7 +158,8 @@ struct TVDownloadsViewModelTests {
             romId: romId,
             core: .snes9x,
             cloudSync: nil,
-            sharesStatesWithIPhone: false
+            sharesStatesWithIPhone: false,
+            faceButtonPreference: nil
         )
     }
 
