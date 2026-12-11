@@ -331,6 +331,29 @@ struct StateSyncCoordinatorTests {
         #expect(uploadState.fileNames == ["slot0.pcsx_rearmed.state"])
     }
 
+    /// The other device's newer row wins the slot, but this device still
+    /// updates its own row in place, so a 409 there reads as held by a
+    /// sync channel instead of a plain failure.
+    @Test func pushUpdatesItsOwnRowEvenWhenTheOtherDevicesRowIsNewer() async throws {
+        let older = Date(timeIntervalSince1970: 1_700_000_000)
+        try store.writeStateBaseline(romId: 1, slot: 0, baseline: StateSyncBaseline(
+            serverId: 30, serverUpdatedAt: older.addingTimeInterval(60), contentHash: SaveContentHash.of(Data([0x01]))
+        ))
+        try store.writeState(romId: 1, slot: 0, data: Data([0x02]))
+        listStates.states = [
+            makeState(id: 31, fileName: "slot0.pcsx_rearmed.state", updatedAt: older,
+                      emulator: "libretro-pcsx_rearmed_libretro_tvos"),
+            makeState(id: 30, fileName: "slot0.state", updatedAt: older.addingTimeInterval(60),
+                      emulator: "libretro-pcsx_rearmed_libretro_ios")
+        ]
+        updateState.error = APIClientError.conflict("held by a sync channel")
+
+        let outcome = await makeCoordinator().syncSlot(romId: 1, slot: 0, scope: Self.tvPCSX)
+
+        guard case .heldBySyncChannel = outcome else { Issue.record("expected heldBySyncChannel, got \(outcome)"); return }
+        #expect(uploadState.fileNames.isEmpty)
+    }
+
     @Test func theNewerOfTwoRowsForTheSameSlotWins() async throws {
         let older = Date(timeIntervalSince1970: 1_700_000_000)
         listStates.states = [

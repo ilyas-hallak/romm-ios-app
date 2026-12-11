@@ -55,7 +55,8 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
             romFileURL: fileURL,
             romId: rom.id,
             core: core,
-            cloudSync: makeCloudSync(rom, core, batteryFileName)
+            cloudSync: makeCloudSync(rom, core, batteryFileName),
+            sharesStatesWithIPhone: StateCoreScope.iPhoneSharesStates(platformSlug: rom.platformSlug, with: core)
         )
     }
 }

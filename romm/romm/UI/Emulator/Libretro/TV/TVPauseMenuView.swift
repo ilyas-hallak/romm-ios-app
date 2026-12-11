@@ -13,6 +13,8 @@ import SwiftUI
 /// `focusedItem` from there too.
 struct TVPauseMenuView: View {
     let session: LibretroSession?
+    /// Whether the iPhone's states for this game load here (same core).
+    let sharesStatesWithIPhone: Bool
     let onResume: () -> Void
     let onQuit: () -> Void
 
@@ -35,9 +37,11 @@ struct TVPauseMenuView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
-                Text("Save states from iPhone can't be loaded here, in-game saves sync")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if !sharesStatesWithIPhone {
+                    Text("Save states from iPhone can't be loaded here, in-game saves sync")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 VStack(spacing: 18) {
                     Button("Resume", action: onResume)
                         .focused($focusedItem, equals: .resume)

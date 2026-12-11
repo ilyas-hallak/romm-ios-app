@@ -73,6 +73,7 @@ struct TVRomDetailView: View {
                 romId: playback.romId,
                 core: playback.core,
                 cloudSync: playback.cloudSync,
+                sharesStatesWithIPhone: playback.sharesStatesWithIPhone,
                 onQuit: { viewModel.endPlayback() }
             )
         }
