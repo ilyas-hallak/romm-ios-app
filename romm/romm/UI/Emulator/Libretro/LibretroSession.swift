@@ -375,6 +375,9 @@ final class LibretroSession: NSObject {
             }
             #endif
 
+            frontend.onInputPoll = { [weak self] in
+                self?.controllerInputs.forEach { $0.pollPad() }
+            }
             switchPadToAnalogIfNeeded()
             frontend.startRunLoop()
         } catch let error as LibretroFrontend.FrontendError {

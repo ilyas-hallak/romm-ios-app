@@ -1,19 +1,20 @@
 import UIKit
-import CoreGraphics
 import QuartzCore
 
-/// Naive Software-Blit-View: nimmt rohe libretro-Frames entgegen und rendert
-/// sie als `CGImage` in ein `CALayer.contents`. Reicht für PCSX ReARMed
-/// Bring-Up. Wird später durch eine Metal-Pipeline ersetzt.
+/// Shows the core's frames, drawn with Metal (see `LibretroMetalRenderer`).
 final class LibretroVideoView: UIView, LibretroVideoSink {
 
-    override class var layerClass: AnyClass { CALayer.self }
+    override class var layerClass: AnyClass { CAMetalLayer.self }
+
+    private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+
+    /// `nil` only without a Metal device, which no supported device lacks.
+    private let renderer = LibretroMetalRenderer()
 
     #if os(iOS)
     /// Second layer that receives the same frame, used to paint an external
-    /// display (AirPlay or wired). Wired up once and left in place: while no
-    /// display is attached the layer sits outside any hierarchy and assigning
-    /// `contents` costs next to nothing.
+    /// display (AirPlay or wired). Costs one `CGImage` per frame, but only while
+    /// a display is attached.
     weak var mirrorLayer: CALayer?
 
     /// Told about every frame that reaches the mirror layer. Injected so a test
@@ -40,6 +41,9 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
 
     private func configureLayer() {
         backgroundColor = .black
+        metalLayer.device = renderer?.device
+        metalLayer.pixelFormat = LibretroMetalRenderer.targetPixelFormat
+        metalLayer.framebufferOnly = true
         layer.magnificationFilter = .nearest
         layer.contentsGravity = .resizeAspect
     }
@@ -72,77 +76,12 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
         pixelFormat: LibretroABI.PixelFormat
     ) {
         guard let data = data, width > 0, height > 0 else { return }
-
-        let bitmapInfo: CGBitmapInfo
-        let bitsPerComponent: Int
-        let bitsPerPixel: Int
-
-        switch pixelFormat {
-        case .rgb565:
-            bitmapInfo = CGBitmapInfo(rawValue:
-                CGImagePixelFormatInfo.RGB565.rawValue |
-                CGImageByteOrderInfo.order16Little.rawValue |
-                CGImageAlphaInfo.none.rawValue
-            )
-            bitsPerComponent = 5
-            bitsPerPixel = 16
-        case .xrgb8888:
-            bitmapInfo = CGBitmapInfo(rawValue:
-                CGImageAlphaInfo.noneSkipFirst.rawValue |
-                CGImageByteOrderInfo.order32Little.rawValue
-            )
-            bitsPerComponent = 8
-            bitsPerPixel = 32
-        case .rgb1555:
-            bitmapInfo = CGBitmapInfo(rawValue:
-                CGImagePixelFormatInfo.RGB555.rawValue |
-                CGImageByteOrderInfo.order16Little.rawValue |
-                CGImageAlphaInfo.noneSkipFirst.rawValue
-            )
-            bitsPerComponent = 5
-            bitsPerPixel = 16
-        case .rgba8888:
-            // Bytes liegen in Speicherreihenfolge R,G,B,A vor (so liefert
-            // glReadPixels GL_RGBA/GL_UNSIGNED_BYTE). Damit CoreGraphics genau
-            // diese Reihenfolge liest: byteOrder32Big (Byte 0 = hoechstwertig,
-            // also erste Komponente) + Alpha last. Das ergibt R,G,B,A ab Byte 0
-            // und stellt den roten Testpuffer korrekt dar. Verifiziert am
-            // roten-Bildschirm-Test (Meilenstein 1): jede andere Kombination
-            // (order32Little / alpha first) kippt Rot nach Blau bzw. verschiebt
-            // die Kanaele.
-            bitmapInfo = CGBitmapInfo(rawValue:
-                CGImageByteOrderInfo.order32Big.rawValue |
-                CGImageAlphaInfo.premultipliedLast.rawValue
-            )
-            bitsPerComponent = 8
-            bitsPerPixel = 32
-        }
-
-        let bytesTotal = pitch * Int(height)
-        guard let provider = CGDataProvider(
-            dataInfo: nil,
-            data: data,
-            size: bytesTotal,
-            releaseData: { _, _, _ in }
-        ) else { return }
-
-        guard let image = CGImage(
-            width: Int(width),
-            height: Int(height),
-            bitsPerComponent: bitsPerComponent,
-            bitsPerPixel: bitsPerPixel,
-            bytesPerRow: pitch,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: bitmapInfo,
-            provider: provider,
-            decode: nil,
-            shouldInterpolate: false,
-            intent: .defaultIntent
-        ) else { return }
-
-        layer.contents = image
+        let frame = LibretroFrame(
+            data: data, width: Int(width), height: Int(height), pitch: pitch, pixelFormat: pixelFormat
+        )
+        draw(frame)
         #if os(iOS)
-        if let mirrorLayer {
+        if let mirrorLayer, let image = frame.makeImage() {
             // Our own layer backs a view, which suppresses implicit animations.
             // The external one may not, and then Core Animation cross fades every
             // assigned frame into the previous one over a quarter of a second.
@@ -155,13 +94,22 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
             diagnostics.externalFrameRendered()
         }
         #endif
-        lastCGImage = image
     }
 
-    private var lastCGImage: CGImage?
+    /// Renders at the frame's own size and leaves the scaling to Core Animation,
+    /// as before with `contents`, so gravity and the nearest filter still apply.
+    private func draw(_ frame: LibretroFrame) {
+        guard let renderer else { return }
+        let size = CGSize(width: frame.width, height: frame.height)
+        if metalLayer.drawableSize != size {
+            metalLayer.drawableSize = size
+        }
+        guard let drawable = metalLayer.nextDrawable() else { return }
+        renderer.draw(frame, into: drawable.texture, presenting: drawable)
+    }
 
     func snapshot() -> UIImage? {
-        guard let image = lastCGImage else { return nil }
+        guard let image = renderer?.lastFrame?.makeImage() else { return nil }
         return UIImage(cgImage: image)
     }
 }

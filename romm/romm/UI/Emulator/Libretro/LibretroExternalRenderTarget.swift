@@ -2,9 +2,8 @@ import UIKit
 
 /// Sends libretro's picture to an external display.
 ///
-/// Cheap by construction: the video view already builds one `CGImage` per frame
-/// for the phone, so the TV costs a second `contents` assignment of an image that
-/// exists either way.
+/// The phone draws with Metal, the TV gets a `CGImage` of the same frame, built
+/// only while this target renders.
 @MainActor
 final class LibretroExternalRenderTarget: PExternalRenderTarget {
 

@@ -9,8 +9,7 @@ import AVFoundation
 /// ist nötig, weil `@convention(c)` keine Closure-Captures erlaubt — libretro
 /// gibt uns keinen userdata-Pointer in `retro_set_environment`.
 ///
-/// Status: PCSX ReARMed Bring-Up. Video als RGB565/XRGB8888 Software-Blit auf
-/// ein CALayer (siehe `LibretroVideoView`). Audio TODO. Input TODO.
+/// Video goes to `LibretroVideoView`, which draws it with Metal.
 @MainActor
 final class LibretroFrontend {
 
@@ -180,6 +179,10 @@ final class LibretroFrontend {
         if !connected { clearAllButtons(player: 1) }
         retro_set_controller_port_device?(1, connected ? LibretroABI.DEVICE_JOYPAD : LibretroABI.DEVICE_NONE)
     }
+
+    /// Asked to refresh the input state whenever the core polls, right before
+    /// it reads the buttons for the frame it is running.
+    var onInputPoll: (() -> Void)?
 
     // MARK: - Rumble state (port 0)
 
@@ -483,6 +486,13 @@ final class LibretroFrontend {
             runs += 1
         }
 
+        // Shows up on the signpost track where pacing is uneven: a frame shown
+        // twice (zero runs) or one never shown (two). Normal every other tick
+        // on a 120 Hz panel.
+        if runs != 1 {
+            LibretroSignposts.frame.emitEvent("uneven tick", "\(runs) runs, \(throttled) throttled")
+        }
+
         // Only drop the backlog when it is far beyond what pacing produces, and
         // even then keep the sub-frame remainder. Clearing it outright would leak
         // a slice of time on every busy tick and run the core permanently slow,
@@ -572,9 +582,10 @@ final class LibretroFrontend {
         }
         // Drop stale C function pointers into the now-unmapped dylib so a
         // delayed pause/resume from a stray scenePhase callback can't jump
-        // into freed text segments. The rumble hook goes with them: the session
-        // that owns its haptics is on its way out too.
+        // into freed text segments. The rumble and input hooks go with them: the
+        // session that owns them is on its way out too.
         onRumbleChanged = nil
+        onInputPoll = nil
         analogSwitch = DualShockAnalogSwitch()
         retro_init = nil; retro_deinit = nil
         retro_get_system_info = nil; retro_get_system_av_info = nil

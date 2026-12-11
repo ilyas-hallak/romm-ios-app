@@ -66,7 +66,11 @@ extension LibretroFrontend {
     }
 
     static let inputPollCallback: LibretroABI.InputPollFn = {
-        LibretroSignposts.frame.emitEvent("input poll")
+        MainActor.assumeIsolated {
+            LibretroSignposts.frame.withIntervalSignpost("input poll") {
+                LibretroFrontend.shared.onInputPoll?()
+            }
+        }
     }
 
     static let inputStateCallback: LibretroABI.InputStateFn = { port, device, index, id in
