@@ -61,7 +61,6 @@ struct TVHomeView: View {
             .padding(.vertical, RommSpacing.screenMarginVertical)
         }
         .background(RommColors.background)
-        .navigationTitle("RomM")
         .task { await viewModel.load() }
     }
 }
@@ -240,7 +239,7 @@ private struct TVPlatformCard: View {
                 .opacity(row.hasCore ? 1 : 0.4)
             Text(row.platform.displayName)
                 .font(RommTypography.headline)
-                .lineLimit(1)
+                .lineLimit(2)
         }
     }
 

@@ -127,7 +127,8 @@ struct TVRomDetailView: View {
             Label("Downloaded", systemImage: "checkmark.circle")
         case nil, .cancelled, .failed:
             Button("Download") { viewModel.download() }
-                .buttonStyle(.bordered)
+                .buttonStyle(.borderedProminent)
+                .tint(RommColors.accent)
         case .queued:
             Label("Queued", systemImage: "clock")
         case .downloading(let progress, _):
