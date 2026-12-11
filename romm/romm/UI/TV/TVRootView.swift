@@ -43,8 +43,10 @@ struct TVRootView: View {
             guard session.isPaired, let romId = TopShelfLink.romId(from: url) else { return }
             continuePlaying.play(romId: romId)
         }
+        // Leaving the app also refreshes, so a game started from Downloads or
+        // a detail screen reaches the Top Shelf before it is shown.
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active, session.isPaired { continuePlaying.reload() }
+            if phase != .inactive, session.isPaired { continuePlaying.reload() }
         }
         .fullScreenCover(item: $continuePlaying.activePlayback) { playback in
             TVLibretroPlayerView(

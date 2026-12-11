@@ -52,7 +52,10 @@ final class TVContinuePlayingController {
         publisher.publish(entries)
     }
 
+    /// A game that is already running keeps running, the player owns a
+    /// single shared core.
     func play(_ entry: ContinuePlayingEntry) {
+        guard activePlayback == nil else { return }
         errorMessage = nil
         do {
             activePlayback = try playbackHandler.makePlayback(rom: entry.rom.toRom(), resumeSlot: entry.resumeSlot)
@@ -61,8 +64,7 @@ final class TVContinuePlayingController {
         }
     }
 
-    /// A Top Shelf item was picked. A game that is already running keeps
-    /// running, the player owns a single shared core.
+    /// A Top Shelf item was picked.
     func play(romId: Int) {
         guard activePlayback == nil else { return }
         reload()

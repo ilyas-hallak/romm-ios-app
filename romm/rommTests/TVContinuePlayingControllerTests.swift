@@ -98,6 +98,17 @@ struct TVContinuePlayingControllerTests {
         #expect(playbackHandler.makePlaybackCallCount == 1)
     }
 
+    @Test func aSecondClickWhileAGameStartsIsIgnored() {
+        playbackHandler.makePlaybackResult = .success(makePlayback(romId: 1, resumeSlot: nil))
+        let controller = makeController()
+
+        controller.play(entry(1))
+        controller.play(entry(2))
+
+        #expect(controller.activePlayback?.romId == 1)
+        #expect(playbackHandler.makePlaybackCallCount == 1)
+    }
+
     @Test func endingPlaybackRefreshesTheList() {
         playbackHandler.makePlaybackResult = .success(makePlayback(romId: 1, resumeSlot: nil))
         let controller = makeController()
