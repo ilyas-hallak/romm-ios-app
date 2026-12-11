@@ -265,7 +265,17 @@ final class BackgroundDownloadDelegate: PrivateNetworkURLSessionDelegate, URLSes
             return nil
         }
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
+        return text.isEmpty ? nil : Self.readableServerMessage(text)
+    }
+
+    /// RomM answers an error as `{"detail": "..."}`, and only the text inside
+    /// is worth showing. Any other body is passed on as it is.
+    nonisolated static func readableServerMessage(_ body: String) -> String {
+        struct ErrorBody: Decodable { let detail: String }
+        guard let detail = try? JSONDecoder().decode(ErrorBody.self, from: Data(body.utf8)).detail,
+              !detail.isEmpty
+        else { return body }
+        return detail
     }
 
     /// Whether the app asked for this transfer to stop, as opposed to it breaking.

@@ -73,6 +73,13 @@ struct TVRomDetailView: View {
                     }
                     .padding(.top, 12)
 
+                    if let failure = viewModel.downloadFailureMessage {
+                        Label(failure, systemImage: "exclamationmark.triangle")
+                            .font(RommTypography.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: 900, alignment: .leading)
+                    }
+
                     if viewModel.canPlay {
                         syncStatusLine
                     }
@@ -125,9 +132,6 @@ struct TVRomDetailView: View {
         switch viewModel.downloadStatus {
         case nil where viewModel.isDownloaded:
             Label("Downloaded", systemImage: "checkmark.circle")
-        case nil, .cancelled, .failed:
-            Button("Download") { viewModel.download() }
-                .buttonStyle(.bordered)
         case .queued:
             Label("Queued", systemImage: "clock")
         case .downloading(let progress, _):
@@ -140,6 +144,15 @@ struct TVRomDetailView: View {
             Label("Finishing…", systemImage: "arrow.down.circle")
         case .finished:
             Label("Downloaded", systemImage: "checkmark.circle")
+        // Only once nothing is in flight, so a stale flag never hides progress.
+        case _ where viewModel.isMissingFromServer:
+            Label("File missing on server", systemImage: "exclamationmark.triangle")
+        case nil, .cancelled:
+            Button("Download") { viewModel.download() }
+                .buttonStyle(.bordered)
+        case .failed:
+            Button("Try Again") { viewModel.download() }
+                .buttonStyle(.bordered)
         }
     }
 }

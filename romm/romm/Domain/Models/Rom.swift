@@ -192,6 +192,9 @@ struct RomDetails: Identifiable, Equatable {
     let averageRating: Double?
     let platformDisplayName: String
     let siblings: [SiblingRom]
+    /// The server still lists the ROM but no longer has its file, so a
+    /// download can only fail.
+    let isMissingFromServer: Bool
 
     /// Cover for the detail hero, see `Rom.detailCoverURL`.
     var detailCoverURL: String? {
@@ -241,7 +244,8 @@ struct RomDetails: Identifiable, Equatable {
         ageRatings: [String] = [],
         averageRating: Double? = nil,
         platformDisplayName: String,
-        siblings: [SiblingRom] = []
+        siblings: [SiblingRom] = [],
+        isMissingFromServer: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -273,6 +277,7 @@ struct RomDetails: Identifiable, Equatable {
         self.averageRating = averageRating
         self.platformDisplayName = platformDisplayName
         self.siblings = siblings
+        self.isMissingFromServer = isMissingFromServer
     }
 }
 

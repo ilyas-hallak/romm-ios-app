@@ -20,14 +20,14 @@ final class TVRomDetailViewModel {
     var activePlayback: TVPlayback?
 
     private let getRomDetailsUseCase: GetRomDetailsUseCase
-    let downloadQueueManager: DownloadQueueManager
+    private let downloadQueueManager: TVDownloadQueueHandling
     private let playbackHandler: TVRomPlaybackHandling
     let getLastSyncUseCase: PGetLastSyncUseCase
 
     init(
         rom: Rom,
         getRomDetailsUseCase: GetRomDetailsUseCase,
-        downloadQueueManager: DownloadQueueManager,
+        downloadQueueManager: TVDownloadQueueHandling,
         playbackHandler: TVRomPlaybackHandling,
         getLastSyncUseCase: PGetLastSyncUseCase
     ) {
@@ -54,6 +54,19 @@ final class TVRomDetailViewModel {
         return playbackHandler.canPlay(rom: rom)
     }
 
+    /// The server lists the ROM but has no file for it, so a download could
+    /// only fail. Unknown until the details have loaded.
+    var isMissingFromServer: Bool {
+        details?.isMissingFromServer == true
+    }
+
+    /// Why the latest download of this ROM failed. Without it a failure looks
+    /// like the download never started.
+    var downloadFailureMessage: String? {
+        guard case .failed(let message) = downloadStatus else { return nil }
+        return message
+    }
+
     func load() async {
         isLoading = true
         errorMessage = nil
@@ -66,6 +79,7 @@ final class TVRomDetailViewModel {
     }
 
     func download() {
+        guard !isMissingFromServer else { return }
         downloadQueueManager.enqueue(rom: rom)
     }
 
