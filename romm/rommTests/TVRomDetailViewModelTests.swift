@@ -92,7 +92,7 @@ private final class FakeDetailDownloadQueue: TVDownloadQueueHandling {
 private final class FakeDetailPlaybackHandler: TVRomPlaybackHandling {
     func isDownloaded(rom: Rom) -> Bool { false }
     func canPlay(rom: Rom) -> Bool { false }
-    func makePlayback(rom: Rom) throws -> TVPlayback { throw CancellationError() }
+    func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback { throw CancellationError() }
 }
 
 private final class FakeDetailGetLastSyncUseCase: PGetLastSyncUseCase {

@@ -71,6 +71,7 @@ struct TVLibretroPlaybackHandlerTests {
     private let downloaded = FakeDownloadedROMs()
     private let resolver = FakeROMFileResolver()
     private let biosSync = FakeBIOSSync()
+    private let localROMs = RecordingLocalROMRepository()
 
     private func makeHandler(
         available: Set<LibretroCore> = [.pcsxRearmed],
@@ -82,6 +83,7 @@ struct TVLibretroPlaybackHandlerTests {
             platformCores: TVPlatformCores(availability: FakeCoreAvailability(available: available)),
             biosSync: biosSync,
             makeCloudSync: { _, _, _ in nil },
+            recordLastPlayed: RecordLocalLastPlayedUseCase(localROMRepository: localROMs),
             faceButtonPreference: faceButtonPreference
         )
     }
@@ -142,7 +144,8 @@ struct TVLibretroPlaybackHandlerTests {
             makeCloudSync: { _, _, name in
                 batteryFileName = name
                 return nil
-            }
+            },
+            recordLastPlayed: RecordLocalLastPlayedUseCase(localROMRepository: localROMs)
         )
 
         _ = try await handler.makePlayback(rom: rom())
@@ -167,11 +170,11 @@ struct TVLibretroPlaybackHandlerTests {
 
     /// The face-button swap preference is app-wide, not per-ROM, but still has
     /// to reach the player through `TVPlayback`, the same way `cloudSync` does.
-    @Test func playbackCarriesTheFaceButtonPreferenceThrough() throws {
+    @Test func playbackCarriesTheFaceButtonPreferenceThrough() async throws {
         downloaded.downloadedIds = [1]
         let preference = FakeGamepadFaceButtonPreference(isSwapped: true)
 
-        let playback = try makeHandler(faceButtonPreference: preference).makePlayback(rom: rom())
+        let playback = try await makeHandler(faceButtonPreference: preference).makePlayback(rom: rom())
 
         #expect(playback.faceButtonPreference === preference)
         #expect(playback.faceButtonPreference?.isSwapped == true)
@@ -185,15 +188,32 @@ struct TVLibretroPlaybackHandlerTests {
         #expect(cores.core(forPlatformSlug: nil) == nil)
     }
 
-    @Test func pspPlaysWithPPSSPPOnceTheCoreIsBundled() throws {
+    @Test func pspPlaysWithPPSSPPOnceTheCoreIsBundled() async throws {
         downloaded.downloadedIds = [1]
         #expect(!makeHandler(available: [.pcsxRearmed]).canPlay(rom: rom(slug: "psp")))
 
-        let playback = try makeHandler(available: [.ppsspp]).makePlayback(rom: rom(slug: "psp"))
+        let playback = try await makeHandler(available: [.ppsspp]).makePlayback(rom: rom(slug: "psp"))
 
         #expect(playback.core == .ppsspp)
         #expect(resolver.allowedExtensions == LibretroCore.ppsspp.allowedExtensions)
         // The iPhone plays PSP with PPSSPP too, so the TV can load its states.
         #expect(playback.sharesStatesWithIPhone)
+    }
+
+    @Test func startingAGameRecordsItAsPlayedAndCarriesTheResumeSlot() async throws {
+        downloaded.downloadedIds = [1]
+
+        let playback = try await makeHandler().makePlayback(rom: rom(), resumeSlot: 2)
+
+        #expect(playback.resumeSlot == 2)
+        #expect(localROMs.playedRomIds == [1])
+    }
+
+    @Test func aGameThatCannotStartIsNotRecordedAsPlayed() async {
+        downloaded.downloadedIds = [1]
+
+        _ = try? await makeHandler().makePlayback(rom: rom(slug: "dc"))
+
+        #expect(localROMs.playedRomIds.isEmpty)
     }
 }

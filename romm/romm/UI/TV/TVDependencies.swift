@@ -65,8 +65,13 @@ final class TVDependencies {
             platformCores: platformCores,
             biosSync: biosSync,
             makeCloudSync: cloudSync.make,
+            recordLastPlayed: RecordLocalLastPlayedUseCase(localROMRepository: self.localROMRepository),
             faceButtonPreference: faceButtonPreference
         )
+    }
+
+    func makeGetContinuePlayingUseCase() -> GetContinuePlayingUseCase {
+        GetContinuePlayingUseCase(localROMRepository: localROMRepository, saveStore: LocalSaveStoreRepository())
     }
 
     func makeGetPlatformsUseCase() -> GetPlatformsUseCase {

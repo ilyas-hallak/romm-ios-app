@@ -71,6 +71,7 @@
 		2CA5670D2D2C40D6911CF1EF /* stella_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 4656B17A9F4C47C4B98C1C03 /* stella_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		FC6AB13066FA4D289E669FE7 /* prosystem_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 729F9679D1A5485F810B71C6 /* prosystem_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		5C0E8D8825CC4EAA9BCB31E0 /* handy_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D9A20005FB024EAB94C92616 /* handy_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		5D0282A00000000000000020 /* romm-tv-topshelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5D0282A00000000000000001 /* romm-tv-topshelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -165,6 +166,13 @@
 			remoteGlobalIDString = BFE8E9C91D010AF7009D623D;
 			remoteInfo = GBADeltaCore;
 		};
+		5D0282A00000000000000022 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5DA7E4182E43D870003680D9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5D0282A00000000000000010;
+			remoteInfo = "romm-tv-topshelf";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -230,6 +238,17 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5D0282A00000000000000021 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5D0282A00000000000000020 /* romm-tv-topshelf.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -273,6 +292,7 @@
 		4656B17A9F4C47C4B98C1C03 /* stella_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = stella_libretro_tvos.xcframework; sourceTree = "<group>"; };
 		729F9679D1A5485F810B71C6 /* prosystem_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = prosystem_libretro_tvos.xcframework; sourceTree = "<group>"; };
 		D9A20005FB024EAB94C92616 /* handy_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = handy_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		5D0282A00000000000000001 /* romm-tv-topshelf.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "romm-tv-topshelf.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -295,6 +315,8 @@
 				Data/Services/RemoteController/RemoteControllerCodec.swift,
 				Data/Services/RemoteController/RemoteControllerHostService.swift,
 				"Data/Services/RemoteController/RemoteControllerService+Bonjour.swift",
+				Data/TopShelf/TopShelfLink.swift,
+				Data/TopShelf/TopShelfStore.swift,
 				Domain/Errors/ControllerSkinError.swift,
 				Domain/Models/ControllerSkinInfo.swift,
 				Domain/Models/ControllerSkinLink.swift,
@@ -412,6 +434,8 @@
 				UI/Settings/ControllerSkins/SkinChoicesSheet.swift,
 				UI/Settings/ExternalDisplaySettingsView.swift,
 				UI/Settings/SecondController/SecondControllerSettingsView.swift,
+				UI/TV/ContinuePlaying/TVContinuePlayingController.swift,
+				UI/TV/ContinuePlaying/TVContinuePlayingRow.swift,
 				UI/TV/Downloads/TVDownloadsView.swift,
 				UI/TV/Downloads/TVDownloadsViewModel.swift,
 				UI/TV/Home/TVHomeView.swift,
@@ -434,6 +458,7 @@
 				UI/TV/TVDependencies.swift,
 				UI/TV/TVRootView.swift,
 				UI/TV/TVTabView.swift,
+				UI/TV/TopShelf/TVTopShelfPublisher.swift,
 			);
 			target = 44C746D77B0B1B8B8A265368 /* romm-AppStore */;
 		};
@@ -445,6 +470,7 @@
 				UI/Emulator/Libretro/TV/TVLibretroPlayerView.swift,
 				UI/Emulator/Libretro/TV/TVLibretroPlayerViewModel.swift,
 				UI/Emulator/Libretro/TV/TVPauseMenuView.swift,
+				UI/TV/ContinuePlaying/TVContinuePlayingRow.swift,
 				UI/TV/Downloads/TVDownloadsView.swift,
 				UI/TV/Home/TVHomeView.swift,
 				UI/TV/Library/TVPlatformLibraryView.swift,
@@ -458,6 +484,7 @@
 				UI/TV/Shared/TVGameCard.swift,
 				UI/TV/TVRootView.swift,
 				UI/TV/TVTabView.swift,
+				UI/TV/TopShelf/TVTopShelfPublisher.swift,
 			);
 			target = 5DA7E41F2E43D870003680D9 /* romm */;
 		};
@@ -654,6 +681,22 @@
 			);
 			target = 5D0256A00000000000000010 /* romm-tv */;
 		};
+		5D0282A00000000000000004 /* Exceptions for "romm" folder in "romm-tv-topshelf" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Data/TopShelf/TopShelfLink.swift,
+				Data/TopShelf/TopShelfStore.swift,
+			);
+			target = 5D0282A00000000000000010 /* romm-tv-topshelf */;
+		};
+		5D0282A00000000000000003 /* Exceptions for "romm-tv-topshelf" folder in "romm-tv-topshelf" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				"romm-tv-topshelf.entitlements",
+			);
+			target = 5D0282A00000000000000010 /* romm-tv-topshelf */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -663,6 +706,7 @@
 				5DC8DCDD2E453EC1009DD0CA /* Exceptions for "romm" folder in "romm" target */,
 				4CCBE615E17EA98620016109 /* Exceptions for "romm" folder in "romm-AppStore" target */,
 				5D0256A00000000000000004 /* Exceptions for "romm" folder in "romm-tv" target */,
+				5D0282A00000000000000004 /* Exceptions for "romm" folder in "romm-tv-topshelf" target */,
 			);
 			path = romm;
 			sourceTree = "<group>";
@@ -687,6 +731,14 @@
 				5D0256A00000000000000005 /* Exceptions for "romm-tv" folder in "romm-tv" target */,
 			);
 			path = "romm-tv";
+			sourceTree = "<group>";
+		};
+		5D0282A00000000000000002 /* romm-tv-topshelf */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5D0282A00000000000000003 /* Exceptions for "romm-tv-topshelf" folder in "romm-tv-topshelf" target */,
+			);
+			path = "romm-tv-topshelf";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -758,6 +810,13 @@
 				5D0256A00000000000000021 /* SWCompression in Frameworks */,
 				5D0256A00000000000000024 /* ZIPFoundation in Frameworks */,
 				5D0256A00000000000000022 /* OpenGLES.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5D0282A00000000000000012 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -870,6 +929,7 @@
 				5DAA110000000001ABCD0001 /* SNESDeltaCore.xcodeproj */,
 				5DA7E4222E43D870003680D9 /* romm */,
 				5D0256A00000000000000003 /* romm-tv */,
+				5D0282A00000000000000002 /* romm-tv-topshelf */,
 				5DA7E4362E43D872003680D9 /* rommTests */,
 				5DA7E4402E43D872003680D9 /* rommUITests */,
 				5D2B9D022E5BA8C200F5233E /* Frameworks */,
@@ -885,6 +945,7 @@
 				5DA7E43D2E43D872003680D9 /* rommUITests.xctest */,
 				DFF3D5729B89724B00B1BE2E /* romm-AppStore.app */,
 				5D0256A00000000000000001 /* romm-tv.app */,
+				5D0282A00000000000000001 /* romm-tv-topshelf.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -1012,10 +1073,12 @@
 				5D0256A00000000000000012 /* Frameworks */,
 				5D0256A00000000000000013 /* Resources */,
 				5D0256A00000000000000014 /* Embed Frameworks */,
+				5D0282A00000000000000021 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				5D0282A00000000000000023 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				5DA7E4222E43D870003680D9 /* romm */,
@@ -1030,6 +1093,26 @@
 			productName = "romm-tv";
 			productReference = 5D0256A00000000000000001 /* romm-tv.app */;
 			productType = "com.apple.product-type.application";
+		};
+		5D0282A00000000000000010 /* romm-tv-topshelf */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5D0282A00000000000000030 /* Build configuration list for PBXNativeTarget "romm-tv-topshelf" */;
+			buildPhases = (
+				5D0282A00000000000000011 /* Sources */,
+				5D0282A00000000000000012 /* Frameworks */,
+				5D0282A00000000000000013 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5D0282A00000000000000002 /* romm-tv-topshelf */,
+			);
+			name = "romm-tv-topshelf";
+			productName = "romm-tv-topshelf";
+			productReference = 5D0282A00000000000000001 /* romm-tv-topshelf.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -1109,6 +1192,7 @@
 				5DA7E43C2E43D872003680D9 /* rommUITests */,
 				44C746D77B0B1B8B8A265368 /* romm-AppStore */,
 				5D0256A00000000000000010 /* romm-tv */,
+				5D0282A00000000000000010 /* romm-tv-topshelf */,
 			);
 		};
 /* End PBXProject section */
@@ -1227,6 +1311,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5D0282A00000000000000013 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -1272,6 +1363,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5D0282A00000000000000011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -1294,6 +1392,11 @@
 			isa = PBXTargetDependency;
 			name = GBADeltaCore;
 			targetProxy = 5DF893FD2FB7D29B0083B111 /* PBXContainerItemProxy */;
+		};
+		5D0282A00000000000000023 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5D0282A00000000000000010 /* romm-tv-topshelf */;
+			targetProxy = 5D0282A00000000000000022 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1744,6 +1847,60 @@
 			};
 			name = Release;
 		};
+		5D0282A00000000000000031 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "romm-tv-topshelf/romm-tv-topshelf.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "romm-tv-topshelf/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Romm;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ROMM_BUNDLE_ID_PREFIX).rommanagerplus.topshelf";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Debug;
+		};
+		5D0282A00000000000000032 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "romm-tv-topshelf/romm-tv-topshelf.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "romm-tv-topshelf/Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Romm;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ROMM_BUNDLE_ID_PREFIX).rommanagerplus.topshelf";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1797,6 +1954,15 @@
 			buildConfigurations = (
 				5D0256A00000000000000031 /* Debug */,
 				5D0256A00000000000000032 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5D0282A00000000000000030 /* Build configuration list for PBXNativeTarget "romm-tv-topshelf" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5D0282A00000000000000031 /* Debug */,
+				5D0282A00000000000000032 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

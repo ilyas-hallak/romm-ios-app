@@ -4,5 +4,9 @@
 <dict>
     <key>com.apple.developer.ubiquity-kvstore-identifier</key>
     <string>$(TeamIdentifierPrefix)de.ilyashallak.rommanagerplus</string>
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>$(ROMM_APP_GROUP)</string>
+    </array>
 </dict>
 </plist>

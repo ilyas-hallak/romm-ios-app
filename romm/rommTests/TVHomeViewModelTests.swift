@@ -2,8 +2,8 @@
 //  TVHomeViewModelTests.swift
 //  rommTests
 //
-//  Covers TVHomeViewModel.load(): continuePlaying/recentlyAdded/platformRows
-//  get filled from their fake sources, a failing recommendations call hides
+//  Covers TVHomeViewModel.load(): recentlyAdded/platformRows get filled
+//  from their fake sources, a failing recommendations call hides
 //  that section without setting a page-level error, and downloadedRomIds
 //  comes from the local ROM repository.
 //
@@ -29,9 +29,8 @@ struct TVHomeViewModelTests {
         )
     }
 
-    @Test func loadFillsContinuePlayingRecentlyAddedAndPlatformRows() async {
+    @Test func loadFillsRecentlyAddedAndPlatformRows() async {
         let roms = FakeHomeRomsRepository()
-        roms.continuePlaying = [Rom(id: 1, name: "Chrono Trigger", platformId: 1)]
         roms.recentlyAdded = [Rom(id: 2, name: "Secret of Mana", platformId: 1)]
         let platforms = FakeHomePlatformsRepository()
         platforms.platforms = [
@@ -42,10 +41,8 @@ struct TVHomeViewModelTests {
 
         await viewModel.load()
 
-        #expect(viewModel.continuePlaying.map(\.id) == [1])
         #expect(viewModel.recentlyAdded.map(\.id) == [2])
         #expect(viewModel.platformRows.map(\.platform.id) == [1])
-        #expect(viewModel.isLoadingContinuePlaying == false)
         #expect(viewModel.isLoadingRecentlyAdded == false)
         #expect(viewModel.isLoadingPlatforms == false)
     }
@@ -98,7 +95,6 @@ private func makeDownloadedROM(id: Int) -> DownloadedROM {
 }
 
 private final class FakeHomeRomsRepository: PRomsRepository, @unchecked Sendable {
-    var continuePlaying: [Rom] = []
     var recentlyAdded: [Rom] = []
     var recommendations: [Recommendation] = []
     var recommendationsErrorToThrow: Error?
@@ -114,8 +110,7 @@ private final class FakeHomeRomsRepository: PRomsRepository, @unchecked Sendable
         collectionId: Int?,
         filters: RomFilters
     ) async throws -> PaginatedRomsResponse {
-        let roms = filters.lastPlayed == true ? continuePlaying : recentlyAdded
-        return PaginatedRomsResponse(roms: roms, total: roms.count, limit: limit, offset: offset)
+        PaginatedRomsResponse(roms: recentlyAdded, total: recentlyAdded.count, limit: limit, offset: offset)
     }
 
     func getRoms(platformId: Int?, searchTerm: String?, limit: Int, offset: Int, char: String?, orderBy: String?, orderDir: String?, collectionId: Int?) async throws -> PaginatedRomsResponse {

@@ -14,6 +14,8 @@ struct TVPlayback: Identifiable {
     let romFileURL: URL
     let romId: Int
     let core: LibretroCore
+    /// Save-state slot to load once the game runs, `nil` to start fresh.
+    let resumeSlot: Int?
     let cloudSync: CloudSaveSyncService?
     let sharesStatesWithIPhone: Bool
     let faceButtonPreference: PGamepadFaceButtonPreference?
@@ -41,5 +43,11 @@ protocol TVRomPlaybackHandling {
     func canPlay(rom: Rom) -> Bool
     /// Syncs missing BIOS from the server before building the playback, then
     /// fails with `.biosMissing` if the platform still can't boot.
-    func makePlayback(rom: Rom) async throws -> TVPlayback
+    func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback
+}
+
+extension TVRomPlaybackHandling {
+    func makePlayback(rom: Rom) async throws -> TVPlayback {
+        try await makePlayback(rom: rom, resumeSlot: nil)
+    }
 }

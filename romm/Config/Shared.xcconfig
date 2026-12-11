@@ -14,5 +14,8 @@
 // appends its own suffix, e.g. $(ROMM_BUNDLE_ID_PREFIX).rommanagerplus.
 ROMM_BUNDLE_ID_PREFIX = de.ilyashallak
 
+// App Group the Apple TV app shares with its Top Shelf extension.
+ROMM_APP_GROUP = group.$(ROMM_BUNDLE_ID_PREFIX).rommanagerplus
+
 // Pull in per-developer overrides if present. Must come last so it wins.
 #include? "Signing.xcconfig"

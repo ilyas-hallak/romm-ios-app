@@ -1,0 +1,24 @@
+import Foundation
+@testable import romm
+
+@MainActor
+final class FakeTVRomPlaybackHandling: TVRomPlaybackHandling {
+    var isDownloadedResult = true
+    var canPlayResult = true
+    /// ROM ids that can't be played, on top of `canPlayResult`.
+    var unplayableRomIds: Set<Int> = []
+    var makePlaybackResult: Result<TVPlayback, Error> = .failure(FakePlaybackError())
+    private(set) var makePlaybackCallCount = 0
+    private(set) var lastResumeSlot: Int?
+
+    func isDownloaded(rom: Rom) -> Bool { isDownloadedResult }
+    func canPlay(rom: Rom) -> Bool { canPlayResult && !unplayableRomIds.contains(rom.id) }
+
+    func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback {
+        makePlaybackCallCount += 1
+        lastResumeSlot = resumeSlot
+        return try makePlaybackResult.get()
+    }
+}
+
+struct FakePlaybackError: Error {}
