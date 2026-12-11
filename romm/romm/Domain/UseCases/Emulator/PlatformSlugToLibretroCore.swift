@@ -17,6 +17,16 @@ enum LibretroCore: String, Codable, Sendable {
     /// states are not interchangeable between the two, by design (see
     /// `Vendor/Libretro/README.md`).
     case mgba = "mgba"
+    /// tvOS-only. NGP/NGPC have no iOS DeltaCore.
+    case mednafenNGP = "mednafen_ngp"
+    /// tvOS-only. WonderSwan/Color have no iOS DeltaCore.
+    case mednafenWSwan = "mednafen_wswan"
+    /// tvOS-only. Atari 2600 has no iOS DeltaCore.
+    case stella = "stella"
+    /// tvOS-only. Atari 7800 has no iOS DeltaCore.
+    case prosystem = "prosystem"
+    /// tvOS-only. Atari Lynx has no iOS DeltaCore, needs `lynxboot.img`.
+    case handy = "handy"
     // Zukünftig: case beetlePsx, ...
 
     var dylibName: String {
@@ -39,6 +49,11 @@ enum LibretroCore: String, Codable, Sendable {
         case .fceumm: return "fceumm"
         case .snes9x: return "snes9x"
         case .mgba: return "mgba"
+        case .mednafenNGP: return "mednafen_ngp"
+        case .mednafenWSwan: return "mednafen_wswan"
+        case .stella: return "stella"
+        case .prosystem: return "prosystem"
+        case .handy: return "handy"
         }
     }
 
@@ -53,6 +68,11 @@ enum LibretroCore: String, Codable, Sendable {
         case .fceumm: return "Nintendo Entertainment System (FCEUmm)"
         case .snes9x: return "Super Nintendo (Snes9x)"
         case .mgba: return "Game Boy Advance (mGBA)"
+        case .mednafenNGP: return "Neo Geo Pocket / Color (Beetle NeoPop)"
+        case .mednafenWSwan: return "WonderSwan / Color (Beetle Cygne)"
+        case .stella: return "Atari 2600 (Stella)"
+        case .prosystem: return "Atari 7800 (ProSystem)"
+        case .handy: return "Atari Lynx (Handy)"
         }
     }
 
@@ -85,11 +105,36 @@ enum LibretroCore: String, Codable, Sendable {
             return ["sfc", "smc", "swc", "fig"]
         case .mgba:
             return ["gba", "srl"]
+        case .mednafenNGP:
+            return ["ngp", "ngc", "ngpc"]
+        case .mednafenWSwan:
+            return ["ws", "wsc"]
+        case .stella:
+            return ["a26", "bin"]
+        case .prosystem:
+            return ["a78", "bin"]
+        case .handy:
+            return ["lnx"]
         }
     }
 }
 
 enum PlatformSlugToLibretroCore {
+    /// Sega CD specifically, not the cartridge systems Genesis Plus GX also
+    /// covers without any BIOS (Genesis, Master System, Game Gear, SG-1000).
+    static func isSegaCDSlug(_ slug: String) -> Bool {
+        let s = slug.lowercased()
+        return s == "segacd" || s == "sega-cd" || s == "mega-cd" || s == "megacd"
+            || s == "sega-cd-32x" || s.contains("sega cd") || s.contains("mega cd")
+    }
+
+    /// PC Engine CD specifically, not the HuCard formats Beetle PCE FAST also
+    /// covers without any BIOS.
+    static func isPCECDSlug(_ slug: String) -> Bool {
+        let s = slug.lowercased()
+        return s == "pce-cd" || s == "pc-engine-cd" || s == "turbografx-cd"
+    }
+
     static func map(_ slug: String) -> LibretroCore? {
         let s = slug.lowercased()
         if s == "ps" || s == "ps1" || s == "psx" || s == "playstation"
@@ -99,7 +144,7 @@ enum PlatformSlugToLibretroCore {
         }
         if s == "pce" || s == "pc-engine" || s == "pcengine"
             || s == "tg16" || s == "tg-16" || s == "turbografx16" || s == "turbografx-16"
-            || s == "pce-cd" || s == "pc-engine-cd" || s == "turbografx-cd"
+            || isPCECDSlug(s)
             || s == "sgx" || s == "supergrafx"
             || s.contains("turbografx") || s.contains("pc engine") || s.contains("pc-engine") {
             return .beetlePCEFast
@@ -116,8 +161,7 @@ enum PlatformSlugToLibretroCore {
             || s == "mark-iii" || s.contains("master system")
             || s == "gamegear" || s == "game-gear" || s == "gg" || s.contains("game gear")
             || s == "sg1000" || s == "sg-1000" || s.contains("sg-1000")
-            || s == "segacd" || s == "sega-cd" || s == "mega-cd" || s == "megacd"
-            || s == "sega-cd-32x" || s.contains("sega cd") || s.contains("mega cd") {
+            || isSegaCDSlug(s) {
             return .genesisPlusGX
         }
         if s == "dc" || s == "dreamcast" || s == "sega-dreamcast" || s == "segadc"
@@ -148,6 +192,26 @@ enum PlatformSlugToLibretroCore {
         // specific PlayStation checks first.
         if Platform.isPSP(slug: s) {
             return .ppsspp
+        }
+        // tvOS-only platforms below: no iOS DeltaCore exists for any of them,
+        // so these cases never change iOS routing.
+        if s == "neo-geo-pocket" || s == "neo-geo-pocket-color" || s == "ngp" || s == "ngpc"
+            || s.contains("neo geo pocket") {
+            return .mednafenNGP
+        }
+        if s == "wonderswan" || s == "wonderswan-color" || s == "wswan" || s == "wsc"
+            || s.contains("wonderswan") {
+            return .mednafenWSwan
+        }
+        if s == "atari2600" || s == "atari-2600" || s.contains("atari 2600") || s.contains("atari-2600") {
+            return .stella
+        }
+        if s == "atari7800" || s == "atari-7800" || s.contains("atari 7800") || s.contains("atari-7800") {
+            return .prosystem
+        }
+        // "camputers-lynx" is an unrelated British home computer, not the handheld.
+        if s == "lynx" || s == "atari-lynx" || s.contains("atari lynx") {
+            return .handy
         }
         return nil
     }

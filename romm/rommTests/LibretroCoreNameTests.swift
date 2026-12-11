@@ -23,6 +23,11 @@ struct LibretroCoreNameTests {
         (.fceumm, "fceumm_libretro_ios"),
         (.snes9x, "snes9x_libretro_ios"),
         (.mgba, "mgba_libretro_ios"),
+        (.mednafenNGP, "mednafen_ngp_libretro_ios"),
+        (.mednafenWSwan, "mednafen_wswan_libretro_ios"),
+        (.stella, "stella_libretro_ios"),
+        (.prosystem, "prosystem_libretro_ios"),
+        (.handy, "handy_libretro_ios"),
     ])
     func dylibNameMatchesTheIOSFramework(core: LibretroCore, expected: String) {
         #expect(core.dylibName == expected)
@@ -40,8 +45,23 @@ struct PlatformSlugToLibretroCoreTVOnlyTests {
         ("super-nes", .snes9x),
         ("gba", .mgba),
         ("game boy advance", .mgba),
+        ("neo-geo-pocket", .mednafenNGP),
+        ("neo-geo-pocket-color", .mednafenNGP),
+        ("wonderswan", .mednafenWSwan),
+        ("wonderswan-color", .mednafenWSwan),
+        ("atari2600", .stella),
+        ("atari7800", .prosystem),
+        ("lynx", .handy),
+        ("turbografx-cd", .beetlePCEFast),
+        ("segacd", .genesisPlusGX),
     ])
     func mapsPlatformsThatOnlyExistAsDeltaCoreOnIOS(slug: String, expected: LibretroCore) {
         #expect(PlatformSlugToLibretroCore.map(slug) == expected)
+    }
+
+    /// "camputers-lynx" is a British 1980s home computer, not the Atari Lynx
+    /// handheld, and has no emulator in this app.
+    @Test func camputersLynxIsNotTheAtariLynx() {
+        #expect(PlatformSlugToLibretroCore.map("camputers-lynx") == nil)
     }
 }

@@ -64,6 +64,11 @@
 		5D0261A00000000000000009 /* genesis_plus_gx_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0261A00000000000000004 /* genesis_plus_gx_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		5D0261A00000000000000010 /* mednafen_pce_fast_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0261A00000000000000005 /* mednafen_pce_fast_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		5D0261A00000000000000011 /* mgba_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0261A00000000000000012 /* mgba_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		9D34A4FD431149B7A969E494 /* mednafen_ngp_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = FD00F45367724A8E93D51332 /* mednafen_ngp_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		DA534DFD834942C0BA50542C /* mednafen_wswan_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 9F9088A6D2D842D297506997 /* mednafen_wswan_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		2CA5670D2D2C40D6911CF1EF /* stella_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 4656B17A9F4C47C4B98C1C03 /* stella_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		FC6AB13066FA4D289E669FE7 /* prosystem_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 729F9679D1A5485F810B71C6 /* prosystem_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		5C0E8D8825CC4EAA9BCB31E0 /* handy_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D9A20005FB024EAB94C92616 /* handy_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -213,6 +218,11 @@
 				5D0261A00000000000000009 /* genesis_plus_gx_libretro_tvos.xcframework in Embed Frameworks */,
 				5D0261A00000000000000010 /* mednafen_pce_fast_libretro_tvos.xcframework in Embed Frameworks */,
 				5D0261A00000000000000011 /* mgba_libretro_tvos.xcframework in Embed Frameworks */,
+				9D34A4FD431149B7A969E494 /* mednafen_ngp_libretro_tvos.xcframework in Embed Frameworks */,
+				DA534DFD834942C0BA50542C /* mednafen_wswan_libretro_tvos.xcframework in Embed Frameworks */,
+				2CA5670D2D2C40D6911CF1EF /* stella_libretro_tvos.xcframework in Embed Frameworks */,
+				FC6AB13066FA4D289E669FE7 /* prosystem_libretro_tvos.xcframework in Embed Frameworks */,
+				5C0E8D8825CC4EAA9BCB31E0 /* handy_libretro_tvos.xcframework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -254,6 +264,11 @@
 		5D0261A00000000000000004 /* genesis_plus_gx_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = genesis_plus_gx_libretro_tvos.xcframework; sourceTree = "<group>"; };
 		5D0261A00000000000000005 /* mednafen_pce_fast_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = mednafen_pce_fast_libretro_tvos.xcframework; sourceTree = "<group>"; };
 		5D0261A00000000000000012 /* mgba_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = mgba_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		FD00F45367724A8E93D51332 /* mednafen_ngp_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = mednafen_ngp_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		9F9088A6D2D842D297506997 /* mednafen_wswan_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = mednafen_wswan_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		4656B17A9F4C47C4B98C1C03 /* stella_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = stella_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		729F9679D1A5485F810B71C6 /* prosystem_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = prosystem_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		D9A20005FB024EAB94C92616 /* handy_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = handy_libretro_tvos.xcframework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -807,6 +822,11 @@
 				5D0261A00000000000000004 /* genesis_plus_gx_libretro_tvos.xcframework */,
 				5D0261A00000000000000005 /* mednafen_pce_fast_libretro_tvos.xcframework */,
 				5D0261A00000000000000012 /* mgba_libretro_tvos.xcframework */,
+				FD00F45367724A8E93D51332 /* mednafen_ngp_libretro_tvos.xcframework */,
+				9F9088A6D2D842D297506997 /* mednafen_wswan_libretro_tvos.xcframework */,
+				4656B17A9F4C47C4B98C1C03 /* stella_libretro_tvos.xcframework */,
+				729F9679D1A5485F810B71C6 /* prosystem_libretro_tvos.xcframework */,
+				D9A20005FB024EAB94C92616 /* handy_libretro_tvos.xcframework */,
 			);
 			name = Libretro;
 			path = ../Vendor/Libretro;
