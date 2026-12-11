@@ -157,6 +157,7 @@ struct TVDownloadsViewModelTests {
             romFileURL: FileManager.default.temporaryDirectory.appendingPathComponent("rom-\(romId)"),
             romId: romId,
             core: .snes9x,
+            resumeSlot: nil,
             cloudSync: nil,
             sharesStatesWithIPhone: false,
             faceButtonPreference: nil
@@ -210,22 +211,6 @@ private final class FakeLocalROMRepositoryWithContent: PLocalROMRepository, @unc
 }
 
 @MainActor
-private final class FakeTVRomPlaybackHandling: TVRomPlaybackHandling {
-    var isDownloadedResult = true
-    var canPlayResult = true
-    var makePlaybackResult: Result<TVPlayback, Error> = .failure(FakeError.generic)
-    private(set) var makePlaybackCallCount = 0
-
-    func isDownloaded(rom: Rom) -> Bool { isDownloadedResult }
-    func canPlay(rom: Rom) -> Bool { canPlayResult }
-
-    func makePlayback(rom: Rom) throws -> TVPlayback {
-        makePlaybackCallCount += 1
-        return try makePlaybackResult.get()
-    }
-}
-
-@MainActor
 private final class FakeTVDownloadQueueHandling: TVDownloadQueueHandling {
     var tasks: [DownloadTask] = []
     var statusByRomId: [Int: DownloadTask.Status] = [:]
@@ -244,8 +229,4 @@ private final class FakeTVDownloadQueueHandling: TVDownloadQueueHandling {
 
 private final class FakeGetLastSyncUseCase: PGetLastSyncUseCase {
     func execute(romId: Int) -> SyncMetadata? { nil }
-}
-
-private enum FakeError: Error {
-    case generic
 }

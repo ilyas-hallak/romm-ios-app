@@ -59,6 +59,7 @@ private final class FakeGamepadFaceButtonPreference: PGamepadFaceButtonPreferenc
 struct TVLibretroPlaybackHandlerTests {
     private let downloaded = FakeDownloadedROMs()
     private let resolver = FakeROMFileResolver()
+    private let localROMs = RecordingLocalROMRepository()
 
     private func makeHandler(
         available: Set<LibretroCore> = [.pcsxRearmed],
@@ -69,6 +70,7 @@ struct TVLibretroPlaybackHandlerTests {
             resolveROMFile: resolver,
             platformCores: TVPlatformCores(availability: FakeCoreAvailability(available: available)),
             makeCloudSync: { _, _, _ in nil },
+            recordLastPlayed: RecordLocalLastPlayedUseCase(localROMRepository: localROMs),
             faceButtonPreference: faceButtonPreference
         )
     }
@@ -128,7 +130,8 @@ struct TVLibretroPlaybackHandlerTests {
             makeCloudSync: { _, _, name in
                 batteryFileName = name
                 return nil
-            }
+            },
+            recordLastPlayed: RecordLocalLastPlayedUseCase(localROMRepository: localROMs)
         )
 
         _ = try handler.makePlayback(rom: rom())
@@ -154,5 +157,22 @@ struct TVLibretroPlaybackHandlerTests {
         #expect(cores.core(forPlatformSlug: "gb") == .gambatte)
         #expect(cores.core(forPlatformSlug: "dc") == nil)
         #expect(cores.core(forPlatformSlug: nil) == nil)
+    }
+
+    @Test func startingAGameRecordsItAsPlayedAndCarriesTheResumeSlot() throws {
+        downloaded.downloadedIds = [1]
+
+        let playback = try makeHandler().makePlayback(rom: rom(), resumeSlot: 2)
+
+        #expect(playback.resumeSlot == 2)
+        #expect(localROMs.playedRomIds == [1])
+    }
+
+    @Test func aGameThatCannotStartIsNotRecordedAsPlayed() {
+        downloaded.downloadedIds = [1]
+
+        _ = try? makeHandler().makePlayback(rom: rom(slug: "dc"))
+
+        #expect(localROMs.playedRomIds.isEmpty)
     }
 }

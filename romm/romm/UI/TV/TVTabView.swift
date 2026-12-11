@@ -10,6 +10,7 @@ import SwiftUI
 
 struct TVTabView: View {
     let dependencies: TVDependencies
+    let continuePlaying: TVContinuePlayingController
     let onLogOut: () -> Void
 
     var body: some View {
@@ -24,6 +25,7 @@ struct TVTabView: View {
                             platformCores: dependencies.platformCores,
                             localROMRepository: dependencies.localROMRepository
                         ),
+                        continuePlaying: continuePlaying,
                         dependencies: dependencies
                     )
                 }

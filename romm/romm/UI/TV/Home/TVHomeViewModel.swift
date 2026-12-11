@@ -2,9 +2,11 @@
 //  TVHomeViewModel.swift
 //  romm
 //
-//  Mirrors the iPhone HomeViewModel's sections (Continue Playing, Recently
-//  Added, Recommended for You, Platforms), loaded in parallel. Collections
-//  are left out on purpose, see the iPhone HomeViewModel for the rationale.
+//  Mirrors the iPhone HomeViewModel's server sections (Recently Added,
+//  Recommended for You, Platforms), loaded in parallel. Continue Playing
+//  comes from this Apple TV instead, see `TVContinuePlayingController`.
+//  Collections are left out on purpose, see the iPhone HomeViewModel for the
+//  rationale.
 //
 
 import Foundation
@@ -19,14 +21,12 @@ struct TVPlatformRow: Identifiable, Equatable {
 @Observable
 @MainActor
 final class TVHomeViewModel {
-    private(set) var continuePlaying: [Rom] = []
     private(set) var recentlyAdded: [Rom] = []
     private(set) var recommendations: [Recommendation] = []
     private(set) var platformRows: [TVPlatformRow] = []
     /// ROM ids already on this Apple TV, so shelves can show the "On this Apple TV" badge.
     private(set) var downloadedRomIds: Set<Int> = []
 
-    private(set) var isLoadingContinuePlaying = true
     private(set) var isLoadingRecentlyAdded = true
     private(set) var isLoadingRecommendations = true
     private(set) var isLoadingPlatforms = true
@@ -54,7 +54,6 @@ final class TVHomeViewModel {
     }
 
     func load() async {
-        isLoadingContinuePlaying = true
         isLoadingRecentlyAdded = true
         isLoadingRecommendations = true
         isLoadingPlatforms = true
@@ -63,7 +62,6 @@ final class TVHomeViewModel {
         loadDownloadedRomIds()
 
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.fetchContinuePlaying() }
             group.addTask { await self.fetchRecentlyAdded() }
             group.addTask { await self.fetchRecommendations() }
             group.addTask { await self.fetchPlatforms() }
@@ -76,21 +74,6 @@ final class TVHomeViewModel {
         } catch {
             downloadedRomIds = []
         }
-    }
-
-    private func fetchContinuePlaying() async {
-        do {
-            let response = try await getRomsWithFiltersUseCase.execute(
-                limit: 15,
-                orderBy: "last_played",
-                orderDir: "desc",
-                filters: RomFilters(lastPlayed: true)
-            )
-            continuePlaying = response.roms
-        } catch {
-            continuePlaying = []
-        }
-        isLoadingContinuePlaying = false
     }
 
     private func fetchRecentlyAdded() async {

@@ -10,6 +10,8 @@ import SwiftUI
 struct TVRootView: View {
     let dependencies: TVDependencies
     @State private var session: TVSessionStore
+    @State private var continuePlaying: TVContinuePlayingController
+    @Environment(\.scenePhase) private var scenePhase
 
     init(dependencies: TVDependencies? = nil) {
         let dependencies = dependencies ?? .shared
@@ -18,12 +20,18 @@ struct TVRootView: View {
             setupRepository: dependencies.setupRepository,
             downloadQueueManager: dependencies.downloadQueueManager
         ))
+        _continuePlaying = State(wrappedValue: TVContinuePlayingController(
+            getContinuePlaying: dependencies.makeGetContinuePlayingUseCase(),
+            playbackHandler: dependencies.playbackHandler,
+            publisher: TVTopShelfPublisher(),
+            getLastSyncUseCase: dependencies.getLastSyncUseCase
+        ))
     }
 
     var body: some View {
         Group {
             if session.isPaired {
-                TVTabView(dependencies: dependencies, onLogOut: { session.logOut() })
+                TVTabView(dependencies: dependencies, continuePlaying: continuePlaying, onLogOut: logOut)
             } else {
                 TVPairingView(viewModel: makePairingViewModel())
             }
@@ -31,6 +39,42 @@ struct TVRootView: View {
         // tvOS is always dark, before and after pairing, regardless of the
         // system appearance.
         .preferredColorScheme(.dark)
+        .onOpenURL { url in
+            guard session.isPaired, let romId = TopShelfLink.romId(from: url) else { return }
+            continuePlaying.play(romId: romId)
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active, session.isPaired { continuePlaying.reload() }
+        }
+        .fullScreenCover(item: $continuePlaying.activePlayback) { playback in
+            TVLibretroPlayerView(
+                romFileURL: playback.romFileURL,
+                romId: playback.romId,
+                core: playback.core,
+                resumeSlot: playback.resumeSlot,
+                cloudSync: playback.cloudSync,
+                getLastSyncUseCase: continuePlaying.getLastSyncUseCase,
+                sharesStatesWithIPhone: playback.sharesStatesWithIPhone,
+                faceButtonPreference: playback.faceButtonPreference,
+                onQuit: { continuePlaying.endPlayback() }
+            )
+        }
+        .alert(
+            "Can't Start Game",
+            isPresented: Binding(
+                get: { continuePlaying.errorMessage != nil },
+                set: { if !$0 { continuePlaying.errorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(continuePlaying.errorMessage ?? "")
+        }
+    }
+
+    private func logOut() {
+        session.logOut()
+        continuePlaying.clear()
     }
 
     private func makePairingViewModel() -> TVPairingViewModel {

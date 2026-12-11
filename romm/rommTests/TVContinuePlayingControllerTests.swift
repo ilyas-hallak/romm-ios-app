@@ -1,0 +1,150 @@
+import Foundation
+import Testing
+@testable import romm
+
+@MainActor
+struct TVContinuePlayingControllerTests {
+    private let getContinuePlaying = FakeGetContinuePlaying()
+    private let playbackHandler = FakeTVRomPlaybackHandling()
+    private let publisher = RecordingContinuePlayingPublisher()
+
+    private func makeController() -> TVContinuePlayingController {
+        TVContinuePlayingController(
+            getContinuePlaying: getContinuePlaying,
+            playbackHandler: playbackHandler,
+            publisher: publisher,
+            getLastSyncUseCase: NoLastSync()
+        )
+    }
+
+    private func entry(_ id: Int, resumeSlot: Int? = nil) -> ContinuePlayingEntry {
+        ContinuePlayingEntry(
+            rom: makeDownloadedROM(id, name: "Game \(id)", lastPlayedAt: Date()),
+            lastPlayedAt: Date(),
+            resumeSlot: resumeSlot
+        )
+    }
+
+    @Test func reloadKeepsTheOrderAndPublishesTheSameList() {
+        getContinuePlaying.entries = [entry(3), entry(1), entry(2)]
+        let controller = makeController()
+
+        controller.reload()
+
+        #expect(controller.entries.map(\.id) == [3, 1, 2])
+        #expect(publisher.published.last?.map(\.id) == [3, 1, 2])
+    }
+
+    @Test func reloadDropsGamesThatCanNoLongerStart() {
+        getContinuePlaying.entries = [entry(1), entry(2)]
+        playbackHandler.unplayableRomIds = [1]
+        let controller = makeController()
+
+        controller.reload()
+
+        #expect(controller.entries.map(\.id) == [2])
+    }
+
+    @Test func reloadCapsTheList() {
+        getContinuePlaying.entries = (1...15).map { entry($0) }
+        let controller = makeController()
+
+        controller.reload()
+
+        #expect(controller.entries.count == TVContinuePlayingController.limit)
+    }
+
+    @Test func playingAnEntryResumesFromItsSlot() {
+        playbackHandler.makePlaybackResult = .success(makePlayback(romId: 1, resumeSlot: 4))
+        let controller = makeController()
+
+        controller.play(entry(1, resumeSlot: 4))
+
+        #expect(playbackHandler.lastResumeSlot == 4)
+        #expect(controller.activePlayback?.romId == 1)
+    }
+
+    @Test func aDeepLinkStartsTheMatchingGame() {
+        getContinuePlaying.entries = [entry(1), entry(2, resumeSlot: 1)]
+        playbackHandler.makePlaybackResult = .success(makePlayback(romId: 2, resumeSlot: 1))
+        let controller = makeController()
+
+        controller.play(romId: 2)
+
+        #expect(playbackHandler.lastResumeSlot == 1)
+        #expect(controller.activePlayback?.romId == 2)
+        #expect(controller.errorMessage == nil)
+    }
+
+    @Test func aDeepLinkToAGameThatIsGoneShowsAnError() {
+        getContinuePlaying.entries = [entry(1)]
+        let controller = makeController()
+
+        controller.play(romId: 9)
+
+        #expect(controller.activePlayback == nil)
+        #expect(controller.errorMessage != nil)
+    }
+
+    @Test func aDeepLinkDoesNotReplaceARunningGame() {
+        getContinuePlaying.entries = [entry(1), entry(2)]
+        playbackHandler.makePlaybackResult = .success(makePlayback(romId: 1, resumeSlot: nil))
+        let controller = makeController()
+        controller.play(romId: 1)
+
+        controller.play(romId: 2)
+
+        #expect(controller.activePlayback?.romId == 1)
+        #expect(playbackHandler.makePlaybackCallCount == 1)
+    }
+
+    @Test func endingPlaybackRefreshesTheList() {
+        playbackHandler.makePlaybackResult = .success(makePlayback(romId: 1, resumeSlot: nil))
+        let controller = makeController()
+        controller.play(entry(1))
+        getContinuePlaying.entries = [entry(1)]
+
+        controller.endPlayback()
+
+        #expect(controller.activePlayback == nil)
+        #expect(controller.entries.map(\.id) == [1])
+    }
+
+    @Test func clearingEmptiesTheTopShelf() {
+        getContinuePlaying.entries = [entry(1)]
+        let controller = makeController()
+        controller.reload()
+
+        controller.clear()
+
+        #expect(controller.entries.isEmpty)
+        #expect(publisher.published.last?.isEmpty == true)
+    }
+
+    private func makePlayback(romId: Int, resumeSlot: Int?) -> TVPlayback {
+        TVPlayback(
+            romFileURL: FileManager.default.temporaryDirectory.appendingPathComponent("rom-\(romId)"),
+            romId: romId,
+            core: .snes9x,
+            resumeSlot: resumeSlot,
+            cloudSync: nil,
+            sharesStatesWithIPhone: false,
+            faceButtonPreference: nil
+        )
+    }
+}
+
+private final class FakeGetContinuePlaying: PGetContinuePlayingUseCase {
+    var entries: [ContinuePlayingEntry] = []
+    func execute() throws -> [ContinuePlayingEntry] { entries }
+}
+
+@MainActor
+private final class RecordingContinuePlayingPublisher: TVContinuePlayingPublishing {
+    private(set) var published: [[ContinuePlayingEntry]] = []
+    func publish(_ entries: [ContinuePlayingEntry]) { published.append(entries) }
+}
+
+private struct NoLastSync: PGetLastSyncUseCase {
+    func execute(romId: Int) -> SyncMetadata? { nil }
+}

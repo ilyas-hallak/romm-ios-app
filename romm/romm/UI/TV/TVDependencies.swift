@@ -62,8 +62,13 @@ final class TVDependencies {
             resolveROMFile: ResolveROMFileUseCase(resolver: ROMFileResolver(fileSystem: DefaultFileSystemService())),
             platformCores: platformCores,
             makeCloudSync: cloudSync.make,
+            recordLastPlayed: RecordLocalLastPlayedUseCase(localROMRepository: self.localROMRepository),
             faceButtonPreference: faceButtonPreference
         )
+    }
+
+    func makeGetContinuePlayingUseCase() -> GetContinuePlayingUseCase {
+        GetContinuePlayingUseCase(localROMRepository: localROMRepository, saveStore: LocalSaveStoreRepository())
     }
 
     func makeGetPlatformsUseCase() -> GetPlatformsUseCase {

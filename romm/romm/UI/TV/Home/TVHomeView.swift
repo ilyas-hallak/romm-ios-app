@@ -11,28 +11,23 @@ import SwiftUI
 
 struct TVHomeView: View {
     @State private var viewModel: TVHomeViewModel
+    let continuePlaying: TVContinuePlayingController
     let dependencies: TVDependencies
 
     /// Wide enough for a 2:3 cover to read clearly at focus distance, narrower
     /// than the platform grid's cards so several fit on one shelf.
     private let shelfCardWidth: CGFloat = 300
 
-    init(viewModel: TVHomeViewModel, dependencies: TVDependencies) {
+    init(viewModel: TVHomeViewModel, continuePlaying: TVContinuePlayingController, dependencies: TVDependencies) {
         _viewModel = State(wrappedValue: viewModel)
+        self.continuePlaying = continuePlaying
         self.dependencies = dependencies
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
-                TVHomeRomSection(
-                    title: "Continue Playing",
-                    items: viewModel.continuePlaying,
-                    isLoading: viewModel.isLoadingContinuePlaying,
-                    cardWidth: shelfCardWidth,
-                    downloadedRomIds: viewModel.downloadedRomIds,
-                    dependencies: dependencies
-                )
+                TVContinuePlayingRow(controller: continuePlaying, cardWidth: shelfCardWidth)
                 TVHomeRomSection(
                     title: "Recently Added",
                     items: viewModel.recentlyAdded,
@@ -63,12 +58,14 @@ struct TVHomeView: View {
         .background(RommColors.background)
         .navigationTitle("RomM")
         .task { await viewModel.load() }
+        // A game started from a detail screen or another tab moves to the front.
+        .onAppear { continuePlaying.reload() }
     }
 }
 
 // MARK: - Section header
 
-private struct TVHomeSectionHeader: View {
+struct TVHomeSectionHeader: View {
     let title: String
 
     var body: some View {
@@ -81,7 +78,7 @@ private struct TVHomeSectionHeader: View {
 // MARK: - ROM shelf
 
 /// Horizontal shelf of `TVGameCard`s, generic over the item type so it covers
-/// both plain ROMs (Continue Playing, Recently Added) and ROMs annotated with
+/// both plain ROMs (Recently Added) and ROMs annotated with
 /// a caption (Recommended for You) without duplicating the layout.
 private struct TVHomeRomSection<Item: Identifiable>: View {
     let title: String

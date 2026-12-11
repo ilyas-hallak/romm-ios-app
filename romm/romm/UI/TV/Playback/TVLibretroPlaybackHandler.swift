@@ -19,6 +19,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
     private let resolveROMFile: PResolveROMFileUseCase
     private let platformCores: TVPlatformCores
     private let makeCloudSync: CloudSyncFactory
+    private let recordLastPlayed: PRecordLocalLastPlayedUseCase
     private let faceButtonPreference: PGamepadFaceButtonPreference?
 
     init(
@@ -26,12 +27,14 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         resolveROMFile: PResolveROMFileUseCase,
         platformCores: TVPlatformCores,
         makeCloudSync: @escaping CloudSyncFactory,
+        recordLastPlayed: PRecordLocalLastPlayedUseCase,
         faceButtonPreference: PGamepadFaceButtonPreference? = nil
     ) {
         self.getDownloadedROM = getDownloadedROM
         self.resolveROMFile = resolveROMFile
         self.platformCores = platformCores
         self.makeCloudSync = makeCloudSync
+        self.recordLastPlayed = recordLastPlayed
         self.faceButtonPreference = faceButtonPreference
     }
 
@@ -50,7 +53,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         platformCores.core(forPlatformSlug: rom.platformSlug) != nil && isDownloaded(rom: rom)
     }
 
-    func makePlayback(rom: Rom) throws -> TVPlayback {
+    func makePlayback(rom: Rom, resumeSlot: Int?) throws -> TVPlayback {
         guard let core = platformCores.core(forPlatformSlug: rom.platformSlug) else {
             throw TVPlaybackError.noCore
         }
@@ -61,10 +64,14 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
             allowedExtensions: core.allowedExtensions
         )
         let batteryFileName = fileURL.deletingPathExtension().lastPathComponent + ".srm"
+        // Every start on this Apple TV passes through here, so this is what
+        // feeds Continue Playing and the Top Shelf.
+        try? recordLastPlayed.execute(romId: rom.id)
         return TVPlayback(
             romFileURL: fileURL,
             romId: rom.id,
             core: core,
+            resumeSlot: resumeSlot,
             cloudSync: makeCloudSync(rom, core, batteryFileName),
             sharesStatesWithIPhone: StateCoreScope.iPhoneSharesStates(platformSlug: rom.platformSlug, with: core),
             faceButtonPreference: faceButtonPreference
