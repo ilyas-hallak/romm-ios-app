@@ -118,6 +118,9 @@ enum LibretroBIOSRequirement {
             // Die Assets (ppge_atlas, flash0/font, vfpu-Tabellen) liefert die App
             // selbst mit, siehe PPSSPPAssetsInstaller.
             return []
+        case .gambatte, .fceumm, .snes9x, .mgba:
+            // Cartridge-Formate (GB/GBC, NES, SNES, GBA), kein BIOS nötig.
+            return []
         }
     }
 
@@ -140,6 +143,8 @@ enum LibretroBIOSRequirement {
         case .ppsspp:
             // Kein BIOS, also auch kein Start-Gate.
             return nil
+        case .gambatte, .fceumm, .snes9x, .mgba:
+            return nil
         }
     }
 
@@ -158,6 +163,14 @@ enum LibretroBIOSRequirement {
             return ["dc", "dreamcast"]
         case .ppsspp:
             return ["psp", "playstation-portable"]
+        case .gambatte:
+            return ["gb", "gbc", "game-boy", "game-boy-color"]
+        case .fceumm:
+            return ["nes", "famicom"]
+        case .snes9x:
+            return ["snes", "super-nes"]
+        case .mgba:
+            return ["gba", "game-boy-advance"]
         }
     }
 }

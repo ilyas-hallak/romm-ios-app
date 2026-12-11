@@ -58,6 +58,12 @@
 		5D0256A00000000000000022 /* OpenGLES.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DBEEF00000000000000F001 /* OpenGLES.framework */; };
 		5D0256A00000000000000023 /* pcsx_rearmed_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0256A00000000000000002 /* pcsx_rearmed_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		5D0256A00000000000000024 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 5D0256A00000000000000041 /* ZIPFoundation */; };
+		5D0261A00000000000000006 /* gambatte_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0261A00000000000000001 /* gambatte_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		5D0261A00000000000000007 /* fceumm_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0261A00000000000000002 /* fceumm_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		5D0261A00000000000000008 /* snes9x_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0261A00000000000000003 /* snes9x_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		5D0261A00000000000000009 /* genesis_plus_gx_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0261A00000000000000004 /* genesis_plus_gx_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		5D0261A00000000000000010 /* mednafen_pce_fast_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0261A00000000000000005 /* mednafen_pce_fast_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		5D0261A00000000000000011 /* mgba_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0261A00000000000000012 /* mgba_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -201,6 +207,12 @@
 			dstSubfolderSpec = 10;
 			files = (
 				5D0256A00000000000000023 /* pcsx_rearmed_libretro_tvos.xcframework in Embed Frameworks */,
+				5D0261A00000000000000006 /* gambatte_libretro_tvos.xcframework in Embed Frameworks */,
+				5D0261A00000000000000007 /* fceumm_libretro_tvos.xcframework in Embed Frameworks */,
+				5D0261A00000000000000008 /* snes9x_libretro_tvos.xcframework in Embed Frameworks */,
+				5D0261A00000000000000009 /* genesis_plus_gx_libretro_tvos.xcframework in Embed Frameworks */,
+				5D0261A00000000000000010 /* mednafen_pce_fast_libretro_tvos.xcframework in Embed Frameworks */,
+				5D0261A00000000000000011 /* mgba_libretro_tvos.xcframework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -236,6 +248,12 @@
 		DFF3D5729B89724B00B1BE2E /* romm-AppStore.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "romm-AppStore.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		5D0256A00000000000000001 /* romm-tv.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "romm-tv.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		5D0256A00000000000000002 /* pcsx_rearmed_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = pcsx_rearmed_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		5D0261A00000000000000001 /* gambatte_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = gambatte_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		5D0261A00000000000000002 /* fceumm_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = fceumm_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		5D0261A00000000000000003 /* snes9x_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = snes9x_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		5D0261A00000000000000004 /* genesis_plus_gx_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = genesis_plus_gx_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		5D0261A00000000000000005 /* mednafen_pce_fast_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = mednafen_pce_fast_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		5D0261A00000000000000012 /* mgba_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = mgba_libretro_tvos.xcframework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -341,6 +359,9 @@
 				UI/Emulator/Libretro/LibretroVideoSink.swift,
 				UI/Emulator/Libretro/LibretroVideoView.swift,
 				"UI/Emulator/Libretro/RemoteGamepadButton+Libretro.swift",
+				UI/Emulator/Libretro/TV/TVLibretroPlayerView.swift,
+				UI/Emulator/Libretro/TV/TVLibretroPlayerViewModel.swift,
+				UI/Emulator/Libretro/TV/TVPauseMenuView.swift,
 				UI/Emulator/Libretro/libretro.h,
 				UI/Emulator/Native/DeltaCoreExternalRenderTarget.swift,
 				UI/Emulator/Native/EmulatorMenuSheet.swift,
@@ -374,6 +395,9 @@
 			membershipExceptions = (
 				Info-AppStore.plist,
 				Info.plist,
+				UI/Emulator/Libretro/TV/TVLibretroPlayerView.swift,
+				UI/Emulator/Libretro/TV/TVLibretroPlayerViewModel.swift,
+				UI/Emulator/Libretro/TV/TVPauseMenuView.swift,
 			);
 			target = 5DA7E41F2E43D870003680D9 /* romm */;
 		};
@@ -411,9 +435,7 @@
 				UI/Collection/VirtualCollectionDetailView.swift,
 				UI/Collection/VirtualCollectionDetailViewModel.swift,
 				UI/DI/DependencyFactory.swift,
-				UI/DI/InMemoryEmulatorScreenPositionPreference.swift,
 				UI/DI/InMemoryExternalDisplayPreference.swift,
-				UI/DI/InMemoryLibretroAspectRatioPreference.swift,
 				UI/DI/SharedInstances.swift,
 				UI/Devices/LocalDevice/LocalDeviceDetailView.swift,
 				UI/Devices/LocalDevice/LocalDeviceDetailViewModel.swift,
@@ -434,8 +456,6 @@
 				UI/Devices/TransferHistory/TransferHistoryView.swift,
 				UI/Devices/TransferHistory/TransferHistoryViewModel.swift,
 				UI/Downloads/DownloadQueueView.swift,
-				UI/Emulator/CloudSync/CloudSaveSyncService.swift,
-				UI/Emulator/Common/CoreBatteryFile.swift,
 				UI/Emulator/Common/EmulatorMenuButtonOverlay.swift,
 				UI/Emulator/Common/EmulatorMenuFocus.swift,
 				UI/Emulator/Common/RumbleOutput.swift,
@@ -458,7 +478,6 @@
 				UI/Emulator/Libretro/LibretroEmulatorView.swift,
 				UI/Emulator/Libretro/LibretroEmulatorViewModel.swift,
 				UI/Emulator/Libretro/LibretroExternalRenderTarget.swift,
-				UI/Emulator/Libretro/LibretroSession.swift,
 				UI/Emulator/Libretro/LibretroTouchControllerView.swift,
 				"UI/Emulator/Libretro/RemoteGamepadButton+Libretro.swift",
 				UI/Emulator/Native/DeltaCoreExternalRenderTarget.swift,
@@ -555,12 +574,10 @@
 				UI/Sync/BatteryConflictResolutionSheet.swift,
 				UI/Sync/BatteryConflictResolver.swift,
 				UI/Sync/BatteryConflictViewModel.swift,
-				UI/Sync/BatteryDownloadChain.swift,
 				UI/Sync/ExternalScanDetailView.swift,
 				UI/Sync/RomUploadsSection.swift,
 				UI/Sync/RomUploadsView.swift,
 				UI/Sync/SaveSyncRunner.swift,
-				UI/Sync/StateSyncCoordinator.swift,
 				UI/Sync/SyncDirectionPresentation.swift,
 				UI/Sync/SyncOverviewView.swift,
 				UI/Sync/SyncOverviewViewModel.swift,
@@ -760,6 +777,12 @@
 				A1B2C3D4E5F600000000CE32 /* ppsspp_libretro_ios.framework */,
 				A1B2C3D4E5F600000000CE42 /* PPSSPPAssets */,
 				5D0256A00000000000000002 /* pcsx_rearmed_libretro_tvos.xcframework */,
+				5D0261A00000000000000001 /* gambatte_libretro_tvos.xcframework */,
+				5D0261A00000000000000002 /* fceumm_libretro_tvos.xcframework */,
+				5D0261A00000000000000003 /* snes9x_libretro_tvos.xcframework */,
+				5D0261A00000000000000004 /* genesis_plus_gx_libretro_tvos.xcframework */,
+				5D0261A00000000000000005 /* mednafen_pce_fast_libretro_tvos.xcframework */,
+				5D0261A00000000000000012 /* mgba_libretro_tvos.xcframework */,
 			);
 			name = Libretro;
 			path = ../Vendor/Libretro;

@@ -6,6 +6,17 @@ enum LibretroCore: String, Codable, Sendable {
     case genesisPlusGX = "genesis_plus_gx"
     case flycast = "flycast"
     case ppsspp = "ppsspp"
+    /// tvOS-only: iOS plays GB/GBC through GBCDeltaCore, tvOS has no DeltaCore at all.
+    case gambatte = "gambatte"
+    /// tvOS-only, see `docs/tvos-durchstich.md` and `Vendor/Libretro/README.md` for
+    /// why fceumm was picked over nestopia.
+    case fceumm = "fceumm"
+    /// tvOS-only: iOS plays SNES through SNESDeltaCore.
+    case snes9x = "snes9x"
+    /// tvOS-only. iOS plays GBA through GBADeltaCore (VBA-M), not mGBA; save
+    /// states are not interchangeable between the two, by design (see
+    /// `Vendor/Libretro/README.md`).
+    case mgba = "mgba"
     // Zukünftig: case beetlePsx, ...
 
     var dylibName: String {
@@ -24,6 +35,10 @@ enum LibretroCore: String, Codable, Sendable {
         case .genesisPlusGX: return "genesis_plus_gx"
         case .flycast: return "flycast"
         case .ppsspp: return "ppsspp"
+        case .gambatte: return "gambatte"
+        case .fceumm: return "fceumm"
+        case .snes9x: return "snes9x"
+        case .mgba: return "mgba"
         }
     }
 
@@ -34,6 +49,10 @@ enum LibretroCore: String, Codable, Sendable {
         case .genesisPlusGX: return "Sega Mega Drive / Master System / Game Gear / CD (Genesis Plus GX)"
         case .flycast: return "Sega Dreamcast (Flycast)"
         case .ppsspp: return "PlayStation Portable (PPSSPP)"
+        case .gambatte: return "Game Boy / Game Boy Color (Gambatte)"
+        case .fceumm: return "Nintendo Entertainment System (FCEUmm)"
+        case .snes9x: return "Super Nintendo (Snes9x)"
+        case .mgba: return "Game Boy Advance (mGBA)"
         }
     }
 
@@ -58,6 +77,14 @@ enum LibretroCore: String, Codable, Sendable {
             // UMD images (.iso/.cso), PBP homebrew/PSN dumps, CHD and raw ELF.
             // No archives — the resolver hands the extracted ROM to the core.
             return ["iso", "cso", "pbp", "chd", "elf"]
+        case .gambatte:
+            return ["gb", "gbc", "sgb"]
+        case .fceumm:
+            return ["nes", "fds", "unf", "unif"]
+        case .snes9x:
+            return ["sfc", "smc", "swc", "fig"]
+        case .mgba:
+            return ["gba", "srl"]
         }
     }
 }
@@ -96,6 +123,24 @@ enum PlatformSlugToLibretroCore {
         if s == "dc" || s == "dreamcast" || s == "sega-dreamcast" || s == "segadc"
             || s.contains("dreamcast") {
             return .flycast
+        }
+        // GB/GBC, NES and SNES only ever reach this map on tvOS: on iOS
+        // `PlatformSlugToGameType` wins first and routes them to DeltaCore, so
+        // adding them here changes nothing for existing iOS users.
+        if s == "gbc" || s == "gb" || s == "sgb" || s.contains("game boy color")
+            || s.contains("gameboy color") || s == "game-boy" || s == "gameboy"
+            || s.contains("game boy") {
+            return .gambatte
+        }
+        if s == "nes" || s == "famicom" || s == "fds" || s.contains("nintendo entertainment system")
+            || s.contains("famicom") {
+            return .fceumm
+        }
+        if s == "snes" || s == "super-nes" || s.contains("super nintendo") || s.contains("super-nes") {
+            return .snes9x
+        }
+        if s == "gba" || s.contains("game boy advance") {
+            return .mgba
         }
         // Must stay after the PS1 branch: none of its patterns match "psp" or
         // "playstation-portable", so the order is only about keeping the more
