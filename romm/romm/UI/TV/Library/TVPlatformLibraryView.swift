@@ -48,9 +48,16 @@ struct TVPlatformLibraryView: View {
                             }
                         }
                         .buttonStyle(.card)
+                        .onAppear {
+                            Task { await viewModel.loadMoreIfNeeded(currentRom: rom) }
+                        }
                     }
                 }
                 .padding(60)
+
+                if viewModel.isLoadingMore {
+                    ProgressView().padding(.vertical, 40)
+                }
             }
         }
         .navigationTitle(viewModel.platform.displayName)

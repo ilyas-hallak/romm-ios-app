@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Set paths relative to script location
 ICONS_DIR="$SCRIPT_DIR"
-PLATFORMS_DIR="$SCRIPT_DIR/../romm/romm/Assets.xcassets/platforms"
+PLATFORMS_DIR="$SCRIPT_DIR/../romm/romm/PlatformLogos.xcassets"
 
 echo "================================================"
 echo "  Updating Platform Icons (Preserving SVGs)"

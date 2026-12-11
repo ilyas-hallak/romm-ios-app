@@ -65,24 +65,31 @@ private struct TVPlatformCard: View {
     let row: TVPlatformRow
 
     var body: some View {
-        // The platform's `logoUrl` is a server-relative path, not a loadable
-        // image URL (see `Platform.logoUrl`), and the icon assets the iPhone
-        // app bundles for platforms aren't part of this target. A plain,
-        // text-forward card keeps the row honest instead of showing a broken
-        // image; the actual covers live one screen in, on the library grid.
         VStack(alignment: .leading, spacing: 12) {
             RoundedRectangle(cornerRadius: 12)
                 .fill(Color.gray.opacity(0.2))
                 .frame(height: 160)
                 .overlay(
-                    Image(systemName: row.hasCore ? "gamecontroller.fill" : "gamecontroller")
-                        .font(.system(size: 48))
-                        .foregroundStyle(.secondary)
+                    platformIcon
+                        .padding(24)
                 )
                 .opacity(row.hasCore ? 1 : 0.4)
             Text(row.platform.displayName)
                 .font(.headline)
                 .lineLimit(1)
+        }
+    }
+
+    @ViewBuilder
+    private var platformIcon: some View {
+        if PlatformIcon.hasIcon(for: row.platform.slug) {
+            Image(PlatformIcon.assetName(for: row.platform.slug))
+                .resizable()
+                .scaledToFit()
+        } else {
+            Image(systemName: row.hasCore ? "gamecontroller.fill" : "gamecontroller")
+                .font(.system(size: 48))
+                .foregroundStyle(.secondary)
         }
     }
 }

@@ -221,7 +221,10 @@ struct CloudSaveSyncServiceTests {
         romId: Int = 1, emulator: String = "delta-ios", batteryFileName: String = "battery.sav",
         platformSlug: String? = nil
     ) -> CloudSaveSyncService.Config {
-        .init(romId: romId, emulator: emulator, batteryFileName: batteryFileName, platformSlug: platformSlug)
+        .init(
+            romId: romId, stateScope: StateCoreScope(emulatorTag: emulator, fileNameQualifier: nil),
+            batteryFileName: batteryFileName, platformSlug: platformSlug
+        )
     }
 
     private struct Fakes {

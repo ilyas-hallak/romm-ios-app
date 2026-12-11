@@ -17,6 +17,8 @@ extension LibretroFrontend {
                 print("[Libretro] frame #\(s.frameCount) data=\(data != nil ? "ptr" : "nil") \(width)x\(height) pitch=\(pitch) fmt=\(s.pixelFormat)")
             }
 
+            s.reportDisplayAspectRatio(frameWidth: width, frameHeight: height)
+
             // RETRO_HW_FRAME_BUFFER_VALID ist (void*)-1, also gerade NICHT nil:
             // ungeprüft würde der Software-Blit diesen Zeiger dereferenzieren
             // und sofort crashen. Stattdessen das FBO zurücklesen.

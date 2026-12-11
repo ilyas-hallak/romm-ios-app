@@ -96,7 +96,7 @@ final class LibretroEmulatorViewModel {
             let batteryFileName = url.deletingPathExtension().lastPathComponent + ".srm"
             let cloudSync = factory.makeCloudSaveSyncService(
                 romId: rom.id,
-                emulator: "libretro-\(core.dylibName)",
+                stateScope: .libretro(core),
                 batteryFileName: batteryFileName,
                 platformSlug: rom.platformSlug
             )

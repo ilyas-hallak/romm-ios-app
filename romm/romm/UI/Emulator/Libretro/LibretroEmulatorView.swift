@@ -320,22 +320,8 @@ private struct LibretroMenuSheet: View {
                 }
             }
             .id(MenuItem.slot)
-            HStack {
-                Text("Aspect Ratio")
-                    .font(.subheadline)
-                    .foregroundColor(.white.opacity(0.7))
-                Spacer()
-                Picker("Aspect", selection: $aspectRatio) {
-                    ForEach(LibretroAspectRatio.allCases) { ratio in
-                        Text(ratio.displayName).tag(ratio)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 240)
-                .onChange(of: aspectRatio) { _, newValue in
-                    aspectRatioPreference.psx = newValue
-                    session?.reloadAspectRatio()
-                }
+            if session?.offersAspectRatioChoice == true {
+                aspectRatioControl
             }
             if session?.offersAnalogSticks == true {
                 analogSticksControl
@@ -364,6 +350,26 @@ private struct LibretroMenuSheet: View {
 
     /// The core plays as a DualShock while this is on, which a few older games
     /// do not get along with, hence the hint.
+    private var aspectRatioControl: some View {
+        HStack {
+            Text("Aspect Ratio")
+                .font(.subheadline)
+                .foregroundColor(.white.opacity(0.7))
+            Spacer()
+            Picker("Aspect", selection: $aspectRatio) {
+                ForEach(LibretroAspectRatio.allCases) { ratio in
+                    Text(ratio.displayName).tag(ratio)
+                }
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 240)
+            .onChange(of: aspectRatio) { _, newValue in
+                aspectRatioPreference.psx = newValue
+                session?.reloadAspectRatio()
+            }
+        }
+    }
+
     private var analogSticksControl: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {

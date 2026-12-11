@@ -9,6 +9,7 @@ import SwiftUI
 
 struct TVRomDetailView: View {
     @State private var viewModel: TVRomDetailViewModel
+    @FocusState private var isPlayFocused: Bool
 
     init(viewModel: TVRomDetailViewModel) {
         _viewModel = State(wrappedValue: viewModel)
@@ -41,11 +42,18 @@ struct TVRomDetailView: View {
                         .lineLimit(6)
                 }
 
+                if let errorMessage = viewModel.errorMessage {
+                    Text(errorMessage)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+
                 HStack(spacing: 24) {
                     downloadButton
                     if viewModel.canPlay {
                         Button("Play") { viewModel.play() }
                             .buttonStyle(.borderedProminent)
+                            .focused($isPlayFocused)
                     }
                 }
                 .padding(.top, 12)
@@ -55,11 +63,26 @@ struct TVRomDetailView: View {
         }
         .padding(80)
         .task { await viewModel.load() }
+        // The Download button that held focus is gone once the download ends.
+        .onChange(of: viewModel.canPlay) { _, canPlay in
+            if canPlay { isPlayFocused = true }
+        }
+        .fullScreenCover(item: $viewModel.activePlayback) { playback in
+            TVLibretroPlayerView(
+                romFileURL: playback.romFileURL,
+                romId: playback.romId,
+                core: playback.core,
+                cloudSync: playback.cloudSync,
+                onQuit: { viewModel.endPlayback() }
+            )
+        }
     }
 
     @ViewBuilder
     private var downloadButton: some View {
         switch viewModel.downloadStatus {
+        case nil where viewModel.isDownloaded:
+            Label("Downloaded", systemImage: "checkmark.circle")
         case nil, .cancelled, .failed:
             Button("Download") { viewModel.download() }
                 .buttonStyle(.bordered)

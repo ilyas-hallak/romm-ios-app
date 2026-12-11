@@ -32,6 +32,8 @@ final class LibretroFrontend {
     /// from the screen's still runs at its own speed.
     private var frameAccumulator: Double = 0
     var frameCount: UInt64 = 0
+    /// Last shape handed to the video sink, so it only hears about changes.
+    private var reportedDisplayAspectRatio: CGFloat?
 
     // MARK: - HW render readback
     /// Zielpuffer für `hwRenderReadbackCurrentFBO`. Bewusst manuell alloziert
@@ -355,6 +357,7 @@ final class LibretroFrontend {
             retro_get_system_av_info?(UnsafeMutableRawPointer(ptr))
         }
         self.avInfo = av
+        reportedDisplayAspectRatio = nil
         print("[Libretro] AV: \(av.geometry.base_width)x\(av.geometry.base_height) @\(av.timing.fps)Hz audio=\(av.timing.sample_rate)Hz")
 
         // HW-Render-Pfad scharf schalten, bevor die Run-Loop startet. Reihenfolge
@@ -440,6 +443,16 @@ final class LibretroFrontend {
 
     func applyGeometry(_ geometry: LibretroABI.GameGeometry) {
         avInfo.geometry = geometry
+    }
+
+    /// Tells the video sink the shape to show the picture in, whenever the
+    /// core's geometry or, for square-pixel cores, the frame size changes it.
+    func reportDisplayAspectRatio(frameWidth: UInt32, frameHeight: UInt32) {
+        guard let ratio = LibretroDisplayAspect.ratio(
+            geometry: avInfo.geometry, frameWidth: frameWidth, frameHeight: frameHeight
+        ), ratio != reportedDisplayAspectRatio else { return }
+        reportedDisplayAspectRatio = ratio
+        videoSink?.libretroDidChangeDisplayAspectRatio(ratio)
     }
 
     /// Runs as many core frames as the elapsed display time calls for. Usually

@@ -6,8 +6,9 @@
 //  from `DefaultDependencyFactory`: that factory wires in SFTP, controller
 //  skins and other iPhone-only features that don't exist here, and pulls in
 //  types that don't compile on tvOS (UIScreenBrightness, MFTSFTPClient).
-//  tvOS only ever needs pairing, the library and downloads, so it gets its
-//  own small set of use cases built directly on the shared repositories.
+//  tvOS only ever needs pairing, the library, downloads and the player, so it
+//  gets its own small set of use cases built directly on the shared
+//  repositories.
 //
 
 import Foundation
@@ -24,16 +25,23 @@ final class TVDependencies {
     let deviceAuthService: PDeviceAuthService
     let sharedSignInRepository: PSharedSignInRepository
     let downloadQueueManager: DownloadQueueManager
+    let platformCores = TVPlatformCores(availability: BundledLibretroCoreAvailability())
     let playbackHandler: TVRomPlaybackHandling
 
     init(
-        apiClient: PRommAPIClient = RommAPIClient.shared,
-        tokenProvider: PTokenProvider = TokenProvider(),
-        setupRepository: PSetupRepository = SetupRepository(),
-        deviceAuthService: PDeviceAuthService = DeviceAuthService(),
-        sharedSignInRepository: PSharedSignInRepository = SharedSignInRepository(),
-        playbackHandler: TVRomPlaybackHandling = UnavailableTVRomPlaybackHandler()
+        apiClient: PRommAPIClient? = nil,
+        tokenProvider: PTokenProvider? = nil,
+        setupRepository: PSetupRepository? = nil,
+        deviceAuthService: PDeviceAuthService? = nil,
+        sharedSignInRepository: PSharedSignInRepository? = nil,
+        playbackHandler: TVRomPlaybackHandling? = nil
     ) {
+        let apiClient = apiClient ?? RommAPIClient.shared
+        let tokenProvider = tokenProvider ?? TokenProvider()
+        let setupRepository = setupRepository ?? SetupRepository()
+        let deviceAuthService = deviceAuthService ?? DeviceAuthService()
+        let sharedSignInRepository = sharedSignInRepository ?? SharedSignInRepository()
+
         self.apiClient = apiClient
         self.tokenProvider = tokenProvider
         self.setupRepository = setupRepository
@@ -42,7 +50,13 @@ final class TVDependencies {
         self.deviceAuthService = deviceAuthService
         self.sharedSignInRepository = sharedSignInRepository
         self.downloadQueueManager = DownloadQueueManager(apiClient: apiClient)
-        self.playbackHandler = playbackHandler
+        let cloudSync = TVCloudSaveSyncFactory(apiClient: apiClient)
+        self.playbackHandler = playbackHandler ?? TVLibretroPlaybackHandler(
+            getDownloadedROM: GetDownloadedROMUseCase(localROMRepository: LocalROMRepository()),
+            resolveROMFile: ResolveROMFileUseCase(resolver: ROMFileResolver(fileSystem: DefaultFileSystemService())),
+            platformCores: platformCores,
+            makeCloudSync: cloudSync.make
+        )
     }
 
     func makeGetPlatformsUseCase() -> GetPlatformsUseCase {

@@ -14,14 +14,18 @@ struct TVCoverImage: View {
     var cornerRadius: CGFloat = 12
 
     var body: some View {
-        KFImage(url)
-            .resizable()
-            .placeholder {
-                RoundedRectangle(cornerRadius: cornerRadius)
-                    .fill(Color.gray.opacity(0.25))
-                    .overlay(Image(systemName: "photo").foregroundStyle(.secondary))
+        // Sized by the caller's frame, not by the image: a filled image or a
+        // placeholder would otherwise spill over its grid neighbours.
+        Color.clear
+            .overlay {
+                KFImage(url)
+                    .resizable()
+                    .placeholder {
+                        Color.gray.opacity(0.25)
+                            .overlay(Image(systemName: "photo").foregroundStyle(.secondary))
+                    }
+                    .aspectRatio(contentMode: .fill)
             }
-            .aspectRatio(contentMode: .fill)
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
     }
 }

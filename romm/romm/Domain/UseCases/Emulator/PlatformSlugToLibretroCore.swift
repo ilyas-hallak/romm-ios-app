@@ -127,6 +127,10 @@ enum PlatformSlugToLibretroCore {
         // GB/GBC, NES and SNES only ever reach this map on tvOS: on iOS
         // `PlatformSlugToGameType` wins first and routes them to DeltaCore, so
         // adding them here changes nothing for existing iOS users.
+        // Before Game Boy: "game boy advance" also contains "game boy".
+        if s == "gba" || s.contains("game boy advance") {
+            return .mgba
+        }
         if s == "gbc" || s == "gb" || s == "sgb" || s.contains("game boy color")
             || s.contains("gameboy color") || s == "game-boy" || s == "gameboy"
             || s.contains("game boy") {
@@ -138,9 +142,6 @@ enum PlatformSlugToLibretroCore {
         }
         if s == "snes" || s == "super-nes" || s.contains("super nintendo") || s.contains("super-nes") {
             return .snes9x
-        }
-        if s == "gba" || s.contains("game boy advance") {
-            return .mgba
         }
         // Must stay after the PS1 branch: none of its patterns match "psp" or
         // "playstation-portable", so the order is only about keeping the more

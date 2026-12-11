@@ -16,6 +16,8 @@ final class TVRomDetailViewModel {
     private(set) var details: RomDetails?
     private(set) var isLoading = false
     private(set) var errorMessage: String?
+    /// The running game, presented full screen while set.
+    var activePlayback: TVPlayback?
 
     private let getRomDetailsUseCase: GetRomDetailsUseCase
     let downloadQueueManager: DownloadQueueManager
@@ -37,8 +39,16 @@ final class TVRomDetailViewModel {
         downloadQueueManager.status(forRomId: rom.id)
     }
 
+    /// Both read `downloadStatus` first, only so a view showing them is
+    /// redrawn the moment a download finishes.
+    var isDownloaded: Bool {
+        _ = downloadStatus
+        return playbackHandler.isDownloaded(rom: rom)
+    }
+
     var canPlay: Bool {
-        playbackHandler.canPlay(rom: rom)
+        _ = downloadStatus
+        return playbackHandler.canPlay(rom: rom)
     }
 
     func load() async {
@@ -57,6 +67,14 @@ final class TVRomDetailViewModel {
     }
 
     func play() {
-        playbackHandler.play(rom: rom)
+        do {
+            activePlayback = try playbackHandler.makePlayback(rom: rom)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func endPlayback() {
+        activePlayback = nil
     }
 }

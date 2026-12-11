@@ -70,7 +70,9 @@ final class StateSyncCoordinator {
     }
 
     /// Syncs every slot this device or the server holds something for, for one ROM.
-    func syncStates(romId: Int, mode: Mode) async -> [SlotOutcome] {
+    /// `scope` is the core this device plays the ROM with, `nil` when unknown,
+    /// which then sees every server state and uploads untagged.
+    func syncStates(romId: Int, mode: Mode, scope: StateCoreScope?) async -> [SlotOutcome] {
         let localEntries = (try? saveStore.listStates(romId: romId)) ?? []
         let localSlots = Set(localEntries.map(\.slot))
 
@@ -82,12 +84,12 @@ final class StateSyncCoordinator {
             return [.failed("ROM \(romId): could not list server states (\(error.localizedDescription))")]
         }
 
-        let serverBySlot = Self.assignSlots(serverStates, warnOnOverflow: logger)
+        let serverBySlot = assignSlots(serverStates, scope: scope)
         let slots = localSlots.union(serverBySlot.keys)
 
         var outcomes: [SlotOutcome] = []
         for slot in slots {
-            outcomes.append(await syncSlot(romId: romId, slot: slot, server: serverBySlot[slot], mode: mode, emulator: nil))
+            outcomes.append(await syncSlot(romId: romId, slot: slot, server: serverBySlot[slot], mode: mode, scope: scope))
         }
         return outcomes
     }
@@ -96,7 +98,7 @@ final class StateSyncCoordinator {
     /// captured, its thumbnail) is already written to disk by the caller
     /// before this runs, so this re-reads from disk rather than taking the
     /// bytes as a parameter, keeping this on the same path `syncStates` uses.
-    func syncSlot(romId: Int, slot: Int, emulator: String?) async -> SlotOutcome {
+    func syncSlot(romId: Int, slot: Int, scope: StateCoreScope) async -> SlotOutcome {
         let states: [StateSchema]
         do {
             states = try await listStatesUseCase.execute(romId: romId)
@@ -104,20 +106,35 @@ final class StateSyncCoordinator {
             // Treating this as "server has nothing" would upload a second row.
             return failed(romId, slot, "could not list server states (\(error.localizedDescription))")
         }
-        let server = Self.assignSlots(states, warnOnOverflow: logger)[slot]
-        return await syncSlot(romId: romId, slot: slot, server: server, mode: .pushOnly, emulator: emulator)
+        let server = assignSlots(states, scope: scope)[slot]
+        return await syncSlot(romId: romId, slot: slot, server: server, mode: .pushOnly, scope: scope)
     }
 
-    private static func assignSlots(_ states: [StateSchema], warnOnOverflow logger: Logger) -> [Int: StateSchema] {
-        let (slotByStateId, overflow) = StateSlots.assign(states.map {
+    private func assignSlots(_ states: [StateSchema], scope: StateCoreScope?) -> [Int: StateSchema] {
+        let loadable = Self.loadableStates(states, scope: scope)
+        let (slotByStateId, overflow) = StateSlots.assign(loadable.map {
             StateSlots.Candidate(id: $0.id, fileName: $0.fileName, updatedAt: $0.updatedAt)
         })
         if overflow > 0 {
             logger.warning("\(overflow) server state(s) skipped: no free slot (max 21)")
         }
+        return Self.newestBySlot(loadable, slotByStateId: slotByStateId)
+    }
+
+    /// The server states this device's core can load (see `StateCoreScope`).
+    static func loadableStates(_ states: [StateSchema], scope: StateCoreScope?) -> [StateSchema] {
+        guard let scope else { return states }
+        return states.filter { scope.accepts(stateTaggedWith: $0.emulator) }
+    }
+
+    /// One row per slot. Two rows can name the same slot when the iPhone and
+    /// the Apple TV both save a shared core's slot under their own file name,
+    /// the newer one wins.
+    static func newestBySlot(_ states: [StateSchema], slotByStateId: [Int: Int]) -> [Int: StateSchema] {
         var bySlot: [Int: StateSchema] = [:]
         for state in states {
             guard let slot = slotByStateId[state.id] else { continue }
+            if let current = bySlot[slot], (current.updatedAt, current.id) > (state.updatedAt, state.id) { continue }
             bySlot[slot] = state
         }
         return bySlot
@@ -146,7 +163,7 @@ final class StateSyncCoordinator {
         return SlotInputs(local: local, baseline: baseline ?? nil, serverInfo: serverInfo)
     }
 
-    private func syncSlot(romId: Int, slot: Int, server: StateSchema?, mode: Mode, emulator: String?) async -> SlotOutcome {
+    private func syncSlot(romId: Int, slot: Int, server: StateSchema?, mode: Mode, scope: StateCoreScope?) async -> SlotOutcome {
         let inputs = slotInputs(romId: romId, slot: slot, server: server)
 
         switch StateSyncDecision.decideFirstStep(local: inputs.local, server: inputs.serverInfo, baseline: inputs.baseline) {
@@ -154,7 +171,7 @@ final class StateSyncCoordinator {
             return .skipped
         case .upload:
             guard mode != .pullOnly else { return .skipped }
-            return await uploadOverServerRow(romId: romId, slot: slot, server: server, emulator: emulator)
+            return await uploadOverServerRow(romId: romId, slot: slot, server: server, scope: scope)
         case .download:
             guard mode != .pushOnly, let server else { return .skipped }
             return await download(romId: romId, slot: slot, server: server)
@@ -162,7 +179,7 @@ final class StateSyncCoordinator {
             guard let server, let local = inputs.local else { return .skipped }
             return await resolveWithServerContent(
                 romId: romId, slot: slot, local: local, server: server,
-                baseline: inputs.baseline, mode: mode, emulator: emulator
+                baseline: inputs.baseline, mode: mode, scope: scope
             )
         }
     }
@@ -174,7 +191,7 @@ final class StateSyncCoordinator {
     /// that cost for up to 20 slots). A listing failure always reads as
     /// unavailable, even with no local state, since "in sync" would be a
     /// guess this device cannot back up while offline.
-    func statusSummary(romId: Int) async -> StateSyncStatus {
+    func statusSummary(romId: Int, scope: StateCoreScope?) async -> StateSyncStatus {
         let localEntries = (try? saveStore.listStates(romId: romId)) ?? []
         let localSlots = Set(localEntries.map(\.slot))
 
@@ -185,7 +202,7 @@ final class StateSyncCoordinator {
             return .unavailable
         }
 
-        let serverBySlot = Self.assignSlots(serverStates, warnOnOverflow: logger)
+        let serverBySlot = assignSlots(serverStates, scope: scope)
         let slots = localSlots.union(serverBySlot.keys)
 
         var pending = 0
@@ -221,7 +238,7 @@ final class StateSyncCoordinator {
         server: StateSchema,
         baseline: StateSyncBaseline?,
         mode: Mode,
-        emulator: String?
+        scope: StateCoreScope?
     ) async -> SlotOutcome {
         let serverData: Data
         do {
@@ -243,30 +260,38 @@ final class StateSyncCoordinator {
             return .recordedBaseline
         case .upload:
             guard mode != .pullOnly else { return .skipped }
-            return await uploadOverServerRow(romId: romId, slot: slot, server: server, emulator: emulator)
+            return await uploadOverServerRow(romId: romId, slot: slot, server: server, scope: scope)
         case .download:
             guard mode != .pushOnly else { return .skipped }
             return await applyDownload(romId: romId, slot: slot, server: server, data: serverData)
         }
     }
 
-    private func uploadOverServerRow(romId: Int, slot: Int, server: StateSchema?, emulator: String?) async -> SlotOutcome {
+    private func uploadOverServerRow(romId: Int, slot: Int, server: StateSchema?, scope: StateCoreScope?) async -> SlotOutcome {
         guard let server else {
-            return await upload(romId: romId, slot: slot, existing: nil, emulator: emulator)
+            return await upload(romId: romId, slot: slot, existing: nil, scope: scope)
         }
         // `StateSlots.assign` parks a state without a slot name under a
         // synthetic slot whose number shifts as other such states come and
         // go, so only a row whose own name says this slot is overwritten.
         guard StateSlots.slot(fromFileName: server.fileName) == slot else { return .skipped }
-        return await upload(romId: romId, slot: slot, existing: server, emulator: emulator)
+        // The other device's row for a shared core stays theirs, this one
+        // writes its own next to it.
+        let ownRow = server.fileName == Self.fileName(slot: slot, scope: scope) ? server : nil
+        return await upload(romId: romId, slot: slot, existing: ownRow, scope: scope)
     }
 
-    private func upload(romId: Int, slot: Int, existing: StateSchema?, emulator: String?) async -> SlotOutcome {
+    private static func fileName(slot: Int, scope: StateCoreScope?) -> String {
+        scope?.fileName(slot: slot) ?? StateSlots.fileName(slot: slot)
+    }
+
+    private func upload(romId: Int, slot: Int, existing: StateSchema?, scope: StateCoreScope?) async -> SlotOutcome {
         guard let data = try? saveStore.readState(romId: romId, slot: slot), !data.isEmpty else {
             return failed(romId, slot, "no local state to upload")
         }
         let thumbnail = try? saveStore.readThumbnail(romId: romId, slot: slot)
-        let fileName = StateSlots.fileName(slot: slot)
+        let fileName = Self.fileName(slot: slot, scope: scope)
+        let emulator = scope?.emulatorTag
         do {
             let result: StateSchema
             if let existing {

@@ -76,7 +76,7 @@ final class NativeEmulatorViewModel {
             let batteryFileName = url.deletingPathExtension().lastPathComponent + ".sav"
             let cloudSync = factory.makeCloudSaveSyncService(
                 romId: rom.id,
-                emulator: "delta-ios",
+                stateScope: .deltaCore,
                 batteryFileName: batteryFileName,
                 platformSlug: rom.platformSlug
             )

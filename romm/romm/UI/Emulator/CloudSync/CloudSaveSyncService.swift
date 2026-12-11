@@ -11,18 +11,21 @@ final class CloudSaveSyncService {
 
     struct Config {
         let romId: Int
-        /// Server-side `emulator` tag used to group saves/states. Examples:
-        /// "delta-ios" for DeltaCore, "libretro-pcsx-rearmed" for Libretro PSX.
-        let emulator: String
+        /// The core this session runs: its `emulator` tag goes with every
+        /// upload, and only states it can load are pulled.
+        let stateScope: StateCoreScope
         /// File-stem used for battery uploads. Web frontend identifies battery
         /// saves by filename; keep this stable across uploads for the same ROM.
         let batteryFileName: String
         /// Gates the GBA RTC footer trim on download; nil (unknown) never trims.
         let platformSlug: String?
 
-        init(romId: Int, emulator: String, batteryFileName: String, platformSlug: String? = nil) {
+        /// Server-side `emulator` tag, e.g. "delta-ios" for DeltaCore.
+        var emulator: String { stateScope.emulatorTag }
+
+        init(romId: Int, stateScope: StateCoreScope, batteryFileName: String, platformSlug: String? = nil) {
             self.romId = romId
-            self.emulator = emulator
+            self.stateScope = stateScope
             self.batteryFileName = batteryFileName
             self.platformSlug = platformSlug
         }
@@ -63,7 +66,7 @@ final class CloudSaveSyncService {
         uploadStateUseCase: PUploadStateUseCase,
         updateStateUseCase: PUpdateStateUseCase,
         downloadStateUseCase: PDownloadStateUseCase,
-        settings: PCloudSaveSyncSettings = CloudSaveSyncSettings.shared,
+        settings: PCloudSaveSyncSettings? = nil,
         recordSyncUseCase: PRecordSyncUseCase? = nil,
         recordRunUseCase: PRecordSaveSyncRunUseCase? = nil,
         apiClient: PRommAPIClient,
@@ -74,7 +77,7 @@ final class CloudSaveSyncService {
         self.listSavesUseCase = listSavesUseCase
         self.uploadSaveUseCase = uploadSaveUseCase
         self.updateSaveUseCase = updateSaveUseCase
-        self.settings = settings
+        self.settings = settings ?? CloudSaveSyncSettings.shared
         self.recordSyncUseCase = recordSyncUseCase ?? RecordSyncUseCase(store: CloudSaveSyncSettings.shared)
         self.recordRunUseCase = recordRunUseCase ?? RecordSaveSyncRunUseCase(store: CloudSaveSyncSettings.shared)
         self.apiClient = apiClient
@@ -200,7 +203,7 @@ final class CloudSaveSyncService {
                   !data.isEmpty else { continue }
             result.append(ClientSaveState(
                 romId: config.romId,
-                fileName: StateSlots.fileName(slot: entry.slot),
+                fileName: config.stateScope.fileName(slot: entry.slot),
                 slot: String(entry.slot),
                 emulator: config.emulator,
                 contentHash: SaveContentHash.of(data),
@@ -321,7 +324,7 @@ final class CloudSaveSyncService {
     }
 
     private func pullStates() async {
-        let outcomes = await stateSyncCoordinator.syncStates(romId: config.romId, mode: .pullOnly)
+        let outcomes = await stateSyncCoordinator.syncStates(romId: config.romId, mode: .pullOnly, scope: config.stateScope)
         for outcome in outcomes {
             switch outcome {
             case .downloaded:
@@ -485,7 +488,7 @@ final class CloudSaveSyncService {
     /// and awaitable, so it can be driven directly (e.g. by tests) instead of
     /// only observed indirectly through its side effects.
     func pushStateAsync(slot: Int) async {
-        let outcome = await stateSyncCoordinator.syncSlot(romId: config.romId, slot: slot, emulator: config.emulator)
+        let outcome = await stateSyncCoordinator.syncSlot(romId: config.romId, slot: slot, scope: config.stateScope)
         switch outcome {
         case .uploaded, .downloaded:
             recordAutoSync()

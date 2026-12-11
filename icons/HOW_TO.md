@@ -24,4 +24,4 @@ The script will automatically:
 - **SVG files have highest priority** - they will never be replaced
 - ICO files are automatically converted to PNG (256×256)
 - All icons use Single Scale for optimal iOS rendering
-- The asset catalog is located at: `romm/romm/Assets.xcassets/platforms/`
+- The asset catalog is located at: `romm/romm/PlatformLogos.xcassets/`

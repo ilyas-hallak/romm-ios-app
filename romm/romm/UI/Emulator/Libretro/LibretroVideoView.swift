@@ -46,6 +46,24 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not implemented") }
 
+    #if os(tvOS)
+    /// Lets the player hold focus, see `LibretroGameViewController.preferredFocusEnvironments`.
+    override var canBecomeFocused: Bool { true }
+    #endif
+
+    /// The shape the core wants its picture in, `nil` until the first frame.
+    private(set) var displayAspectRatio: CGFloat?
+    /// Lets the owner resize this view to the new shape.
+    var onDisplayAspectRatioChange: (() -> Void)?
+
+    func libretroDidChangeDisplayAspectRatio(_ ratio: CGFloat) {
+        displayAspectRatio = ratio
+        // The owner now holds this view to the picture's shape, so the frame
+        // is stretched into it instead of keeping the framebuffer's pixels square.
+        layer.contentsGravity = .resize
+        onDisplayAspectRatioChange?()
+    }
+
     func libretroDidProduceFrame(
         data: UnsafeRawPointer?,
         width: UInt32,

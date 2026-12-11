@@ -2,8 +2,8 @@
 //  TVHomeViewModel.swift
 //  romm
 //
-//  Lists the platforms that have ROMs, flagging the ones a tvOS libretro core
-//  actually supports so the screen can put those first.
+//  Lists the platforms that have ROMs, flagging the ones a bundled tvOS
+//  libretro core supports so the screen can put those first.
 //
 
 import Foundation
@@ -23,9 +23,11 @@ final class TVHomeViewModel {
     private(set) var errorMessage: String?
 
     private let getPlatformsUseCase: GetPlatformsUseCase
+    private let platformCores: TVPlatformCores
 
-    init(getPlatformsUseCase: GetPlatformsUseCase) {
+    init(getPlatformsUseCase: GetPlatformsUseCase, platformCores: TVPlatformCores) {
         self.getPlatformsUseCase = getPlatformsUseCase
+        self.platformCores = platformCores
     }
 
     func load() async {
@@ -35,7 +37,7 @@ final class TVHomeViewModel {
             let platforms = try await getPlatformsUseCase.execute()
             rows = platforms
                 .filter { $0.romCount > 0 }
-                .map { TVPlatformRow(platform: $0, hasCore: PlatformSlugToLibretroCore.map($0.slug) != nil) }
+                .map { TVPlatformRow(platform: $0, hasCore: platformCores.core(forPlatformSlug: $0.slug) != nil) }
                 .sorted { $0.hasCore && !$1.hasCore }
         } catch {
             rows = []

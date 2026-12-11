@@ -34,6 +34,9 @@ final class LibretroSession: NSObject {
     /// Only PlayStation lets the player choose between the plain pad and the
     /// one with two sticks. PSP always has its stick.
     var offersAnalogSticks: Bool { core == .pcsxRearmed }
+    /// The aspect ratio preference only applies to PlayStation, every other
+    /// core is shown in its own shape.
+    var offersAspectRatioChoice: Bool { core == .pcsxRearmed }
     private var usesAnalogSticks: Bool {
         Self.usesAnalogSticks(core: core, analogSticksPreference: analogSticksPreference)
     }
@@ -107,6 +110,7 @@ final class LibretroSession: NSObject {
         #endif
         #if os(tvOS)
         self.viewController = LibretroGameViewController(
+            core: core,
             aspectRatioPreference: aspectRatioPreference,
             screenPositionPreference: screenPositionPreference
         )
@@ -117,6 +121,7 @@ final class LibretroSession: NSObject {
                 analogSticks: Self.usesAnalogSticks(core: core, analogSticksPreference: analogSticksPreference)
             ),
             gameURL: gameURL,
+            core: core,
             aspectRatioPreference: aspectRatioPreference,
             screenPositionPreference: screenPositionPreference
         )
@@ -608,32 +613,11 @@ final class LibretroSession: NSObject {
 
     // MARK: - Paths
 
-    /// Dylib-Lookup. Konvention:
-    ///   1. App-Bundle: `Frameworks/<dylibName>.framework/<dylibName>`
-    ///   2. App-Bundle: `Frameworks/<dylibName>.dylib`
-    ///   3. Documents/LibretroCores/<dylibName>.dylib  (manueller Sideload via Files-App)
     private func locateCoreDylib() throws -> String {
-        let name = core.dylibName
-
-        if let url = Bundle.main.privateFrameworksURL?
-            .appendingPathComponent("\(name).framework", isDirectory: true)
-            .appendingPathComponent(name),
-           FileManager.default.fileExists(atPath: url.path) {
-            return url.path
+        guard let path = LibretroCoreLocator.path(for: core) else {
+            throw LibretroFrontend.FrontendError.dylibNotFound(core.dylibName)
         }
-        if let url = Bundle.main.privateFrameworksURL?
-            .appendingPathComponent("\(name).dylib"),
-           FileManager.default.fileExists(atPath: url.path) {
-            return url.path
-        }
-
-        let docCandidate = documentsDirectory()
-            .appendingPathComponent("LibretroCores", isDirectory: true)
-            .appendingPathComponent("\(name).dylib")
-        if FileManager.default.fileExists(atPath: docCandidate.path) {
-            return docCandidate.path
-        }
-        throw LibretroFrontend.FrontendError.dylibNotFound(name)
+        return path
     }
 
     private func libretroSystemDirectory() -> URL {
@@ -654,6 +638,7 @@ final class LibretroSession: NSObject {
 }
 
 final class LibretroGameViewController: UIViewController {
+    private let core: LibretroCore
     private let aspectRatioPreference: PLibretroAspectRatioPreference
     private let screenPositionPreference: PEmulatorScreenPositionPreference
     let videoView = LibretroVideoView()
@@ -689,9 +674,11 @@ final class LibretroGameViewController: UIViewController {
     init(
         controllerLayout: LibretroTouchControllerView.Layout,
         gameURL: URL,
+        core: LibretroCore,
         aspectRatioPreference: PLibretroAspectRatioPreference,
         screenPositionPreference: PEmulatorScreenPositionPreference
     ) {
+        self.core = core
         self.aspectRatioPreference = aspectRatioPreference
         self.screenPositionPreference = screenPositionPreference
         self.controllerView = LibretroTouchControllerView(layout: controllerLayout)
@@ -699,9 +686,11 @@ final class LibretroGameViewController: UIViewController {
     }
     #else
     init(
+        core: LibretroCore,
         aspectRatioPreference: PLibretroAspectRatioPreference,
         screenPositionPreference: PEmulatorScreenPositionPreference
     ) {
+        self.core = core
         self.aspectRatioPreference = aspectRatioPreference
         self.screenPositionPreference = screenPositionPreference
         super.init(nibName: nil, bundle: nil)
@@ -710,16 +699,51 @@ final class LibretroGameViewController: UIViewController {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not implemented") }
 
+    private var displayRatio: CGFloat? {
+        LibretroDisplayAspect.displayRatio(
+            core: core, preference: aspectRatioPreference.psx, coreRatio: videoView.displayAspectRatio
+        )
+    }
+
     #if os(tvOS)
     /// Catches the Menu button, the Siri Remote and a game controller's own
     /// Menu button both deliver it as a `.menu` press. Not calling `super`
     /// keeps the system from treating it as "go back" / exiting the view,
     /// opening the pause menu instead.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        guard presses.contains(where: { $0.type == .menu }) else {
+        guard presses.contains(where: Self.isMenuPress) else {
             return super.pressesBegan(presses, with: event)
         }
         onMenuPressed?()
+    }
+
+    /// The system acts on the end of a Menu press, letting it through would
+    /// still dismiss a presented player.
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard presses.contains(where: Self.isMenuPress) else {
+            return super.pressesEnded(presses, with: event)
+        }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard presses.contains(where: Self.isMenuPress) else {
+            return super.pressesCancelled(presses, with: event)
+        }
+    }
+
+    /// A keyboard's Escape counts as the remote's Menu button.
+    private static func isMenuPress(_ press: UIPress) -> Bool {
+        press.type == .menu || press.key?.keyCode == .keyboardEscape
+    }
+
+    /// Presses only travel up from the focused view, so the player has to
+    /// hold focus for the Menu press to reach it.
+    override var preferredFocusEnvironments: [UIFocusEnvironment] { [videoView] }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        setNeedsFocusUpdate()
+        updateFocusIfNeeded()
     }
     #endif
 
@@ -743,6 +767,7 @@ final class LibretroGameViewController: UIViewController {
 
         videoView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(videoView)
+        videoView.onDisplayAspectRatioChange = { [weak self] in self?.applyAspectConstraints() }
         applyAspectConstraints()
 
         #if !os(tvOS)
@@ -841,9 +866,8 @@ final class LibretroGameViewController: UIViewController {
     deinit { NotificationCenter.default.removeObserver(self) }
 
     #if !os(tvOS)
-    /// Re-installs the aspect constraint for `videoView` based on the user's
-    /// preference. Only PSX (libretro) games go through this controller, so we
-    /// just read the PSX preference directly.
+    /// Re-installs the aspect constraint for `videoView`: the PlayStation
+    /// preference, else the core's own shape (see `LibretroDisplayAspect`).
     func applyAspectConstraints() {
         aspectConstraint?.isActive = false
         aspectConstraint = nil
@@ -889,7 +913,7 @@ final class LibretroGameViewController: UIViewController {
             widthLimit, heightLimit, widthFill, heightFill
         ])
 
-        if let ratio = aspectRatioPreference.psx.ratio {
+        if let ratio = displayRatio {
             let c = videoView.widthAnchor.constraint(equalTo: videoView.heightAnchor, multiplier: ratio)
             c.isActive = true
             aspectConstraint = c
@@ -944,8 +968,7 @@ final class LibretroGameViewController: UIViewController {
     }
     #else
     /// No touch overlay to carve space for and no drag-to-move on tvOS: the
-    /// video always fills the screen, centered, within the PSX aspect ratio
-    /// when one is set.
+    /// video always fills the screen, centered, in the picture's shape.
     func applyAspectConstraints() {
         aspectConstraint?.isActive = false
         aspectConstraint = nil
@@ -967,7 +990,7 @@ final class LibretroGameViewController: UIViewController {
             widthLimit, heightLimit, widthFill, heightFill
         ])
 
-        if let ratio = aspectRatioPreference.psx.ratio {
+        if let ratio = displayRatio {
             let c = videoView.widthAnchor.constraint(equalTo: videoView.heightAnchor, multiplier: ratio)
             c.isActive = true
             aspectConstraint = c

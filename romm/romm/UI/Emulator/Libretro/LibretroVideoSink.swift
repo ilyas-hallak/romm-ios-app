@@ -1,4 +1,4 @@
-import Foundation
+import CoreGraphics
 
 @MainActor
 protocol LibretroVideoSink: AnyObject {
@@ -9,4 +9,7 @@ protocol LibretroVideoSink: AnyObject {
         pitch: Int,
         pixelFormat: LibretroABI.PixelFormat
     )
+
+    /// The shape, width / height, the picture should be shown in.
+    func libretroDidChangeDisplayAspectRatio(_ ratio: CGFloat)
 }

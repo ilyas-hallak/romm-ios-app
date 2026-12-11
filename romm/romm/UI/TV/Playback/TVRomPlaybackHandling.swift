@@ -2,25 +2,36 @@
 //  TVRomPlaybackHandling.swift
 //  romm
 //
-//  The "Play" button's hook. #261 wires in the real tvOS player (core
-//  selection, controller input); this type only has to exist so the ROM
-//  detail screen can call it without depending on any player code.
+//  The ROM detail screen's "Play" hook, behind a protocol so the screen
+//  never depends on player code.
 //
 
 import Foundation
 
-protocol TVRomPlaybackHandling {
-    /// Whether this build can currently play the ROM, so the detail screen
-    /// knows whether to show the Play button at all.
-    func canPlay(rom: Rom) -> Bool
-    func play(rom: Rom)
+/// Everything the tvOS player needs to start one game.
+struct TVPlayback: Identifiable {
+    let id = UUID()
+    let romFileURL: URL
+    let romId: Int
+    let core: LibretroCore
+    let cloudSync: CloudSaveSyncService?
 }
 
-/// Stands in until #261 lands. Reports every ROM as unplayable, so the
-/// detail screen hides Play rather than offering a button that does nothing.
-final class UnavailableTVRomPlaybackHandler: TVRomPlaybackHandling {
-    func canPlay(rom: Rom) -> Bool { false }
-    func play(rom: Rom) {
-        Logger.ui.info("Play requested for ROM \(rom.id) before a tvOS player is wired up")
+enum TVPlaybackError: LocalizedError {
+    case noCore
+
+    var errorDescription: String? {
+        switch self {
+        case .noCore: return String(localized: "This platform can't be played on Apple TV yet.")
+        }
     }
+}
+
+@MainActor
+protocol TVRomPlaybackHandling {
+    /// Whether the ROM's files are on this device.
+    func isDownloaded(rom: Rom) -> Bool
+    /// Downloaded, and a core for its platform ships with this build.
+    func canPlay(rom: Rom) -> Bool
+    func makePlayback(rom: Rom) throws -> TVPlayback
 }

@@ -5,12 +5,18 @@ import Foundation
 /// landing in the same slot no matter which path put it there.
 enum StateSlots {
 
-    static func fileName(slot: Int) -> String { "slot\(slot).state" }
+    /// `slotN.state`, or `slotN.<qualifier>.state` for a core that must not
+    /// share a server row with the plain name (see `StateCoreScope`).
+    static func fileName(slot: Int, qualifier: String? = nil) -> String {
+        guard let qualifier else { return "slot\(slot).state" }
+        return "slot\(slot).\(qualifier).state"
+    }
 
-    /// Parses `slotN.state` (or `slotN.*`) back to slot index `N`.
+    /// Parses `slotN.state`, `slotN.<qualifier>.state` (or `slotN.*`) back to
+    /// slot index `N`.
     static func slot(fromFileName name: String) -> Int? {
-        let stem = (name as NSString).deletingPathExtension
-        guard stem.hasPrefix("slot") else { return nil }
+        guard let stem = name.split(separator: ".", omittingEmptySubsequences: false).first,
+              stem.hasPrefix("slot") else { return nil }
         return Int(stem.dropFirst("slot".count))
     }
 
