@@ -2,16 +2,31 @@ import Foundation
 import Testing
 @testable import romm
 
+/// Writes the fake ROM's file to a real, unique temp directory for
+/// `downloadedIds`, so `isDownloaded`/`canPlay` can actually check for it on
+/// disk the same way the real `LocalROMRepository` layout does. Toggle
+/// `missingFileIds` to model tvOS purging the game's bytes while its
+/// `.metadata.json` (what `getDownloadedROM` alone reflects) stays behind.
 private final class FakeDownloadedROMs: PGetDownloadedROMUseCase {
     var downloadedIds: Set<Int> = []
+    var missingFileIds: Set<Int> = []
+    let baseURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
     func execute(romId: Int) throws -> ResolvedDownloadedROM {
         guard downloadedIds.contains(romId) else { throw GetDownloadedROMError.notDownloaded }
+        let fileName = "Test ROM.cue"
+        let localDirectory = "PlayStation/Test ROM"
         let rom = DownloadedROM(
             id: romId, name: "Test ROM", platformName: "PlayStation", platformSlug: "psx",
-            downloadedAt: Date(), totalSizeBytes: 0, localDirectory: "", files: [], urlCover: nil
+            downloadedAt: Date(), totalSizeBytes: 0, localDirectory: localDirectory,
+            files: [DownloadedROMFile(fileName: fileName, fileSizeBytes: 0)], urlCover: nil
         )
-        return ResolvedDownloadedROM(rom: rom, baseURL: URL(fileURLWithPath: "/tmp/roms"))
+        if !missingFileIds.contains(romId) {
+            let directory = baseURL.appendingPathComponent(localDirectory, isDirectory: true)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: directory.appendingPathComponent(fileName).path, contents: Data())
+        }
+        return ResolvedDownloadedROM(rom: rom, baseURL: baseURL)
     }
 }
 
@@ -59,6 +74,17 @@ struct TVLibretroPlaybackHandlerTests {
     }
 
     @Test func aRomThatIsNotOnTheDeviceCannotBePlayed() {
+        let handler = makeHandler()
+        #expect(!handler.isDownloaded(rom: rom()))
+        #expect(!handler.canPlay(rom: rom()))
+    }
+
+    /// tvOS can purge a game's cached file while its `.metadata.json` stays
+    /// behind; `GetDownloadedROMUseCase` alone would still report it as
+    /// downloaded, so `isDownloaded`/`canPlay` must check the file itself.
+    @Test func aRomWhoseFileWasPurgedByTheSystemIsNotConsideredDownloaded() {
+        downloaded.downloadedIds = [1]
+        downloaded.missingFileIds = [1]
         let handler = makeHandler()
         #expect(!handler.isDownloaded(rom: rom()))
         #expect(!handler.canPlay(rom: rom()))

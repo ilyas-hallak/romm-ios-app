@@ -50,7 +50,6 @@ struct TVTabView: View {
             }
         }
         .background(RommColors.background)
-        .preferredColorScheme(.dark)
     }
 
     private var accountLabel: String? {

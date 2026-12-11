@@ -21,11 +21,16 @@ struct TVRootView: View {
     }
 
     var body: some View {
-        if session.isPaired {
-            TVTabView(dependencies: dependencies, onLogOut: { session.logOut() })
-        } else {
-            TVPairingView(viewModel: makePairingViewModel())
+        Group {
+            if session.isPaired {
+                TVTabView(dependencies: dependencies, onLogOut: { session.logOut() })
+            } else {
+                TVPairingView(viewModel: makePairingViewModel())
+            }
         }
+        // tvOS is always dark, before and after pairing, regardless of the
+        // system appearance.
+        .preferredColorScheme(.dark)
     }
 
     private func makePairingViewModel() -> TVPairingViewModel {

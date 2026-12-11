@@ -33,7 +33,14 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
     }
 
     func isDownloaded(rom: Rom) -> Bool {
-        (try? getDownloadedROM.execute(romId: rom.id)) != nil
+        // The metadata record alone isn't enough: tvOS can purge the actual
+        // game file from the cache while leaving `.metadata.json` behind, and
+        // `GetDownloadedROMUseCase` only checks the metadata.
+        guard let resolved = try? getDownloadedROM.execute(romId: rom.id) else { return false }
+        let romDirectory = resolved.baseURL.appendingPathComponent(resolved.rom.localDirectory, isDirectory: true)
+        return resolved.rom.files.contains { file in
+            FileManager.default.fileExists(atPath: romDirectory.appendingPathComponent(file.fileName).path)
+        }
     }
 
     func canPlay(rom: Rom) -> Bool {
