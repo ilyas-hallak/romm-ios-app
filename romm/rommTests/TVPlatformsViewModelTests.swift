@@ -1,0 +1,83 @@
+//
+//  TVPlatformsViewModelTests.swift
+//  rommTests
+//
+//  Covers TVPlatformsViewModel.load(): empty platforms are filtered out,
+//  platforms with a bundled core sort first, and a failing request clears
+//  the list and sets an error message.
+//
+
+import Testing
+import Foundation
+@testable import romm
+
+@MainActor
+struct TVPlatformsViewModelTests {
+
+    private func makeViewModel(
+        platforms: FakePlatformsRepository = FakePlatformsRepository(),
+        availability: FakePlatformsCoreAvailability = FakePlatformsCoreAvailability()
+    ) -> TVPlatformsViewModel {
+        TVPlatformsViewModel(
+            getPlatformsUseCase: GetPlatformsUseCase(platformsRepository: platforms),
+            platformCores: TVPlatformCores(availability: availability)
+        )
+    }
+
+    @Test func loadFiltersEmptyPlatformsAndSortsCoresFirst() async {
+        let platforms = FakePlatformsRepository()
+        platforms.platforms = [
+            Platform(id: 1, name: "Game Boy", slug: "gb", romCount: 12),
+            Platform(id: 2, name: "No ROMs Yet", slug: "empty", romCount: 0),
+            Platform(id: 3, name: "No Core", slug: "no-core-slug", romCount: 3)
+        ]
+        let availability = FakePlatformsCoreAvailability()
+        availability.availableCores = [.gambatte]
+        let viewModel = makeViewModel(platforms: platforms, availability: availability)
+
+        await viewModel.load()
+
+        #expect(viewModel.rows.map(\.platform.id) == [1, 3])
+        #expect(viewModel.rows.first?.hasCore == true)
+        #expect(viewModel.rows.last?.hasCore == false)
+        #expect(viewModel.isLoading == false)
+        #expect(viewModel.errorMessage == nil)
+    }
+
+    @Test func loadClearsRowsAndSetsAnErrorWhenTheRequestFails() async {
+        let platforms = FakePlatformsRepository()
+        platforms.errorToThrow = FakePlatformsError()
+        let viewModel = makeViewModel(platforms: platforms)
+
+        await viewModel.load()
+
+        #expect(viewModel.rows.isEmpty)
+        #expect(viewModel.isLoading == false)
+        #expect(viewModel.errorMessage != nil)
+    }
+}
+
+// MARK: - Test doubles
+
+private struct FakePlatformsError: Error {}
+
+private final class FakePlatformsRepository: PPlatformsRepository, @unchecked Sendable {
+    var platforms: [Platform] = []
+    var errorToThrow: Error?
+
+    func getPlatforms() async throws -> [Platform] {
+        if let errorToThrow {
+            throw errorToThrow
+        }
+        return platforms
+    }
+
+    func addPlatform(name: String, slug: String) async throws -> Platform { fatalError("not used in these tests") }
+    func deletePlatform(id: Int) async throws { fatalError("not used in these tests") }
+}
+
+private final class FakePlatformsCoreAvailability: PLibretroCoreAvailability, @unchecked Sendable {
+    var availableCores: Set<LibretroCore> = []
+
+    func isAvailable(_ core: LibretroCore) -> Bool { availableCores.contains(core) }
+}

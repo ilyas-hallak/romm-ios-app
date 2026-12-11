@@ -10,12 +10,6 @@
 import Foundation
 import Observation
 
-struct TVPlatformRow: Identifiable, Equatable {
-    let platform: Platform
-    let hasCore: Bool
-    var id: Int { platform.id }
-}
-
 @Observable
 @MainActor
 final class TVHomeViewModel {

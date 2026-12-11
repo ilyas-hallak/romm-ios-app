@@ -2,8 +2,9 @@
 //  TVTabView.swift
 //  romm-tv
 //
-//  Top tab bar shown once this Apple TV is paired: Home, Downloads, Settings,
-//  each its own NavigationStack so pushes on one tab don't affect the others.
+//  Top tab bar shown once this Apple TV is paired: Home, Platforms,
+//  Downloads, Settings, each its own NavigationStack so pushes on one tab
+//  don't affect the others.
 //
 
 import SwiftUI
@@ -23,6 +24,18 @@ struct TVTabView: View {
                             getRecommendationsUseCase: dependencies.makeGetRecommendationsUseCase(),
                             platformCores: dependencies.platformCores,
                             localROMRepository: dependencies.localROMRepository
+                        ),
+                        dependencies: dependencies
+                    )
+                }
+            }
+
+            Tab("Platforms", systemImage: "square.grid.2x2") {
+                NavigationStack {
+                    TVPlatformsView(
+                        viewModel: TVPlatformsViewModel(
+                            getPlatformsUseCase: dependencies.makeGetPlatformsUseCase(),
+                            platformCores: dependencies.platformCores
                         ),
                         dependencies: dependencies
                     )
