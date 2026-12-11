@@ -2,8 +2,16 @@
 # Fetches a tvOS libretro core from the libretro buildbot and wraps it as
 # Vendor/Libretro/<core>_libretro_tvos.xcframework.
 #
-# Usage: scripts/fetch-tvos-core.sh <core> [sha256]
+# Usage: scripts/fetch-tvos-core.sh <core> [sha256] [remote_name]
 #   scripts/fetch-tvos-core.sh pcsx_rearmed
+#
+# Most cores are published as "<core>_libretro_tvos.dylib.zip". A few, like
+# mgba, ship without the "_tvos" suffix in their file name; pass the actual
+# remote stem as the third argument for those, e.g.:
+#   scripts/fetch-tvos-core.sh mgba "" mgba_libretro
+# The local output is always named "<core>_libretro_tvos", whatever the
+# remote name was, so the app's lookup convention (LibretroCore.dylibName)
+# stays uniform across cores.
 #
 # The buildbot only keeps "latest", so record the date and hash this prints in
 # Vendor/Libretro/README.md. Passing the hash makes the script refuse any other
@@ -15,10 +23,11 @@
 # silicon, never shipped.
 set -euo pipefail
 
-CORE="${1:?usage: $0 <core> [sha256]}"
+CORE="${1:?usage: $0 <core> [sha256] [remote_name]}"
 EXPECTED_SHA="${2:-}"
 NAME="${CORE}_libretro_tvos"
-URL="https://buildbot.libretro.com/nightly/apple/tvos-arm64/latest/${NAME}.dylib.zip"
+REMOTE_NAME="${3:-$NAME}"
+URL="https://buildbot.libretro.com/nightly/apple/tvos-arm64/latest/${REMOTE_NAME}.dylib.zip"
 MIN_OS="18.0"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -44,7 +53,7 @@ make_framework() {
     local framework="$WORK/$1/${NAME}.framework"
     mkdir -p "$framework"
     xcrun vtool -set-build-version "$2" "$MIN_OS" "$MIN_OS" -replace \
-        -output "$framework/$NAME" "$WORK/${NAME}.dylib"
+        -output "$framework/$NAME" "$WORK/${REMOTE_NAME}.dylib"
     install_name_tool -id "@rpath/${NAME}.framework/${NAME}" "$framework/$NAME" 2>/dev/null
     cat > "$framework/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

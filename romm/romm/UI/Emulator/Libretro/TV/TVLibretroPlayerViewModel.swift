@@ -1,0 +1,83 @@
+import Foundation
+import Observation
+
+/// Boots a `LibretroSession` for the tvOS player from an already-resolved ROM
+/// file. Deliberately independent of the full iOS dependency graph (no
+/// `PDependencyFactory`, no networking): saves and states are kept locally by
+/// themselves, and only reach the server once the caller hands in a
+/// `cloudSync` built from a real API client.
+@Observable
+@MainActor
+final class TVLibretroPlayerViewModel {
+    let core: LibretroCore
+    var errorMessage: String?
+    var session: LibretroSession?
+    var isLoading = true
+    var onMenuRequested: (() -> Void)?
+
+    private let romFileURL: URL
+    private let romId: Int
+    private let resumeSlot: Int?
+    private let cloudSync: CloudSaveSyncService?
+    private let saveStates: PEmulatorSaveStatesUseCase
+    private let aspectRatioPreference: PLibretroAspectRatioPreference
+    private let screenPositionPreference: PEmulatorScreenPositionPreference
+
+    init(
+        romFileURL: URL,
+        romId: Int,
+        core: LibretroCore,
+        resumeSlot: Int? = nil,
+        cloudSync: CloudSaveSyncService? = nil,
+        saveStates: PEmulatorSaveStatesUseCase = EmulatorSaveStatesUseCase(saveStore: LocalSaveStoreRepository()),
+        aspectRatioPreference: PLibretroAspectRatioPreference = InMemoryLibretroAspectRatioPreference(),
+        screenPositionPreference: PEmulatorScreenPositionPreference = InMemoryEmulatorScreenPositionPreference()
+    ) {
+        self.romFileURL = romFileURL
+        self.romId = romId
+        self.core = core
+        self.resumeSlot = resumeSlot
+        self.cloudSync = cloudSync
+        self.saveStates = saveStates
+        self.aspectRatioPreference = aspectRatioPreference
+        self.screenPositionPreference = screenPositionPreference
+    }
+
+    func bootstrap() {
+        isLoading = true
+        guard FileManager.default.fileExists(atPath: romFileURL.path) else {
+            errorMessage = "ROM file not found: \(romFileURL.lastPathComponent)"
+            isLoading = false
+            return
+        }
+        let s = LibretroSession(
+            gameURL: romFileURL,
+            core: core,
+            romId: romId,
+            saveStates: saveStates,
+            findROMsByFileStem: NoOpFindROMsByFileStemUseCase(),
+            aspectRatioPreference: aspectRatioPreference,
+            screenPositionPreference: screenPositionPreference,
+            cloudSync: cloudSync
+        )
+        s.onMenuRequested = { [weak self] in self?.onMenuRequested?() }
+        session = s
+        s.start(resumeSlot: resumeSlot)
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            isLoading = false
+        }
+    }
+
+    func teardown() {
+        session?.stop()
+        session = nil
+    }
+}
+
+/// tvOS never ran DeltaCore or an earlier libretro layout to migrate `.srm`
+/// files from, so there is nothing to find by file stem: every tvOS install
+/// starts fresh.
+private struct NoOpFindROMsByFileStemUseCase: PFindROMsByFileStemUseCase {
+    func execute(stem: String) throws -> Set<Int> { [] }
+}

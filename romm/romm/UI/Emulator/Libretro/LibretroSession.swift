@@ -18,12 +18,19 @@ final class LibretroSession: NSObject {
     private let frontend = LibretroFrontend.shared
 
     // MARK: - Rumble
+    // tvOS has neither a touch overlay nor controllers with a DualShock-style
+    // rumble port in scope here, so this whole corner stays iOS-only; the
+    // stubs below keep the shared call sites unchanged (see
+    // "Weichen auf Container-Ebene" in docs/tvos-durchstich.md).
+    #if !os(tvOS)
     private let rumbleOutput = RumbleOutput()
+    #endif
     /// Whether rumble is actually running for this session (switched on and a
     /// core that reports it). The in-game menu only offers the intensity when
     /// this is true, a slider that does nothing would be worse than none.
     private(set) var isRumbleActive = false
 
+    #if !os(tvOS)
     /// Only PlayStation lets the player choose between the plain pad and the
     /// one with two sticks. PSP always has its stick.
     var offersAnalogSticks: Bool { core == .pcsxRearmed }
@@ -34,6 +41,11 @@ final class LibretroSession: NSObject {
     private static func usesAnalogSticks(core: LibretroCore, analogSticksPreference: PAnalogSticksPreference?) -> Bool {
         core == .pcsxRearmed && (analogSticksPreference?.isEnabled ?? false)
     }
+    #else
+    var offersAnalogSticks: Bool { false }
+    private var usesAnalogSticks: Bool { false }
+    private static func usesAnalogSticks(core: LibretroCore, analogSticksPreference: PAnalogSticksPreference?) -> Bool { false }
+    #endif
 
     var onMenuRequested: (() -> Void)?
     /// Menu steps from player one's pad while the menu is open. The other
@@ -45,9 +57,11 @@ final class LibretroSession: NSObject {
 
     let viewController: LibretroGameViewController
 
+    #if !os(tvOS)
     /// Owned here so the display manager can hold it weakly: the target must not
     /// outlive the session it paints from.
     private var externalRenderTarget: LibretroExternalRenderTarget?
+    #endif
 
     // MARK: - Physical controller input bridges
     /// One bridge per libretro player, built once and re-pointed as controllers
@@ -55,8 +69,10 @@ final class LibretroSession: NSObject {
     private let controllerInputs: [LibretroControllerInput]
     /// The controller wired to each bridge, in player order.
     private var attachedControllers: [GCController?]
+    #if !os(tvOS)
     /// Whether a phone on the network is playing as the second player.
     private var hasRemotePad = false
+    #endif
     private var isStopped = false
     /// Flushing before the stored save reached the core would treat whatever
     /// file is lying around as this game's progress.
@@ -86,7 +102,15 @@ final class LibretroSession: NSObject {
         self.rumblePreference = rumblePreference
         self.analogSticksPreference = analogSticksPreference
         self.cloudSync = cloudSync
+        #if !os(tvOS)
         self.externalRenderTarget = nil
+        #endif
+        #if os(tvOS)
+        self.viewController = LibretroGameViewController(
+            aspectRatioPreference: aspectRatioPreference,
+            screenPositionPreference: screenPositionPreference
+        )
+        #else
         self.viewController = LibretroGameViewController(
             controllerLayout: .forCore(
                 core,
@@ -96,6 +120,7 @@ final class LibretroSession: NSObject {
             aspectRatioPreference: aspectRatioPreference,
             screenPositionPreference: screenPositionPreference
         )
+        #endif
         // The bridges must be created before super.init() because stored
         // properties must be initialised before the instance escapes.
         // onMenuRequested is wired after super.init() once self is available.
@@ -109,12 +134,21 @@ final class LibretroSession: NSObject {
         }
         self.attachedControllers = Array(repeating: nil, count: LibretroFrontend.maxPlayers)
         super.init()
+        #if os(tvOS)
+        // No touch overlay to tap on tvOS: the pause menu opens from the
+        // system Menu button / the controller's own Menu button instead, both
+        // of which arrive as a `.menu` press on the container view controller.
+        self.viewController.onMenuPressed = { [weak self] in
+            self?.onMenuRequested?()
+        }
+        #else
         self.viewController.controllerView.onMenuTapped = { [weak self] in
             self?.onMenuRequested?()
         }
         self.viewController.onControlsHiddenChanged = { [weak self] hidden in
             self?.onControlsHiddenChanged?(hidden)
         }
+        #endif
 
         // Forward menu requests from the optional controller shortcut combo.
         // Only from player one: a second player pressing their own combo would
@@ -128,7 +162,9 @@ final class LibretroSession: NSObject {
 
         // Wire connect/disconnect so the input bridge stays in sync.
         var names: [NSNotification.Name] = [.GCControllerDidConnect, .GCControllerDidDisconnect]
-        #if DEBUG
+        #if DEBUG && !os(tvOS)
+        // Lets the simulator's debug controller toggle (iOS only) exercise
+        // this path without a real controller attached.
         names.append(.emulatorSimulatedControllerChanged)
         #endif
         for name in names {
@@ -155,11 +191,14 @@ final class LibretroSession: NSObject {
         let videoView = viewController.videoView
         frontend.videoSink = videoView
 
+        #if !os(tvOS)
         // Feed an external display the same frames. The manager decides when,
-        // this only says how.
+        // this only says how. Meaningless on tvOS: the device this code runs
+        // on already is the TV.
         let target = LibretroExternalRenderTarget(videoView: videoView)
         externalRenderTarget = target
         ExternalDisplayManager.shared.setRenderTarget(target)
+        #endif
 
         Task { [weak self] in
             guard let self else { return }
@@ -168,9 +207,13 @@ final class LibretroSession: NSObject {
             guard !self.isStopped else { return }
             self.stageBatteryForCore()
             self.startCore()
+            #if !os(tvOS)
             // After the core is up: port two is a call into it, and a pad that
-            // joined before the game started still has to be picked up.
+            // joined before the game started still has to be picked up. Phone
+            // as Controller is an iOS-only feature (it pairs an iPhone to a TV
+            // session), out of scope here.
             SecondControllerManager.shared.setInput(self)
+            #endif
             guard let slot = resumeSlot else { return }
             // Give the core a few frames so its serialize size is initialized,
             // then load while paused.
@@ -290,12 +333,17 @@ final class LibretroSession: NSObject {
                 PPSSPPAssetsInstaller.installIfNeeded(into: systemDirURL)
             }
 
+            #if !os(tvOS)
             // pcsx_rearmed only reports rumble on a DualShock port, and that port
             // also changes what the core expects from us. The preference is read
             // once here, never per frame.
             let preference = rumblePreference
             let rumbleActive = (preference?.isEnabled ?? false) && core == .pcsxRearmed
             let portDevice = Self.playerOneDevice(rumble: rumbleActive, analogSticks: usesAnalogSticks)
+            #else
+            // No rumble port and no analog-stick toggle in scope on tvOS.
+            let portDevice = LibretroABI.DEVICE_JOYPAD
+            #endif
 
             try frontend.load(
                 corePath: corePath,
@@ -306,6 +354,7 @@ final class LibretroSession: NSObject {
                 portDevice: portDevice
             )
 
+            #if !os(tvOS)
             // Only after the core is up, so a failed load leaves no haptics
             // engine running and no hook dangling on the shared frontend. The
             // hook just has to be in place before the first frame runs.
@@ -319,6 +368,7 @@ final class LibretroSession: NSObject {
                 }
                 print("[Libretro] rumble enabled (\(preference.intensity.rawValue))")
             }
+            #endif
 
             switchPadToAnalogIfNeeded()
             frontend.startRunLoop()
@@ -349,12 +399,14 @@ final class LibretroSession: NSObject {
         controllerInputs.forEach { $0.isNavigatingMenu = false }
     }
 
+    #if !os(tvOS)
     /// Re-applies the hidden-video state on returning to the foreground.
     /// A background trip can rebuild the external display scene without
     /// `isActive` changing, so waiting for that publisher alone is not enough.
     func updatePhoneVideoVisibility() {
         viewController.updatePhoneVideoVisibility()
     }
+    #endif
 
     // MARK: - Physical controller input
 
@@ -371,28 +423,42 @@ final class LibretroSession: NSObject {
             input.detach(from: attachedControllers[player])
             attachedControllers[player] = nil
         }
+        #if !os(tvOS)
         // Back to the device haptics until a controller shows up again.
         rumbleOutput.attach(controller: nil)
+        #endif
     }
 
     /// Hands out the players in the order the system lists the controllers, so
-    /// a second pad joins as player two.
+    /// a second pad joins as player two. Filtered to controllers that actually
+    /// have an extended gamepad profile: on tvOS the Siri Remote shows up as a
+    /// `GCController` too (micro gamepad only), and must not steal a player
+    /// slot from a real pad — it only ever drives menu navigation, which the
+    /// system's own focus engine already gives it for free.
     private func attachConnectedControllers() {
-        let controllers = GCController.controllers().prefix(LibretroFrontend.maxPlayers)
+        let controllers = GCController.controllers()
+            .filter { $0.extendedGamepad != nil }
+            .prefix(LibretroFrontend.maxPlayers)
         for (player, controller) in controllers.enumerated() {
             attachedControllers[player] = controller
             controllerInputs[player].attach(to: controller)
             print("[Libretro] controller attached as player \(player + 1): \(controller.vendorName ?? "unknown")")
         }
+        #if !os(tvOS)
         // Rumble follows whoever holds player one.
         rumbleOutput.attach(controller: attachedControllers.first ?? nil)
+        #endif
         updateSecondPlayerPort()
     }
 
     /// Plugs port two in or out, from whichever of the two second players is
-    /// there: another gamepad, or a phone on the network.
+    /// there: another gamepad, or (iOS only) a phone on the network.
     private func updateSecondPlayerPort() {
+        #if os(tvOS)
+        frontend.setSecondPlayerConnected(attachedControllers[1] != nil)
+        #else
         frontend.setSecondPlayerConnected(hasRemotePad || attachedControllers[Self.remotePadPlayer] != nil)
+        #endif
     }
 
     func reloadAspectRatio() {
@@ -408,6 +474,7 @@ final class LibretroSession: NSObject {
         }
     }
 
+    #if !os(tvOS)
     /// Picks up the analog stick switch from the in-game menu, live: the touch
     /// layout changes and the core gets the matching pad in port one.
     func reloadAnalogSticks() {
@@ -423,6 +490,7 @@ final class LibretroSession: NSObject {
             frontend.requestDualShockMode(analog: false)
         }
     }
+    #endif
 
     /// Needed after every load and pad swap: both leave the DualShock in
     /// whatever mode the core or the save state brings, mostly digital.
@@ -437,6 +505,7 @@ final class LibretroSession: NSObject {
         rumble || analogSticks ? LibretroABI.DEVICE_PSE_DUALSHOCK : LibretroABI.DEVICE_JOYPAD
     }
 
+    #if !os(tvOS)
     /// Picks up an intensity changed from the in-game menu, live. Only the
     /// scale is re-read: the on/off switch decides the controller port at load
     /// time and cannot be flipped while the core is running.
@@ -444,21 +513,28 @@ final class LibretroSession: NSObject {
         guard isRumbleActive, let preference = rumblePreference else { return }
         rumbleOutput.scale = preference.intensity.scale
     }
+    #endif
 
     func stop() {
         isStopped = true
         // Detach both input sides before tearing down the frontend so their
         // button-lifting runs while it is still live.
+        #if !os(tvOS)
         SecondControllerManager.shared.setInput(nil)
+        #endif
         detachControllers()
         // Unwire both sinks BEFORE tearing down the core: pcsx_rearmed can emit a
         // final video frame during retro_unload_game / retro_deinit, and after
         // dlclose() any CGImage backed by core memory would crash on render.
+        #if !os(tvOS)
         ExternalDisplayManager.shared.setRenderTarget(nil)
         externalRenderTarget = nil
+        #endif
         frontend.videoSink = nil
         frontend.stop()
+        #if !os(tvOS)
         rumbleOutput.stop()
+        #endif
         isRumbleActive = false
         flushBatteryFromSaveDir(pushesUnchanged: true)
     }
@@ -578,15 +654,22 @@ final class LibretroSession: NSObject {
 }
 
 final class LibretroGameViewController: UIViewController {
-    private let gameURL: URL
     private let aspectRatioPreference: PLibretroAspectRatioPreference
     private let screenPositionPreference: PEmulatorScreenPositionPreference
     let videoView = LibretroVideoView()
+    #if !os(tvOS)
     let controllerView: LibretroTouchControllerView
     var onControlsHiddenChanged: ((Bool) -> Void)?
     private var controlsHidden = false
+    #else
+    /// Fired by a `.menu` press, be it the Siri Remote or a game controller's
+    /// own Menu button: there is no touch overlay to tap on tvOS, so this is
+    /// the only way into the pause menu.
+    var onMenuPressed: (() -> Void)?
+    #endif
     private let errorLabel = UILabel()
     private var aspectConstraint: NSLayoutConstraint?
+    #if !os(tvOS)
     /// Top-anchor constraint used to slide the video within the safe area when
     /// custom placement is active. Its constant is recomputed each layout pass.
     private var verticalConstraint: NSLayoutConstraint?
@@ -609,19 +692,42 @@ final class LibretroGameViewController: UIViewController {
         aspectRatioPreference: PLibretroAspectRatioPreference,
         screenPositionPreference: PEmulatorScreenPositionPreference
     ) {
-        self.gameURL = gameURL
         self.aspectRatioPreference = aspectRatioPreference
         self.screenPositionPreference = screenPositionPreference
         self.controllerView = LibretroTouchControllerView(layout: controllerLayout)
         super.init(nibName: nil, bundle: nil)
     }
+    #else
+    init(
+        aspectRatioPreference: PLibretroAspectRatioPreference,
+        screenPositionPreference: PEmulatorScreenPositionPreference
+    ) {
+        self.aspectRatioPreference = aspectRatioPreference
+        self.screenPositionPreference = screenPositionPreference
+        super.init(nibName: nil, bundle: nil)
+    }
+    #endif
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not implemented") }
+
+    #if os(tvOS)
+    /// Catches the Menu button, the Siri Remote and a game controller's own
+    /// Menu button both deliver it as a `.menu` press. Not calling `super`
+    /// keeps the system from treating it as "go back" / exiting the view,
+    /// opening the pause menu instead.
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard presses.contains(where: { $0.type == .menu }) else {
+            return super.pressesBegan(presses, with: event)
+        }
+        onMenuPressed?()
+    }
+    #endif
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
 
+        #if !os(tvOS)
         // Re-apply placement + control visibility when a physical controller
         // connects/disconnects, live during a session.
         var connectionNames: [NSNotification.Name] = [.GCControllerDidConnect, .GCControllerDidDisconnect]
@@ -633,10 +739,13 @@ final class LibretroGameViewController: UIViewController {
                 self, selector: #selector(controllerConnectionChanged), name: name, object: nil
             )
         }
+        #endif
 
         videoView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(videoView)
         applyAspectConstraints()
+
+        #if !os(tvOS)
         view.addGestureRecognizer(screenPanRecognizer)
 
         controllerView.translatesAutoresizingMaskIntoConstraints = false
@@ -648,6 +757,7 @@ final class LibretroGameViewController: UIViewController {
             controllerView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         updateControlsVisibility()
+        #endif
 
         errorLabel.numberOfLines = 0
         errorLabel.textColor = .systemRed
@@ -669,6 +779,7 @@ final class LibretroGameViewController: UIViewController {
         errorLabel.isHidden = false
     }
 
+    #if !os(tvOS)
     override func viewWillTransition(
         to size: CGSize,
         with coordinator: UIViewControllerTransitionCoordinator
@@ -681,14 +792,18 @@ final class LibretroGameViewController: UIViewController {
             self?.applyAspectConstraints()
         })
     }
+    #endif
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         // Pick up changes made from settings while paused in the menu overlay.
         applyAspectConstraints()
+        #if !os(tvOS)
         updateControlsVisibility()
+        #endif
     }
 
+    #if !os(tvOS)
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         updateVerticalOffsetConstant()
@@ -721,9 +836,11 @@ final class LibretroGameViewController: UIViewController {
     func updatePhoneVideoVisibility() {
         videoView.isHidden = ExternalDisplayManager.shared.isPhoneVideoHidden(areTouchControlsHidden: controlsHidden)
     }
+    #endif
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
+    #if !os(tvOS)
     /// Re-installs the aspect constraint for `videoView` based on the user's
     /// preference. Only PSX (libretro) games go through this controller, so we
     /// just read the PSX preference directly.
@@ -825,9 +942,46 @@ final class LibretroGameViewController: UIViewController {
             top.constant = target
         }
     }
+    #else
+    /// No touch overlay to carve space for and no drag-to-move on tvOS: the
+    /// video always fills the screen, centered, within the PSX aspect ratio
+    /// when one is set.
+    func applyAspectConstraints() {
+        aspectConstraint?.isActive = false
+        aspectConstraint = nil
+
+        view.constraints
+            .filter { ($0.firstItem as? UIView) === videoView || ($0.secondItem as? UIView) === videoView }
+            .forEach { view.removeConstraint($0) }
+
+        let widthLimit = videoView.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor)
+        let widthFill = videoView.widthAnchor.constraint(equalTo: view.widthAnchor)
+        widthFill.priority = .defaultHigh
+        let heightLimit = videoView.heightAnchor.constraint(lessThanOrEqualTo: view.heightAnchor)
+        let heightFill = videoView.heightAnchor.constraint(equalTo: view.heightAnchor)
+        heightFill.priority = .defaultHigh
+
+        NSLayoutConstraint.activate([
+            videoView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            videoView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            widthLimit, heightLimit, widthFill, heightFill
+        ])
+
+        if let ratio = aspectRatioPreference.psx.ratio {
+            let c = videoView.widthAnchor.constraint(equalTo: videoView.heightAnchor, multiplier: ratio)
+            c.isActive = true
+            aspectConstraint = c
+        }
+
+        view.layoutIfNeeded()
+    }
+    #endif
 }
 
+#if !os(tvOS)
 // MARK: - Second player over the network
+// Phone as Controller pairs an iPhone to a TV session; tvOS has no iPhone to
+// pair with itself, so this whole mechanism is iOS-only.
 
 extension LibretroSession: PSecondPlayerInput {
 
@@ -841,3 +995,4 @@ extension LibretroSession: PSecondPlayerInput {
         frontend.setButton(button.libretroButton, pressed: pressed, player: Self.remotePadPlayer)
     }
 }
+#endif
