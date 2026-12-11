@@ -366,6 +366,15 @@
 				UI/Settings/ControllerSkins/SkinChoicesSheet.swift,
 				UI/Settings/ExternalDisplaySettingsView.swift,
 				UI/Settings/SecondController/SecondControllerSettingsView.swift,
+				UI/TV/Home/TVHomeView.swift,
+				UI/TV/Home/TVHomeViewModel.swift,
+				UI/TV/Library/TVPlatformLibraryView.swift,
+				UI/TV/Pairing/QRCodeView.swift,
+				UI/TV/Pairing/TVPairingView.swift,
+				UI/TV/RomDetail/TVRomDetailView.swift,
+				UI/TV/Settings/TVSettingsView.swift,
+				UI/TV/Shared/TVCoverImage.swift,
+				UI/TV/TVRootView.swift,
 			);
 			target = 44C746D77B0B1B8B8A265368 /* romm-AppStore */;
 		};
@@ -374,6 +383,14 @@
 			membershipExceptions = (
 				Info-AppStore.plist,
 				Info.plist,
+				UI/TV/Home/TVHomeView.swift,
+				UI/TV/Library/TVPlatformLibraryView.swift,
+				UI/TV/Pairing/QRCodeView.swift,
+				UI/TV/Pairing/TVPairingView.swift,
+				UI/TV/RomDetail/TVRomDetailView.swift,
+				UI/TV/Settings/TVSettingsView.swift,
+				UI/TV/Shared/TVCoverImage.swift,
+				UI/TV/TVRootView.swift,
 			);
 			target = 5DA7E41F2E43D870003680D9 /* romm */;
 		};

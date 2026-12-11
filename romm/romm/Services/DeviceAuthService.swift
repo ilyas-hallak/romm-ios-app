@@ -12,7 +12,15 @@
 import Foundation
 import UIKit
 
-final class DeviceAuthService {
+/// What a pairing screen needs from the device-authorization flow, so it can
+/// be driven by a fake in tests instead of a real server.
+protocol PDeviceAuthService {
+    func initPairing(serverURL: String, scopes: [String]) async throws -> DeviceAuthInitResponse
+    func verificationURL(serverURL: String, init response: DeviceAuthInitResponse) -> URL?
+    func pollForToken(serverURL: String, init response: DeviceAuthInitResponse) async throws -> DeviceAuthTokenResponse
+}
+
+final class DeviceAuthService: PDeviceAuthService {
 
     private let logger = Logger.auth
 

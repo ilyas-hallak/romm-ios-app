@@ -9,28 +9,11 @@ struct RommTVApp: App {
                 CoreSpikeView()
                     .ignoresSafeArea()
             } else {
-                HomePlaceholder()
+                TVRootView()
             }
             #else
-            HomePlaceholder()
+            TVRootView()
             #endif
-        }
-    }
-}
-
-private struct HomePlaceholder: View {
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 40) {
-                Text("RomM")
-                    .font(.title)
-                #if DEBUG
-                NavigationLink("Core Spike") {
-                    CoreSpikeView()
-                        .ignoresSafeArea()
-                }
-                #endif
-            }
         }
     }
 }

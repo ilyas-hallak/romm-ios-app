@@ -1,0 +1,211 @@
+import Testing
+import Foundation
+@testable import romm
+
+@MainActor
+struct TVPairingViewModelTests {
+
+    private func makeViewModel(
+        deviceAuth: FakeDeviceAuthService = FakeDeviceAuthService(),
+        setupRepository: RecordingSetupRepository = RecordingSetupRepository()
+    ) -> (TVPairingViewModel, FakeDeviceAuthService, RecordingSetupRepository) {
+        let viewModel = TVPairingViewModel(
+            deviceAuthService: deviceAuth,
+            setupRepository: setupRepository,
+            clientTokenService: ClientTokenAuthService(keychainService: FakeKeychainService())
+        )
+        return (viewModel, deviceAuth, setupRepository)
+    }
+
+    private func makeInitResponse(userCode: String = "ABCD-1234") -> DeviceAuthInitResponse {
+        DeviceAuthInitResponse(
+            deviceCode: "device-code",
+            userCode: userCode,
+            verificationPath: "/pair/device",
+            verificationPathComplete: "/pair/device?user_code=\(userCode)",
+            expiresIn: 600,
+            interval: 5
+        )
+    }
+
+    @Test func startPairingShowsCodeAndQRLinkWhileWaiting() async {
+        let (vm, deviceAuth, _) = makeViewModel()
+        deviceAuth.initResult = .success(makeInitResponse(userCode: "WXYZ-9"))
+        deviceAuth.pollResult = .never // keep it pending so the phase doesn't move on
+
+        vm.serverURL = "https://romm.example.com"
+        await vm.startPairing()
+
+        guard case .waitingForApproval(let userCode, let verificationURL) = vm.phase else {
+            Issue.record("Expected waitingForApproval, got \(vm.phase)")
+            return
+        }
+        #expect(userCode == "WXYZ-9")
+        #expect(verificationURL == "https://romm.example.com/pair/device?user_code=WXYZ-9")
+
+        vm.cancelPairing()
+    }
+
+    @Test func startPairingSurfacesInitFailure() async {
+        let (vm, deviceAuth, _) = makeViewModel()
+        deviceAuth.initResult = .failure(DeviceAuthError.network("Server is unreachable"))
+
+        vm.serverURL = "https://romm.example.com"
+        await vm.startPairing()
+
+        #expect(vm.phase == .failed(message: "Server is unreachable"))
+    }
+
+    @Test func approvalStoresTokenAndNotifiesPaired() async {
+        let (vm, deviceAuth, setupRepository) = makeViewModel()
+        deviceAuth.initResult = .success(makeInitResponse())
+        deviceAuth.pollResult = .success(DeviceAuthTokenResponse(
+            accessToken: "rmm_abc123",
+            deviceId: "device-1",
+            scopes: ["roms.read"],
+            expiresAt: nil
+        ))
+
+        var pairedCallCount = 0
+        vm.onPaired = { pairedCallCount += 1 }
+        vm.serverURL = "https://romm.example.com"
+
+        await vm.startPairing()
+        await waitUntil { vm.phase == .paired }
+
+        #expect(vm.phase == .paired)
+        #expect(pairedCallCount == 1)
+        #expect(setupRepository.savedAuthMethod == .clientToken)
+        #expect(setupRepository.savedServerURL == "https://romm.example.com")
+    }
+
+    @Test func expiredPairingCanBeRetried() async {
+        let (vm, deviceAuth, _) = makeViewModel()
+        deviceAuth.initResult = .success(makeInitResponse())
+        deviceAuth.pollResult = .failure(DeviceAuthError.expired)
+
+        vm.serverURL = "https://romm.example.com"
+        await vm.startPairing()
+        await waitUntil {
+            if case .failed = vm.phase { return true } else { return false }
+        }
+
+        #expect(vm.phase == .failed(message: DeviceAuthError.expired.localizedDescription))
+
+        vm.retry()
+        #expect(vm.phase == .enteringServerURL)
+    }
+
+    @Test func cancelPairingStopsPollingAndGoesBackToEntry() async {
+        let (vm, deviceAuth, _) = makeViewModel()
+        deviceAuth.initResult = .success(makeInitResponse())
+        deviceAuth.pollResult = .failure(DeviceAuthError.cancelled, afterCancellableDelay: true)
+
+        vm.serverURL = "https://romm.example.com"
+        await vm.startPairing()
+        vm.cancelPairing()
+
+        #expect(vm.phase == .enteringServerURL)
+        // Give the cancelled poll task a moment to finish without clobbering the phase.
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        #expect(vm.phase == .enteringServerURL)
+    }
+
+    @Test func cannotStartPairingWithoutAServerAddress() {
+        let (vm, _, _) = makeViewModel()
+        vm.serverURL = "   "
+        #expect(vm.canStartPairing == false)
+    }
+
+    private func waitUntil(timeout: Duration = .seconds(1), _ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while !condition() && ContinuousClock.now < deadline {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+    }
+}
+
+// MARK: - Test doubles
+
+private final class FakeDeviceAuthService: PDeviceAuthService {
+    enum PollOutcome {
+        case success(DeviceAuthTokenResponse)
+        case failure(Error, afterCancellableDelay: Bool = false)
+        /// Never resolves on its own, so the view model stays in `waitingForApproval`
+        /// until the test cancels it.
+        case never
+    }
+
+    var initResult: Result<DeviceAuthInitResponse, Error> = .failure(DeviceAuthError.invalidURL)
+    var pollResult: PollOutcome = .never
+
+    func initPairing(serverURL: String, scopes: [String]) async throws -> DeviceAuthInitResponse {
+        try initResult.get()
+    }
+
+    func verificationURL(serverURL: String, init response: DeviceAuthInitResponse) -> URL? {
+        URL(string: "\(serverURL)\(response.verificationPathComplete)")
+    }
+
+    func pollForToken(serverURL: String, init response: DeviceAuthInitResponse) async throws -> DeviceAuthTokenResponse {
+        switch pollResult {
+        case .success(let token):
+            return token
+        case .failure(let error, let afterCancellableDelay):
+            if afterCancellableDelay {
+                // Mirrors the real service: a cancelled wait is reported as
+                // `DeviceAuthError.cancelled`, not a raw `CancellationError`.
+                do {
+                    try await Task.sleep(nanoseconds: 60_000_000_000)
+                } catch {
+                    throw DeviceAuthError.cancelled
+                }
+            }
+            throw error
+        case .never:
+            try await Task.sleep(nanoseconds: 60_000_000_000)
+            throw DeviceAuthError.cancelled
+        }
+    }
+}
+
+private final class RecordingSetupRepository: PSetupRepository {
+    private(set) var savedServerURL: String?
+    private(set) var savedAuthMethod: AuthMethod?
+    private var configuration: SetupConfiguration?
+
+    func saveSetupConfiguration(_ config: SetupConfiguration) throws { configuration = config }
+    func getSetupConfiguration() -> SetupConfiguration? { configuration }
+    func isSetupComplete() -> Bool { configuration != nil }
+    func clearSetupConfiguration() throws { configuration = nil }
+    func updateToken(_ token: String) throws {}
+    func updateAlternativeServerURL(_ url: String?) throws {}
+
+    func saveAndValidateConfiguration(
+        serverURL: String,
+        username: String,
+        password: String,
+        allowIncompatibleVersionLogin: Bool
+    ) async throws -> SetupConfiguration {
+        fatalError("Not used by the tvOS pairing flow")
+    }
+
+    func getAuthMethod() -> AuthMethod { savedAuthMethod ?? .classic }
+    func saveAuthMethod(_ method: AuthMethod) throws { savedAuthMethod = method }
+
+    func saveClientTokenSetup(serverURL: String, tokenName: String, version: String, allowIncompatibleVersionLogin: Bool) throws {
+        savedServerURL = serverURL
+        savedAuthMethod = .clientToken
+        configuration = SetupConfiguration(
+            serverURL: serverURL,
+            username: tokenName,
+            password: nil,
+            token: nil,
+            refreshToken: nil,
+            setupDate: Date(),
+            version: version
+        )
+    }
+
+    func clearClientTokenData() throws {}
+}
