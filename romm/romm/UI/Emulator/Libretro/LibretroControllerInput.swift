@@ -270,7 +270,9 @@ final class LibretroControllerInput {
         }
     }
 
-    private static func comboButtons(for shortcut: EmulatorMenuShortcut) -> Set<LibretroABI.JoypadButton> {
+    /// The libretro buttons that must be held together to trigger the menu
+    /// shortcut combo, for the configured `EmulatorMenuShortcut`.
+    nonisolated static func comboButtons(for shortcut: EmulatorMenuShortcut) -> Set<LibretroABI.JoypadButton> {
         switch shortcut {
         case .none: return []
         case .l3r3: return [.l3, .r3]
