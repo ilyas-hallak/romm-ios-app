@@ -16,7 +16,10 @@ class KingfisherCacheManager: ObservableObject {
     
     private let settings = ImageCacheSettings.shared
 
-    private var authModifier: CoverAuthModifier?
+    private var authModifier: AnyModifier?
+    private let coverAuth = CoverAuthStore()
+    private var tokenProvider: PTokenProvider?
+    private var credentialsObserver: NSObjectProtocol?
 
     /// Cover images are decoded at two sizes so list cells don't evict the memory cache.
     enum CoverImageTier {
@@ -346,59 +349,24 @@ class KingfisherCacheManager: ObservableObject {
     // MARK: - Auth
 
     func configureAuth(tokenProvider: PTokenProvider) {
-        let modifier = CoverAuthModifier(tokenProvider: tokenProvider)
+        self.tokenProvider = tokenProvider
+        refreshCoverAuth()
+        credentialsObserver = NotificationCenter.default.addObserver(
+            forName: .credentialsDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshCoverAuth() }
+        }
+        // Kingfisher asks from its own queue for every cover, so it only reads
+        // the snapshot instead of the main actor token provider.
+        let coverAuth = self.coverAuth
+        let modifier = AnyModifier { request in
+            coverAuth.current?.authorize(request) ?? request
+        }
         self.authModifier = modifier
         KingfisherManager.shared.defaultOptions += [.requestModifier(modifier)]
     }
-}
 
-/// Adds the auth header to cover requests for the active server. Kingfisher
-/// asks from its own queue, the token provider belongs to the main actor.
-@MainActor
-private final class CoverAuthModifier: AsyncImageDownloadRequestModifier {
-    private let tokenProvider: PTokenProvider
-
-    init(tokenProvider: PTokenProvider) {
-        self.tokenProvider = tokenProvider
-    }
-
-    nonisolated var onDownloadTaskStarted: (@Sendable (Kingfisher.DownloadTask?) -> Void)? { nil }
-
-    nonisolated func modified(for request: URLRequest) async -> URLRequest? {
-        await authorized(request)
-    }
-
-    private func authorized(_ request: URLRequest) -> URLRequest {
-        // The host is read per request: at launch there may be no server yet,
-        // and the app can switch to the alternative address at any time.
-        guard let serverURL = tokenProvider.getServerURL() else { return request }
-        var r = request
-
-        // Covers loaded before an endpoint switch still point at the old address; rebase
-        // the request onto the active one so it actually reaches a live host.
-        if let requestURL = r.url {
-            r.url = ServerURLRebaser.rebase(
-                requestURL,
-                activeBaseURL: serverURL,
-                knownBaseURLs: tokenProvider.getKnownServerURLs()
-            )
-        }
-
-        guard let serverHost = URL(string: serverURL)?.host,
-              r.url?.host == serverHost else { return r }
-        let authMethod = tokenProvider.getAuthMethod()
-        switch authMethod {
-        case .clientToken, .deviceFlow:
-            if let token = tokenProvider.getClientToken() {
-                r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            }
-        case .classic:
-            if let username = tokenProvider.getUsername(),
-               let password = tokenProvider.getPassword(),
-               let data = "\(username):\(password)".data(using: .utf8) {
-                r.setValue("Basic \(data.base64EncodedString())", forHTTPHeaderField: "Authorization")
-            }
-        }
-        return r
+    private func refreshCoverAuth() {
+        coverAuth.update(tokenProvider.flatMap(CoverAuth.current(from:)))
     }
 }

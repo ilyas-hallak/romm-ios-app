@@ -294,6 +294,7 @@ extension ClientTokenAuthService {
 
     /// Saves the client token string and its info to the Keychain.
     func saveToken(_ token: String, info: ClientTokenInfo) throws {
+        defer { NotificationCenter.default.post(name: .credentialsDidChange, object: nil) }
         do {
             try keychainService.save(key: Self.tokenKeychainKey, value: token)
         } catch {
@@ -333,6 +334,7 @@ extension ClientTokenAuthService {
 
     /// Deletes both the token and token info from the Keychain.
     func clearToken() {
+        defer { NotificationCenter.default.post(name: .credentialsDidChange, object: nil) }
         try? keychainService.delete(key: Self.tokenKeychainKey)
         try? keychainService.delete(key: Self.tokenInfoKeychainKey)
         logger.info("Client token cleared from Keychain")
