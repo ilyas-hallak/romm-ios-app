@@ -34,6 +34,10 @@ final class FakeAPIClient: PRommAPIClient {
     /// exercise the empty-list path without extra setup.
     var platformsToReturn: [PlatformSchema] = []
 
+    /// Bytes served by `downloadFirmwareContent`, and the ids it was called with.
+    var firmwareContentToReturn = Data()
+    private(set) var downloadedFirmwareIds: [Int] = []
+
     var addPlatformCallCount = 0
     var addedPlatforms: [(name: String, slug: String)] = []
     /// Id handed back by `addPlatform`, so tests can assert the new platform lands in the list.
@@ -151,7 +155,11 @@ final class FakeAPIClient: PRommAPIClient {
     }
     func deletePlatform(id: Int) async throws -> String { fatalError("not used in these tests") }
     func getPlatformFirmware(platformId: Int) async throws -> [FirmwareSchema] { fatalError("not used in these tests") }
-    func downloadFirmwareContent(id: Int, fileName: String) async throws -> Data { fatalError("not used in these tests") }
+    func downloadFirmwareContent(id: Int, fileName: String) async throws -> Data {
+        if let errorToThrow { throw errorToThrow }
+        downloadedFirmwareIds.append(id)
+        return firmwareContentToReturn
+    }
     func updateRomLastPlayed(id: Int) async throws -> RomUserSchema { fatalError("not used in these tests") }
     func makeDownloadRequest(path: String) throws -> URLRequest { fatalError("not used in these tests") }
     func makeROMContentDownloadRequest(romId: Int, fileName: String, usesLegacyContentPath: Bool) throws -> URLRequest { fatalError("not used in these tests") }

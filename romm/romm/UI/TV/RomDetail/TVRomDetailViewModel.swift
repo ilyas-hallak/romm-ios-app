@@ -70,10 +70,12 @@ final class TVRomDetailViewModel {
     }
 
     func play() {
-        do {
-            activePlayback = try playbackHandler.makePlayback(rom: rom)
-        } catch {
-            errorMessage = error.localizedDescription
+        Task {
+            do {
+                activePlayback = try await playbackHandler.makePlayback(rom: rom)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 

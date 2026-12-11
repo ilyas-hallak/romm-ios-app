@@ -26,6 +26,7 @@ final class TVDependencies {
     let sharedSignInRepository: PSharedSignInRepository
     let downloadQueueManager: DownloadQueueManager
     let platformCores = TVPlatformCores(availability: BundledLibretroCoreAvailability())
+    let biosSync: PBIOSSyncUseCase
     let playbackHandler: TVRomPlaybackHandling
     let localROMRepository: PLocalROMRepository
     let localDeviceManager = LocalDeviceManager.shared
@@ -56,11 +57,13 @@ final class TVDependencies {
         self.downloadQueueManager = DownloadQueueManager(apiClient: apiClient)
         self.localROMRepository = LocalROMRepository()
         self.getLastSyncUseCase = GetLastSyncUseCase(store: CloudSaveSyncSettings.shared)
+        self.biosSync = BIOSSyncUseCase(apiClient: apiClient, fileSystem: DefaultFileSystemService())
         let cloudSync = TVCloudSaveSyncFactory(apiClient: apiClient)
         self.playbackHandler = playbackHandler ?? TVLibretroPlaybackHandler(
             getDownloadedROM: GetDownloadedROMUseCase(localROMRepository: self.localROMRepository),
             resolveROMFile: ResolveROMFileUseCase(resolver: ROMFileResolver(fileSystem: DefaultFileSystemService())),
             platformCores: platformCores,
+            biosSync: biosSync,
             makeCloudSync: cloudSync.make,
             faceButtonPreference: faceButtonPreference
         )

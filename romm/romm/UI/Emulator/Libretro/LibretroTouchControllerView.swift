@@ -297,7 +297,8 @@ final class LibretroTouchControllerView: UIView {
             case .beetlePCEFast: return .pcEngine
             case .genesisPlusGX: return .genesis
             case .flycast: return .dreamcast
-            case .gambatte, .fceumm, .snes9x, .mgba:
+            case .gambatte, .fceumm, .snes9x, .mgba,
+                 .mednafenNGP, .mednafenWSwan, .stella, .prosystem, .handy:
                 // tvOS-only cores, there is no touch overlay there to lay out.
                 return .standard
             }

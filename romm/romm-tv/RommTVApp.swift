@@ -37,7 +37,8 @@ private struct TVPlayerSpikeView: View {
     /// Every tvOS core this spike can be pointed at, in the order the MVP
     /// list names them.
     static let allCores: [LibretroCore] = [
-        .pcsxRearmed, .gambatte, .fceumm, .snes9x, .genesisPlusGX, .beetlePCEFast, .mgba
+        .pcsxRearmed, .gambatte, .fceumm, .snes9x, .genesisPlusGX, .beetlePCEFast, .mgba,
+        .mednafenNGP, .mednafenWSwan, .stella, .prosystem, .handy
     ]
 
     var body: some View {
