@@ -40,7 +40,7 @@ struct TVPairingView: View {
             viewModel.checkSharedSignIn()
         }
         .onChange(of: scenePhase) { _, newPhase in
-            // iCloud Keychain sync from the iPhone can lag, so re-check
+            // iCloud sync from the iPhone can lag, so re-check
             // whenever this screen becomes visible again.
             if newPhase == .active {
                 viewModel.checkSharedSignIn()
