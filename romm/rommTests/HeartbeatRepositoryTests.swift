@@ -7,6 +7,7 @@ import Testing
 import Foundation
 @testable import romm
 
+@MainActor
 struct HeartbeatRepositoryTests {
 
     // MARK: - isVersionCompatible: development builds
@@ -122,6 +123,7 @@ struct HeartbeatRepositoryTests {
     }
 }
 
+@MainActor
 struct ConnectionLogFormatterTests {
 
     @Test func formattedLogContainsAppVersionHeader() {

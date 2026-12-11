@@ -17,6 +17,9 @@ class KingfisherCacheManager: ObservableObject {
     private let settings = ImageCacheSettings.shared
 
     private var authModifier: AnyModifier?
+    private let coverAuth = CoverAuthStore()
+    private var tokenProvider: PTokenProvider?
+    private var credentialsObserver: NSObjectProtocol?
 
     /// Cover images are decoded at two sizes so list cells don't evict the memory cache.
     enum CoverImageTier {
@@ -229,23 +232,22 @@ class KingfisherCacheManager: ObservableObject {
         let memoryUsed = 0
         
         ImageCache.default.calculateDiskStorageSize { [weak self] result in
-            guard let self = self else { return }
-            
             let diskUsed = switch result {
             case .success(let size): Int(size)
             case .failure(_): 0
             }
-            
-            // Store the calculated disk size for sync access
-            self.lastCalculatedDiskSize = diskUsed
-            
-            // Log cache usage but don't force cleanup - let Kingfisher handle it
-            let limitBytes = self.settings.diskCacheLimitBytes
-            if diskUsed > limitBytes {
-                print("ℹ️ Cache usage: \(diskUsed) bytes (limit: \(limitBytes) bytes)")
-            }
-            
-            DispatchQueue.main.async {
+
+            Task { @MainActor in
+                guard let self else { return }
+                // Store the calculated disk size for sync access
+                self.lastCalculatedDiskSize = diskUsed
+
+                // Log cache usage but don't force cleanup - let Kingfisher handle it
+                let limitBytes = self.settings.diskCacheLimitBytes
+                if diskUsed > limitBytes {
+                    print("ℹ️ Cache usage: \(diskUsed) bytes (limit: \(limitBytes) bytes)")
+                }
+
                 completion(memoryUsed, diskUsed)
             }
         }
@@ -347,40 +349,24 @@ class KingfisherCacheManager: ObservableObject {
     // MARK: - Auth
 
     func configureAuth(tokenProvider: PTokenProvider) {
-        // The host is read per request: at launch there may be no server yet,
-        // and the app can switch to the alternative address at any time.
+        self.tokenProvider = tokenProvider
+        refreshCoverAuth()
+        credentialsObserver = NotificationCenter.default.addObserver(
+            forName: .credentialsDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshCoverAuth() }
+        }
+        // Kingfisher asks from its own queue for every cover, so it only reads
+        // the snapshot instead of the main actor token provider.
+        let coverAuth = self.coverAuth
         let modifier = AnyModifier { request in
-            guard let serverURL = tokenProvider.getServerURL() else { return request }
-            var r = request
-
-            // Covers loaded before an endpoint switch still point at the old address; rebase
-            // the request onto the active one so it actually reaches a live host.
-            if let requestURL = r.url {
-                r.url = ServerURLRebaser.rebase(
-                    requestURL,
-                    activeBaseURL: serverURL,
-                    knownBaseURLs: tokenProvider.getKnownServerURLs()
-                )
-            }
-
-            guard let serverHost = URL(string: serverURL)?.host,
-                  r.url?.host == serverHost else { return r }
-            let authMethod = tokenProvider.getAuthMethod()
-            switch authMethod {
-            case .clientToken, .deviceFlow:
-                if let token = tokenProvider.getClientToken() {
-                    r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-                }
-            case .classic:
-                if let username = tokenProvider.getUsername(),
-                   let password = tokenProvider.getPassword(),
-                   let data = "\(username):\(password)".data(using: .utf8) {
-                    r.setValue("Basic \(data.base64EncodedString())", forHTTPHeaderField: "Authorization")
-                }
-            }
-            return r
+            coverAuth.current?.authorize(request) ?? request
         }
         self.authModifier = modifier
         KingfisherManager.shared.defaultOptions += [.requestModifier(modifier)]
+    }
+
+    private func refreshCoverAuth() {
+        coverAuth.update(tokenProvider.flatMap(CoverAuth.current(from:)))
     }
 }

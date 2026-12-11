@@ -1,6 +1,6 @@
 import Foundation
 
-protocol PFileSystemService {
+nonisolated protocol PFileSystemService {
     func fileExists(at url: URL) -> Bool
     func documentsDirectory() -> URL
     func cachesDirectory() -> URL

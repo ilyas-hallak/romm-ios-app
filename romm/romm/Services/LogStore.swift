@@ -10,7 +10,7 @@ import Compression
 
 // MARK: - Log Entry
 
-struct LogEntry: Identifiable, Codable {
+nonisolated struct LogEntry: Identifiable, Codable {
     let id: UUID
     let timestamp: Date
     let level: LogLevel
@@ -227,8 +227,6 @@ actor LogStore {
         zipData.append(contentsOf: filename.utf8) // File name
         zipData.append(compressedData) // Compressed data
 
-        let localHeaderSize = zipData.count
-
         // Central directory header
         let centralDirStart = zipData.count
         zipData.append(contentsOf: [0x50, 0x4B, 0x01, 0x02]) // Central directory file header signature
@@ -350,13 +348,16 @@ actor LogStore {
 // MARK: - DateFormatter Extension
 
 extension DateFormatter {
-    static let exportTimestamp: DateFormatter = {
+    /// Used from `LogStore`, an actor of its own, so these stay off the main
+    /// actor; each formatter's format string is set once and never mutated
+    /// again, so concurrent reads are safe.
+    nonisolated static let exportTimestamp: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
         return formatter
     }()
 
-    static let filenameTimestamp: DateFormatter = {
+    nonisolated static let filenameTimestamp: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         return formatter
@@ -366,7 +367,7 @@ extension DateFormatter {
 // MARK: - Helper Extensions for ZIP
 
 extension UInt32 {
-    var littleEndianBytes: [UInt8] {
+    nonisolated var littleEndianBytes: [UInt8] {
         return [
             UInt8(self & 0xFF),
             UInt8((self >> 8) & 0xFF),
@@ -377,7 +378,7 @@ extension UInt32 {
 }
 
 extension UInt16 {
-    var littleEndianBytes: [UInt8] {
+    nonisolated var littleEndianBytes: [UInt8] {
         return [
             UInt8(self & 0xFF),
             UInt8((self >> 8) & 0xFF)

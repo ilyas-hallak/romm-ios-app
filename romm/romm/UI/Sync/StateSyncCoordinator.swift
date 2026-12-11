@@ -89,7 +89,10 @@ final class StateSyncCoordinator {
 
         var outcomes: [SlotOutcome] = []
         for slot in slots {
-            outcomes.append(await syncSlot(romId: romId, slot: slot, server: serverBySlot[slot], mode: mode, scope: scope))
+            outcomes.append(await syncSlot(
+                romId: romId, slot: slot, server: serverBySlot[slot],
+                ownRow: Self.ownRow(in: serverStates, slot: slot, scope: scope), mode: mode, scope: scope
+            ))
         }
         return outcomes
     }
@@ -107,7 +110,10 @@ final class StateSyncCoordinator {
             return failed(romId, slot, "could not list server states (\(error.localizedDescription))")
         }
         let server = assignSlots(states, scope: scope)[slot]
-        return await syncSlot(romId: romId, slot: slot, server: server, mode: .pushOnly, scope: scope)
+        return await syncSlot(
+            romId: romId, slot: slot, server: server,
+            ownRow: Self.ownRow(in: states, slot: slot, scope: scope), mode: .pushOnly, scope: scope
+        )
     }
 
     private func assignSlots(_ states: [StateSchema], scope: StateCoreScope?) -> [Int: StateSchema] {
@@ -119,6 +125,15 @@ final class StateSyncCoordinator {
             logger.warning("\(overflow) server state(s) skipped: no free slot (max 21)")
         }
         return Self.newestBySlot(loadable, slotByStateId: slotByStateId)
+    }
+
+    /// The row this device writes a slot to, whether or not it is the newest:
+    /// for a shared core the other device's row can be newer.
+    static func ownRow(in states: [StateSchema], slot: Int, scope: StateCoreScope?) -> StateSchema? {
+        let name = fileName(slot: slot, scope: scope)
+        return states
+            .filter { $0.fileName == name }
+            .max { ($0.updatedAt, $0.id) < ($1.updatedAt, $1.id) }
     }
 
     /// The server states this device's core can load (see `StateCoreScope`).
@@ -163,7 +178,9 @@ final class StateSyncCoordinator {
         return SlotInputs(local: local, baseline: baseline ?? nil, serverInfo: serverInfo)
     }
 
-    private func syncSlot(romId: Int, slot: Int, server: StateSchema?, mode: Mode, scope: StateCoreScope?) async -> SlotOutcome {
+    private func syncSlot(
+        romId: Int, slot: Int, server: StateSchema?, ownRow: StateSchema?, mode: Mode, scope: StateCoreScope?
+    ) async -> SlotOutcome {
         let inputs = slotInputs(romId: romId, slot: slot, server: server)
 
         switch StateSyncDecision.decideFirstStep(local: inputs.local, server: inputs.serverInfo, baseline: inputs.baseline) {
@@ -171,7 +188,7 @@ final class StateSyncCoordinator {
             return .skipped
         case .upload:
             guard mode != .pullOnly else { return .skipped }
-            return await uploadOverServerRow(romId: romId, slot: slot, server: server, scope: scope)
+            return await uploadOverServerRow(romId: romId, slot: slot, server: server, ownRow: ownRow, scope: scope)
         case .download:
             guard mode != .pushOnly, let server else { return .skipped }
             return await download(romId: romId, slot: slot, server: server)
@@ -179,7 +196,7 @@ final class StateSyncCoordinator {
             guard let server, let local = inputs.local else { return .skipped }
             return await resolveWithServerContent(
                 romId: romId, slot: slot, local: local, server: server,
-                baseline: inputs.baseline, mode: mode, scope: scope
+                baseline: inputs.baseline, ownRow: ownRow, mode: mode, scope: scope
             )
         }
     }
@@ -237,6 +254,7 @@ final class StateSyncCoordinator {
         local: StateSyncDecision.LocalInfo,
         server: StateSchema,
         baseline: StateSyncBaseline?,
+        ownRow: StateSchema?,
         mode: Mode,
         scope: StateCoreScope?
     ) async -> SlotOutcome {
@@ -260,16 +278,18 @@ final class StateSyncCoordinator {
             return .recordedBaseline
         case .upload:
             guard mode != .pullOnly else { return .skipped }
-            return await uploadOverServerRow(romId: romId, slot: slot, server: server, scope: scope)
+            return await uploadOverServerRow(romId: romId, slot: slot, server: server, ownRow: ownRow, scope: scope)
         case .download:
             guard mode != .pushOnly else { return .skipped }
             return await applyDownload(romId: romId, slot: slot, server: server, data: serverData)
         }
     }
 
-    private func uploadOverServerRow(romId: Int, slot: Int, server: StateSchema?, scope: StateCoreScope?) async -> SlotOutcome {
+    private func uploadOverServerRow(
+        romId: Int, slot: Int, server: StateSchema?, ownRow: StateSchema?, scope: StateCoreScope?
+    ) async -> SlotOutcome {
         guard let server else {
-            return await upload(romId: romId, slot: slot, existing: nil, scope: scope)
+            return await upload(romId: romId, slot: slot, existing: ownRow, scope: scope)
         }
         // `StateSlots.assign` parks a state without a slot name under a
         // synthetic slot whose number shifts as other such states come and
@@ -277,7 +297,6 @@ final class StateSyncCoordinator {
         guard StateSlots.slot(fromFileName: server.fileName) == slot else { return .skipped }
         // The other device's row for a shared core stays theirs, this one
         // writes its own next to it.
-        let ownRow = server.fileName == Self.fileName(slot: slot, scope: scope) ? server : nil
         return await upload(romId: romId, slot: slot, existing: ownRow, scope: scope)
     }
 

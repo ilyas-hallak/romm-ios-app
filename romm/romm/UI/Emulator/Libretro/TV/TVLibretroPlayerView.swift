@@ -18,6 +18,7 @@ struct TVLibretroPlayerView: View {
 
     private let onQuit: () -> Void
     private let getLastSyncUseCase: PGetLastSyncUseCase?
+    private let sharesStatesWithIPhone: Bool
 
     init(
         romFileURL: URL,
@@ -26,6 +27,7 @@ struct TVLibretroPlayerView: View {
         resumeSlot: Int? = nil,
         cloudSync: CloudSaveSyncService? = nil,
         getLastSyncUseCase: PGetLastSyncUseCase? = nil,
+        sharesStatesWithIPhone: Bool = false,
         onQuit: @escaping () -> Void
     ) {
         self._viewModel = State(wrappedValue: TVLibretroPlayerViewModel(
@@ -37,6 +39,7 @@ struct TVLibretroPlayerView: View {
         ))
         self.getLastSyncUseCase = getLastSyncUseCase
         self.onQuit = onQuit
+        self.sharesStatesWithIPhone = sharesStatesWithIPhone
     }
 
     var body: some View {
@@ -97,6 +100,7 @@ struct TVLibretroPlayerView: View {
                 session: viewModel.session,
                 romId: viewModel.romId,
                 getLastSyncUseCase: getLastSyncUseCase,
+                sharesStatesWithIPhone: sharesStatesWithIPhone,
                 onResume: { showMenu = false },
                 onQuit: {
                     isQuitting = true

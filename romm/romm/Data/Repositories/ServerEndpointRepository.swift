@@ -44,6 +44,7 @@ final class ServerEndpointRepository: PServerEndpointRepository {
     }
 
     func setActiveEndpoint(_ endpoint: ServerEndpoint) {
+        defer { NotificationCenter.default.post(name: .credentialsDidChange, object: nil) }
         userDefaults.set(endpoint.rawValue, forKey: Self.activeEndpointKey)
     }
 

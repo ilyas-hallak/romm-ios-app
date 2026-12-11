@@ -110,6 +110,7 @@ class SetupRepository: PSetupRepository {
     // MARK: - Public Methods
     
     func saveSetupConfiguration(_ config: SetupConfiguration) throws {
+        defer { NotificationCenter.default.post(name: .credentialsDidChange, object: nil) }
         logger.info("Saving setup configuration as JSON...")
         logger.debug("Server URL: \(config.serverURL)")
         logger.debug("Username: \(config.username)")
@@ -179,6 +180,7 @@ class SetupRepository: PSetupRepository {
     }
     
     func clearSetupConfiguration() throws {
+        defer { NotificationCenter.default.post(name: .credentialsDidChange, object: nil) }
         logger.info("Clearing setup configuration...")
         if getAuthMethod() == .clientToken {
             try clearClientTokenData()
@@ -187,6 +189,7 @@ class SetupRepository: PSetupRepository {
     }
     
     func updateToken(_ token: String) throws {
+        defer { NotificationCenter.default.post(name: .credentialsDidChange, object: nil) }
         logger.info("Updating token...")
         
         // Load current configuration
@@ -214,6 +217,7 @@ class SetupRepository: PSetupRepository {
     }
 
     func updateAlternativeServerURL(_ url: String?) throws {
+        defer { NotificationCenter.default.post(name: .credentialsDidChange, object: nil) }
         guard var config = getSetupConfiguration() else {
             logger.error("No existing configuration to update")
             throw SetupRepositoryError.dataNotFound
@@ -467,6 +471,7 @@ class SetupRepository: PSetupRepository {
     }
     
     func saveAuthMethod(_ method: AuthMethod) throws {
+        defer { NotificationCenter.default.post(name: .credentialsDidChange, object: nil) }
         logger.info("💾 Saving auth method: \(method.displayName)")
         
         UserDefaults.standard.set(method.rawValue, forKey: authMethodKey)
@@ -477,6 +482,7 @@ class SetupRepository: PSetupRepository {
     // MARK: - Client Token Methods
 
     func saveClientTokenSetup(serverURL: String, tokenName: String, version: String, allowIncompatibleVersionLogin: Bool) throws {
+        defer { NotificationCenter.default.post(name: .credentialsDidChange, object: nil) }
         logger.info("Saving client token setup configuration...")
         let setupConfig = SetupConfiguration(
             serverURL: serverURL,
@@ -494,6 +500,7 @@ class SetupRepository: PSetupRepository {
     }
 
     func clearClientTokenData() throws {
+        defer { NotificationCenter.default.post(name: .credentialsDidChange, object: nil) }
         logger.info("Clearing client token data...")
         let service = ClientTokenAuthService()
         service.clearToken()

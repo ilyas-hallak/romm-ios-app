@@ -1,6 +1,6 @@
 import Foundation
 
-final class DefaultFileSystemService: PFileSystemService {
+nonisolated final class DefaultFileSystemService: PFileSystemService {
     private let fileManager: FileManager
 
     init(fileManager: FileManager = .default) {

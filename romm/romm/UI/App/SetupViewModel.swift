@@ -89,7 +89,7 @@ final class SetupViewModel {
         do {
             try sharedSignInRepository.saveServerURL(serverURL)
         } catch {
-            Logger.auth.error("Failed to share server URL via iCloud Keychain: \(error)")
+            Logger.auth.error("Failed to share server URL via iCloud: \(error)")
         }
     }
 

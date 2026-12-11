@@ -51,4 +51,14 @@ struct StateCoreScopeTests {
         #expect(StateSlots.slot(fromFileName: "slot7.pcsx_rearmed.state") == 7)
         #expect(StateSlots.slot(fromFileName: "slot7.state") == 7)
     }
+
+    /// Only a platform the iPhone also plays through the same libretro core
+    /// shares its states with the Apple TV.
+    @Test func onlyTheSameLibretroCoreSharesStatesWithTheIPhone() {
+        #expect(StateCoreScope.iPhoneSharesStates(platformSlug: "psx", with: .pcsxRearmed))
+        #expect(StateCoreScope.iPhoneSharesStates(platformSlug: "gamegear", with: .genesisPlusGX))
+        #expect(!StateCoreScope.iPhoneSharesStates(platformSlug: "genesis", with: .genesisPlusGX))
+        #expect(!StateCoreScope.iPhoneSharesStates(platformSlug: "gba", with: .mgba))
+        #expect(!StateCoreScope.iPhoneSharesStates(platformSlug: nil, with: .pcsxRearmed))
+    }
 }

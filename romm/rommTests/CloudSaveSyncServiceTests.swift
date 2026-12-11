@@ -245,10 +245,11 @@ struct CloudSaveSyncServiceTests {
         fakes: Fakes,
         config: CloudSaveSyncService.Config,
         settings: FakeCloudSaveSyncSettings = FakeCloudSaveSyncSettings(),
-        apiClient: PRommAPIClient = NegotiateFailingAPIClient(),
+        apiClient: PRommAPIClient? = nil,
         updateState: PUpdateStateUseCase = UnusedUpdateStateUseCase()
     ) -> CloudSaveSyncService {
-        CloudSaveSyncService(
+        let apiClient = apiClient ?? NegotiateFailingAPIClient()
+        return CloudSaveSyncService(
             config: config,
             saveStore: store,
             listSavesUseCase: fakes.listSaves,

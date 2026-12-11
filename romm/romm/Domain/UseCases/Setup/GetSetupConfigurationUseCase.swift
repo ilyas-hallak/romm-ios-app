@@ -82,8 +82,8 @@ class ClearSetupConfigurationUseCase: PClearSetupConfigurationUseCase {
         try configurationService.clearConfiguration()
         // Every sign-out path funnels through here, so this is also where the
         // Apple TV's shared iCloud item gets removed. Best effort: the sign-out
-        // above already happened, a Keychain hiccup here must not undo it by
-        // throwing past the caller's own state reset.
+        // above already happened, a failure here must not undo it by throwing
+        // past the caller's own state reset.
         do {
             try sharedSignInRepository.clear()
         } catch {

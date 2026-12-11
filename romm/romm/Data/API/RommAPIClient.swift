@@ -16,6 +16,7 @@ enum HTTPMethod: String {
     case patch = "PATCH"
 }
 
+@MainActor
 protocol PRommAPIClient {
     func makeRequest<T: Codable>(path: String, method: HTTPMethod, body: Data?, responseType: T.Type) async throws -> T
     func makeRequest(path: String, method: HTTPMethod, body: Data?) async throws -> Data
@@ -170,7 +171,7 @@ enum APIClientError: LocalizedError {
             return "Server error (\(code)): \(message)"
         case .decodingError(let error):
             return "Data decoding error: \(error.localizedDescription)"
-        case .cloudflareProtection(let details):
+        case .cloudflareProtection:
             return "Server is protected by Cloudflare - browser authentication required"
         case .conflict(let message):
             return "Conflict: \(message)"

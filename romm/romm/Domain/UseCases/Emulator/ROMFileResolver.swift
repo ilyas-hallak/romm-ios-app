@@ -35,14 +35,14 @@ enum ROMFileResolverError: Error, LocalizedError {
     }
 }
 
-protocol PROMFileResolver {
+nonisolated protocol PROMFileResolver {
     func resolve(rom: DownloadedROM, baseURL: URL, gameType: DeltaGameType) throws -> URL
     func resolve(rom: DownloadedROM, baseURL: URL, allowedExtensions: Set<String>) throws -> URL
 }
 
-final class ROMFileResolver: PROMFileResolver {
-
-    private let logger = Logger.emulator
+/// Runs off the main actor: unpacking and hashing a ROM is slow enough to be
+/// felt on the Play tap (see `ResolveExternalGameIdentifierUseCase`).
+nonisolated final class ROMFileResolver: PROMFileResolver {
     private let fileSystem: PFileSystemService
 
     private let extensions: [DeltaGameType: Set<String>] = [
@@ -54,6 +54,10 @@ final class ROMFileResolver: PROMFileResolver {
         .n64: ["n64", "z64", "v64", "rom"],
         .ds: ["nds", "dsi", "ids", "srl"]
     ]
+
+    private func log(_ message: String) {
+        Task { @MainActor in Logger.emulator.debug(message) }
+    }
 
     init(fileSystem: PFileSystemService) {
         self.fileSystem = fileSystem
@@ -74,7 +78,7 @@ final class ROMFileResolver: PROMFileResolver {
 
     private func resolveInternal(rom: DownloadedROM, baseURL: URL, allowed: Set<String>) throws -> URL {
         let available = rom.files.map { $0.fileName }
-        logger.debug("[ROMFileResolver] allowed=\(allowed) files=\(available)")
+        log("[ROMFileResolver] allowed=\(allowed) files=\(available)")
 
         if let direct = rom.files.first(where: { allowed.contains(($0.fileName as NSString).pathExtension.lowercased()) }) {
             return try locate(file: direct.fileName, rom: rom, baseURL: baseURL)
@@ -93,12 +97,12 @@ final class ROMFileResolver: PROMFileResolver {
         // Fallback: scan the ROM directory directly (handles old downloads with empty files metadata)
         let romDir = baseURL.appendingPathComponent(rom.localDirectory, isDirectory: true)
         let dirExists = fileSystem.fileExists(at: romDir)
-        logger.debug("[ROMFileResolver] fallback scan dir=\(romDir.path) exists=\(dirExists)")
+        log("[ROMFileResolver] fallback scan dir=\(romDir.path) exists=\(dirExists)")
         if let contents = try? fileSystem.contentsOfDirectory(at: romDir, skipHidden: false) {
             let names = contents.map { $0.lastPathComponent }
-            logger.debug("[ROMFileResolver] dir contents: \(names)")
+            log("[ROMFileResolver] dir contents: \(names)")
             if let match = contents.first(where: { allowed.contains($0.pathExtension.lowercased()) }) {
-                logger.debug("[ROMFileResolver] fallback dir scan found: \(match.path)")
+                log("[ROMFileResolver] fallback dir scan found: \(match.path)")
                 return match
             }
             if let zipFile = contents.first(where: { $0.pathExtension.lowercased() == "zip" }) {
@@ -143,7 +147,7 @@ final class ROMFileResolver: PROMFileResolver {
 
         if fileSystem.fileExists(at: cacheDir),
            let existing = firstROM(in: cacheDir, allowed: allowed) {
-            logger.debug("[ROMFileResolver] cached unzip hit: \(existing.path)")
+            log("[ROMFileResolver] cached unzip hit: \(existing.path)")
             return existing
         }
 
@@ -154,7 +158,7 @@ final class ROMFileResolver: PROMFileResolver {
         for entry in archive where allowed.contains((entry.path as NSString).pathExtension.lowercased()) {
             let dest = cacheDir.appendingPathComponent((entry.path as NSString).lastPathComponent)
             _ = try archive.extract(entry, to: dest)
-            logger.debug("[ROMFileResolver] extracted \(entry.path) -> \(dest.path)")
+            log("[ROMFileResolver] extracted \(entry.path) -> \(dest.path)")
             return dest
         }
 
@@ -168,7 +172,7 @@ final class ROMFileResolver: PROMFileResolver {
 
         if fileSystem.fileExists(at: cacheDir),
            let existing = firstROM(in: cacheDir, allowed: allowed) {
-            logger.debug("[ROMFileResolver] cached 7z hit: \(existing.path)")
+            log("[ROMFileResolver] cached 7z hit: \(existing.path)")
             return existing
         }
 
@@ -183,7 +187,7 @@ final class ROMFileResolver: PROMFileResolver {
             guard allowed.contains(ext), let entryData = entry.data else { continue }
             let dest = cacheDir.appendingPathComponent((entryName as NSString).lastPathComponent)
             try entryData.write(to: dest)
-            logger.debug("[ROMFileResolver] extracted 7z \(entryName) -> \(dest.path)")
+            log("[ROMFileResolver] extracted 7z \(entryName) -> \(dest.path)")
             return dest
         }
 

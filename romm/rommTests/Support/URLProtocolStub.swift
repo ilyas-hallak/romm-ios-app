@@ -137,6 +137,7 @@ nonisolated final class URLProtocolStub: URLProtocol {
 /// plus the host to configure the response for and read the recorded request
 /// back from. A unique host per call keeps parallel tests independent without
 /// any shared mutable state between them.
+@MainActor
 func makeStubbedClient(file: StaticString = #filePath, line: UInt = #line) -> (client: RommAPIClient, host: String) {
     let host = "stub-\(UUID().uuidString.lowercased()).romm.test"
     let configuration = URLSessionConfiguration.ephemeral

@@ -10,7 +10,7 @@ import os
 
 // MARK: - Log Configuration
 
-enum LogLevel: Int, CaseIterable, Codable {
+nonisolated enum LogLevel: Int, CaseIterable, Codable {
     case debug = 0
     case info = 1
     case notice = 2
@@ -300,10 +300,13 @@ struct PerformanceMeasurement {
 // MARK: - DateFormatter Extension
 
 extension DateFormatter {
-    static let logTimestamp: DateFormatter = {
+    /// Read from `LogEntry.formattedTimestamp`, which is `nonisolated` so it
+    /// can be formatted from `LogStore`, an actor of its own; the format
+    /// string is set once and never mutated again, so concurrent reads are safe.
+    nonisolated static let logTimestamp: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm:ss.SSS"
-        
+
         return formatter
     }()
 }

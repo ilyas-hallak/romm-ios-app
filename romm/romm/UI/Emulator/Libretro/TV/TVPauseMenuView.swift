@@ -15,6 +15,8 @@ struct TVPauseMenuView: View {
     let session: LibretroSession?
     let romId: Int
     let getLastSyncUseCase: PGetLastSyncUseCase?
+    /// Whether the iPhone's states for this game load here (same core).
+    let sharesStatesWithIPhone: Bool
     let onResume: () -> Void
     let onQuit: () -> Void
 
@@ -59,9 +61,11 @@ struct TVPauseMenuView: View {
                     .font(RommTypography.body)
                     .foregroundStyle(.secondary)
             }
-            Text("Save states from iPhone can't be loaded here, in-game saves sync")
-                .font(RommTypography.caption)
-                .foregroundStyle(.secondary)
+            if !sharesStatesWithIPhone {
+                Text("Save states from iPhone can't be loaded here, in-game saves sync")
+                    .font(RommTypography.caption)
+                    .foregroundStyle(.secondary)
+            }
             syncStatusLine
             VStack(spacing: 18) {
                 menuButton("Resume", item: .resume, action: onResume)

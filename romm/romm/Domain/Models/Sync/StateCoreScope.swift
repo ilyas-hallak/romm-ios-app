@@ -42,6 +42,15 @@ struct StateCoreScope: Equatable, Sendable {
         #endif
     }
 
+    #if !APP_STORE
+    /// Whether the iPhone plays this platform with the same libretro core,
+    /// so the Apple TV can load its states. DeltaCore always wins there.
+    static func iPhoneSharesStates(platformSlug: String?, with core: LibretroCore) -> Bool {
+        guard let platformSlug, PlatformSlugToGameType.map(platformSlug) == nil else { return false }
+        return PlatformSlugToLibretroCore.map(platformSlug) == core
+    }
+    #endif
+
     func fileName(slot: Int) -> String {
         StateSlots.fileName(slot: slot, qualifier: fileNameQualifier)
     }

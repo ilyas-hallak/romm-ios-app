@@ -6,12 +6,12 @@ extension LibretroFrontend {
     // MARK: - Audio ring buffer
     /// 2 Sekunden Stereo @ 44.1 kHz. Reicht für Drift zwischen Core-FPS und
     /// AVAudioEngine-Render ohne dass der Producer den Reader überholt.
-    private static let audioSampleRateHz = 44_100
-    private static let audioChannelCount = 2
-    private static let audioRingBufferSeconds = 2
+    private nonisolated static let audioSampleRateHz = 44_100
+    private nonisolated static let audioChannelCount = 2
+    private nonisolated static let audioRingBufferSeconds = 2
     /// Shared ringbuffer + idx werden vom Audio-Thread (renderAudio) und MainActor
     /// (enqueueAudio) gemeinsam genutzt. NSLock schützt vor Race.
-    nonisolated(unsafe) static let audioRingLock = NSLock()
+    nonisolated static let audioRingLock = NSLock()
     nonisolated(unsafe) static var audioRing: [Int16] = Array(
         repeating: 0,
         count: audioSampleRateHz * audioChannelCount * audioRingBufferSeconds

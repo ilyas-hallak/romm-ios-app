@@ -106,6 +106,7 @@ struct TVLibretroPlaybackHandlerTests {
         #expect(playback.romId == 1)
         #expect(playback.romFileURL.lastPathComponent == "Crash Bandicoot (USA).cue")
         #expect(resolver.allowedExtensions == LibretroCore.pcsxRearmed.allowedExtensions)
+        #expect(playback.sharesStatesWithIPhone)
     }
 
     @Test func theBatteryIsNamedAfterTheResolvedFile() throws {
