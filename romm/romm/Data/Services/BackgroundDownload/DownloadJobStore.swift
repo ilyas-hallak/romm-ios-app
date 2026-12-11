@@ -73,10 +73,14 @@ nonisolated final class DownloadJobStore: PDownloadJobStore {
     /// Application Support, not Documents: the queue is the app's own
     /// bookkeeping and has no business showing up next to the ROMs in Files.
     ///
-    /// On tvOS the first lookup has been seen to fail even though Application
-    /// Support exists there too (seen on a real Apple TV: the queue ended up in
-    /// `tmp/`, which the system is free to purge). The second attempt derives
-    /// the same path from `.libraryDirectory`, which resolves more reliably.
+    /// tvOS never created it on a real Apple TV (confirmed from the device
+    /// container: no `Library/Application Support` at all, only `Library/Caches`
+    /// and `tmp`), so the lookup fell through to `tmp/`, which the system is
+    /// free to purge. Caches is the fallback, not a second guess at Application
+    /// Support: it is the same directory ROM files, saves and everything else
+    /// tvOS writes already live in (see `DefaultFileSystemService`), so it is
+    /// known writable there. tvOS may still purge it under storage pressure,
+    /// same as the ROM files next to it.
     static func defaultRootDirectory() -> URL {
         let fileManager = FileManager.default
         if let applicationSupport = try? fileManager.url(
@@ -87,15 +91,13 @@ nonisolated final class DownloadJobStore: PDownloadJobStore {
         ) {
             return applicationSupport
         }
-        if let library = try? fileManager.url(
-            for: .libraryDirectory,
+        if let caches = try? fileManager.url(
+            for: .cachesDirectory,
             in: .userDomainMask,
             appropriateFor: nil,
             create: true
         ) {
-            let applicationSupport = library.appendingPathComponent("Application Support", isDirectory: true)
-            try? fileManager.createDirectory(at: applicationSupport, withIntermediateDirectories: true)
-            return applicationSupport
+            return caches
         }
         return fileManager.temporaryDirectory
     }
