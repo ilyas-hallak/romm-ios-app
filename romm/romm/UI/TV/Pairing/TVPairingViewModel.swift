@@ -21,25 +21,50 @@ enum TVPairingPhase: Equatable {
 @Observable
 @MainActor
 final class TVPairingViewModel {
-    var serverURL = ""
+    var serverURL = "" {
+        didSet {
+            if oldValue != serverURL { isSharedServerURL = false }
+        }
+    }
     private(set) var phase: TVPairingPhase = .enteringServerURL
+    /// Whether `serverURL` came from the iPhone's shared iCloud Keychain item,
+    /// rather than being typed in on the TV.
+    private(set) var isSharedServerURL = false
 
     /// Called once the token is stored, so the root view can switch to the library.
     var onPaired: () -> Void = {}
 
     private let deviceAuthService: PDeviceAuthService
     private let setupRepository: PSetupRepository
+    private let sharedSignInRepository: PSharedSignInRepository
     private let clientTokenService: ClientTokenAuthService
     private var pollTask: Task<Void, Never>?
+    /// Set by "Use Another Server" so a later re-check (foreground, focus)
+    /// doesn't immediately re-offer the same address the user just declined.
+    private var declinedSharedServerURL: String?
 
     init(
         deviceAuthService: PDeviceAuthService,
         setupRepository: PSetupRepository,
+        sharedSignInRepository: PSharedSignInRepository = SharedSignInRepository(),
         clientTokenService: ClientTokenAuthService = ClientTokenAuthService()
     ) {
         self.deviceAuthService = deviceAuthService
         self.setupRepository = setupRepository
+        self.sharedSignInRepository = sharedSignInRepository
         self.clientTokenService = clientTokenService
+    }
+
+    /// Re-checks the iCloud-shared server URL and starts pairing with it right
+    /// away. Called on first appearance and whenever the pairing screen
+    /// becomes visible again, since Keychain sync from the iPhone can lag.
+    func checkSharedSignIn() {
+        guard case .enteringServerURL = phase else { return }
+        guard let url = sharedSignInRepository.getServerURL(), !url.isEmpty else { return }
+        guard url != declinedSharedServerURL else { return }
+        serverURL = url
+        isSharedServerURL = true
+        Task { await startPairing() }
     }
 
     var canStartPairing: Bool {
@@ -88,10 +113,17 @@ final class TVPairingViewModel {
         }
     }
 
-    /// Stops polling and goes back to the address field, keeping it filled in.
+    /// Stops polling and goes back to the address field. Keeps it filled in,
+    /// unless the address came from the iPhone's shared sign-in ("use another
+    /// server"), in which case it's cleared for a fresh address.
     func cancelPairing() {
         pollTask?.cancel()
         pollTask = nil
+        if isSharedServerURL {
+            declinedSharedServerURL = serverURL
+            serverURL = ""
+        }
+        isSharedServerURL = false
         phase = .enteringServerURL
     }
 

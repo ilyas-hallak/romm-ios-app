@@ -10,6 +10,7 @@ import SwiftUI
 struct TVPairingView: View {
     @State private var viewModel: TVPairingViewModel
     @FocusState private var fieldFocused: Bool
+    @Environment(\.scenePhase) private var scenePhase
 
     init(viewModel: TVPairingViewModel) {
         _viewModel = State(wrappedValue: viewModel)
@@ -34,7 +35,17 @@ struct TVPairingView: View {
         .padding(80)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black)
-        .onAppear { fieldFocused = true }
+        .onAppear {
+            fieldFocused = true
+            viewModel.checkSharedSignIn()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            // iCloud Keychain sync from the iPhone can lag, so re-check
+            // whenever this screen becomes visible again.
+            if newPhase == .active {
+                viewModel.checkSharedSignIn()
+            }
+        }
     }
 
     private var serverEntry: some View {
@@ -67,6 +78,11 @@ struct TVPairingView: View {
     private func approvalPending(userCode: String, verificationURL: String) -> some View {
         HStack(spacing: 64) {
             VStack(alignment: .leading, spacing: 24) {
+                if viewModel.isSharedServerURL {
+                    Text("Server from your iPhone")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
                 Text("On your phone or computer, go to")
                     .font(.title3)
                     .foregroundStyle(.secondary)
@@ -80,8 +96,10 @@ struct TVPairingView: View {
                     .font(.system(size: 56, weight: .bold, design: .monospaced))
                     .tracking(8)
 
-                Button("Cancel", role: .cancel) { viewModel.cancelPairing() }
-                    .buttonStyle(.bordered)
+                Button(viewModel.isSharedServerURL ? "Use Another Server" : "Cancel", role: .cancel) {
+                    viewModel.cancelPairing()
+                }
+                .buttonStyle(.bordered)
             }
 
             QRCodeView(content: verificationURL)

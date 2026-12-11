@@ -14,6 +14,7 @@ protocol PDependencyFactory {
     var platformsRepository: PPlatformsRepository { get }
     var collectionsRepository: PCollectionsRepository { get }
     var setupRepository: PSetupRepository { get }
+    var sharedSignInRepository: PSharedSignInRepository { get }
     var sftpRepository: PSFTPRepository { get }
     var fileSystemRepository: PFileSystemRepository { get }
     var transferHistoryRepository: PTransferHistoryRepository { get }
@@ -214,6 +215,7 @@ class DefaultDependencyFactory: PDependencyFactory {
     lazy var platformsRepository: PPlatformsRepository = PlatformsRepository(apiClient: apiClient)
     lazy var collectionsRepository: PCollectionsRepository = CollectionsRepository(apiClient: apiClient)
     lazy var setupRepository: PSetupRepository = SetupRepository()
+    lazy var sharedSignInRepository: PSharedSignInRepository = SharedSignInRepository()
     lazy var fileSystemRepository: PFileSystemRepository = FileSystemRepository()
     lazy var transferHistoryRepository: PTransferHistoryRepository = TransferHistoryRepository()
     lazy var localROMRepository: PLocalROMRepository = LocalROMRepository()
@@ -408,7 +410,8 @@ class DefaultDependencyFactory: PDependencyFactory {
     func makeClearSetupConfigurationUseCase() -> PClearSetupConfigurationUseCase {
         ClearSetupConfigurationUseCase(
             setupRepository: setupRepository,
-            configurationService: DefaultConfigurationService.shared
+            configurationService: DefaultConfigurationService.shared,
+            sharedSignInRepository: sharedSignInRepository
         )
     }
 

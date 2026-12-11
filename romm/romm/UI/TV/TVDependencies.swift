@@ -22,6 +22,7 @@ final class TVDependencies {
     let platformsRepository: PPlatformsRepository
     let romsRepository: PRomsRepository
     let deviceAuthService: PDeviceAuthService
+    let sharedSignInRepository: PSharedSignInRepository
     let downloadQueueManager: DownloadQueueManager
     let playbackHandler: TVRomPlaybackHandling
 
@@ -30,6 +31,7 @@ final class TVDependencies {
         tokenProvider: PTokenProvider = TokenProvider(),
         setupRepository: PSetupRepository = SetupRepository(),
         deviceAuthService: PDeviceAuthService = DeviceAuthService(),
+        sharedSignInRepository: PSharedSignInRepository = SharedSignInRepository(),
         playbackHandler: TVRomPlaybackHandling = UnavailableTVRomPlaybackHandler()
     ) {
         self.apiClient = apiClient
@@ -38,6 +40,7 @@ final class TVDependencies {
         self.platformsRepository = PlatformsRepository(apiClient: apiClient)
         self.romsRepository = RomsRepository(apiClient: apiClient, tokenProvider: tokenProvider)
         self.deviceAuthService = deviceAuthService
+        self.sharedSignInRepository = sharedSignInRepository
         self.downloadQueueManager = DownloadQueueManager(apiClient: apiClient)
         self.playbackHandler = playbackHandler
     }

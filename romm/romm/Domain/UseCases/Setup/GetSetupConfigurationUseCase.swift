@@ -63,18 +63,33 @@ class ClearSetupConfigurationUseCase: PClearSetupConfigurationUseCase {
     private let logger = Logger.general
     private let setupRepository: PSetupRepository
     private let configurationService: ConfigurationService
-    
-    init(setupRepository: PSetupRepository, configurationService: ConfigurationService) {
+    private let sharedSignInRepository: PSharedSignInRepository
+
+    init(
+        setupRepository: PSetupRepository,
+        configurationService: ConfigurationService,
+        sharedSignInRepository: PSharedSignInRepository
+    ) {
         self.setupRepository = setupRepository
         self.configurationService = configurationService
+        self.sharedSignInRepository = sharedSignInRepository
     }
-    
+
     func execute() throws {
         logger.info("Clearing setup configuration...")
-        
+
         try setupRepository.clearSetupConfiguration()
         try configurationService.clearConfiguration()
-        
+        // Every sign-out path funnels through here, so this is also where the
+        // Apple TV's shared iCloud item gets removed. Best effort: the sign-out
+        // above already happened, a Keychain hiccup here must not undo it by
+        // throwing past the caller's own state reset.
+        do {
+            try sharedSignInRepository.clear()
+        } catch {
+            logger.error("Failed to clear shared sign-in item: \(error)")
+        }
+
         logger.info("Setup configuration cleared")
     }
 }

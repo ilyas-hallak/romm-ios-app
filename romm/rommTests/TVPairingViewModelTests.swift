@@ -7,11 +7,13 @@ struct TVPairingViewModelTests {
 
     private func makeViewModel(
         deviceAuth: FakeDeviceAuthService = FakeDeviceAuthService(),
-        setupRepository: RecordingSetupRepository = RecordingSetupRepository()
+        setupRepository: RecordingSetupRepository = RecordingSetupRepository(),
+        sharedSignIn: FakeSharedSignInRepository = FakeSharedSignInRepository()
     ) -> (TVPairingViewModel, FakeDeviceAuthService, RecordingSetupRepository) {
         let viewModel = TVPairingViewModel(
             deviceAuthService: deviceAuth,
             setupRepository: setupRepository,
+            sharedSignInRepository: sharedSignIn,
             clientTokenService: ClientTokenAuthService(keychainService: FakeKeychainService())
         )
         return (viewModel, deviceAuth, setupRepository)
@@ -115,6 +117,67 @@ struct TVPairingViewModelTests {
         let (vm, _, _) = makeViewModel()
         vm.serverURL = "   "
         #expect(vm.canStartPairing == false)
+    }
+
+    @Test func aSharedServerURLStartsPairingRightAway() async {
+        let sharedSignIn = FakeSharedSignInRepository()
+        try? sharedSignIn.saveServerURL("https://shared.example.com")
+        let deviceAuth = FakeDeviceAuthService()
+        deviceAuth.initResult = .success(makeInitResponse(userCode: "SHARED-1"))
+        deviceAuth.pollResult = .never
+        let (vm, _, _) = makeViewModel(deviceAuth: deviceAuth, sharedSignIn: sharedSignIn)
+
+        vm.checkSharedSignIn()
+        await waitUntil {
+            if case .waitingForApproval = vm.phase { return true } else { return false }
+        }
+
+        #expect(vm.serverURL == "https://shared.example.com")
+        #expect(vm.isSharedServerURL == true)
+        guard case .waitingForApproval(let userCode, _) = vm.phase else {
+            Issue.record("Expected waitingForApproval, got \(vm.phase)")
+            return
+        }
+        #expect(userCode == "SHARED-1")
+
+        vm.cancelPairing()
+    }
+
+    @Test func noSharedServerURLKeepsTheEntryScreenUnchanged() {
+        let sharedSignIn = FakeSharedSignInRepository()
+        let (vm, _, _) = makeViewModel(sharedSignIn: sharedSignIn)
+
+        vm.checkSharedSignIn()
+
+        #expect(vm.serverURL == "")
+        #expect(vm.isSharedServerURL == false)
+        #expect(vm.phase == .enteringServerURL)
+    }
+
+    @Test func usingAnotherServerClearsTheSharedAddress() async {
+        let sharedSignIn = FakeSharedSignInRepository()
+        try? sharedSignIn.saveServerURL("https://shared.example.com")
+        let deviceAuth = FakeDeviceAuthService()
+        deviceAuth.initResult = .success(makeInitResponse())
+        deviceAuth.pollResult = .never
+        let (vm, _, _) = makeViewModel(deviceAuth: deviceAuth, sharedSignIn: sharedSignIn)
+
+        vm.checkSharedSignIn()
+        await waitUntil {
+            if case .waitingForApproval = vm.phase { return true } else { return false }
+        }
+
+        vm.cancelPairing()
+
+        #expect(vm.serverURL == "")
+        #expect(vm.isSharedServerURL == false)
+        #expect(vm.phase == .enteringServerURL)
+
+        // A later re-check (foreground, focus) must not immediately re-offer
+        // the address the user just declined.
+        vm.checkSharedSignIn()
+        #expect(vm.serverURL == "")
+        #expect(vm.phase == .enteringServerURL)
     }
 
     private func waitUntil(timeout: Duration = .seconds(1), _ condition: () -> Bool) async {

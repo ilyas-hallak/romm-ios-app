@@ -34,7 +34,8 @@ struct TVRootView: View {
     private func makePairingViewModel() -> TVPairingViewModel {
         let viewModel = TVPairingViewModel(
             deviceAuthService: dependencies.deviceAuthService,
-            setupRepository: dependencies.setupRepository
+            setupRepository: dependencies.setupRepository,
+            sharedSignInRepository: dependencies.sharedSignInRepository
         )
         viewModel.onPaired = { session.refresh() }
         return viewModel

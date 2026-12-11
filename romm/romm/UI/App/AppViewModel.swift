@@ -60,6 +60,7 @@ class AppViewModel {
     private let getHeartbeatUseCase: GetHeartbeatUseCase
     private let getCurrentUserUseCase: GetCurrentUserUseCase
     private let resolveServerEndpointUseCase: PResolveServerEndpointUseCase
+    private let sharedSignInRepository: PSharedSignInRepository
 
     /// Launch, coming back to the foreground and a network change can all ask
     /// at once, they share the one check that is running.
@@ -88,6 +89,7 @@ class AppViewModel {
         self.getHeartbeatUseCase = factory.makeGetHeartbeatUseCase()
         self.getCurrentUserUseCase = factory.makeGetCurrentUserUseCase()
         self.resolveServerEndpointUseCase = factory.makeResolveServerEndpointUseCase()
+        self.sharedSignInRepository = factory.sharedSignInRepository
 
         // Listen for restart setup requests
         notificationCenter.addObserver(
@@ -145,6 +147,7 @@ class AppViewModel {
 
             if hasAuth {
                 logger.info("Authentication state: \(appData.isAuthenticated) (method: \(authMethod.displayName))")
+                shareServerURLWithAppleTV(config.serverURL)
                 // Before the first request, so it already goes to an address that answers.
                 await resolveServerEndpoint()
                 updateAppConfig(config)
@@ -159,6 +162,16 @@ class AppViewModel {
         } else {
             logger.info("No configuration found, showing setup")
             appState = .setup
+        }
+    }
+
+    /// Lets the Apple TV app start pairing with this address already filled
+    /// in. Shares only the URL, never credentials or tokens.
+    func shareServerURLWithAppleTV(_ serverURL: String) {
+        do {
+            try sharedSignInRepository.saveServerURL(serverURL)
+        } catch {
+            logger.error("Failed to share server URL via iCloud Keychain: \(error)")
         }
     }
 

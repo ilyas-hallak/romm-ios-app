@@ -18,6 +18,7 @@ final class SetupViewModel {
     private let checkServerVersionUseCase: CheckServerVersionUseCase
     private let saveServerVersionUseCase: SaveServerVersionUseCase
     private let heartbeatRepository: PHeartbeatRepository
+    private let sharedSignInRepository: PSharedSignInRepository
 
     /// Called after a successful login so the app can re-evaluate auth state.
     /// The View wires this to `AppViewModel.checkInitialState()`.
@@ -79,6 +80,17 @@ final class SetupViewModel {
         self.checkServerVersionUseCase = factory.makeCheckServerVersionUseCase()
         self.saveServerVersionUseCase = factory.makeSaveServerVersionUseCase()
         self.heartbeatRepository = factory.heartbeatRepository
+        self.sharedSignInRepository = factory.sharedSignInRepository
+    }
+
+    /// Lets the Apple TV app start pairing with this address already filled
+    /// in. Shares only the URL, never credentials or tokens.
+    func shareServerURLWithAppleTV() {
+        do {
+            try sharedSignInRepository.saveServerURL(serverURL)
+        } catch {
+            Logger.auth.error("Failed to share server URL via iCloud Keychain: \(error)")
+        }
     }
 
     // MARK: - Computed helpers
@@ -380,6 +392,7 @@ final class SetupViewModel {
                 allowIncompatibleVersionLogin: didAcceptIncompatibleVersion
             )
             try SetupRepository().saveAuthMethod(.classic)
+            shareServerURLWithAppleTV()
             Logger.auth.info("Classic login complete")
             await onAuthenticated()
         } catch {
@@ -409,6 +422,7 @@ final class SetupViewModel {
                 version: detectedServerVersion ?? "unknown",
                 allowIncompatibleVersionLogin: didAcceptIncompatibleVersion
             )
+            shareServerURLWithAppleTV()
             Logger.auth.info("Client token login complete")
             await onAuthenticated()
         } catch {
@@ -436,6 +450,7 @@ final class SetupViewModel {
                 version: detectedServerVersion ?? "unknown",
                 allowIncompatibleVersionLogin: didAcceptIncompatibleVersion
             )
+            shareServerURLWithAppleTV()
             Logger.auth.info("Client token pairing complete")
             await onAuthenticated()
         } catch {
@@ -532,6 +547,7 @@ final class SetupViewModel {
                 version: detectedServerVersion ?? "unknown",
                 allowIncompatibleVersionLogin: didAcceptIncompatibleVersion
             )
+            shareServerURLWithAppleTV()
             Logger.auth.info("Browser device-flow login complete")
             isDeviceFlowRunning = false
             deviceFlowInit = nil

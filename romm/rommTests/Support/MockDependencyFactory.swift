@@ -59,6 +59,11 @@ class MockDependencyFactory: PDependencyFactory {
         _injectedSetupRepository ?? { fatalError("PSetupRepository was not stubbed") }()
     }
 
+    private let _injectedSharedSignInRepository: PSharedSignInRepository?
+    var sharedSignInRepository: PSharedSignInRepository {
+        _injectedSharedSignInRepository ?? { fatalError("PSharedSignInRepository was not stubbed") }()
+    }
+
     private let _injectedSFTPRepository: PSFTPRepository?
     var sftpRepository: PSFTPRepository {
         _injectedSFTPRepository ?? { fatalError("PSFTPRepository was not stubbed") }()
@@ -157,6 +162,7 @@ class MockDependencyFactory: PDependencyFactory {
         platformsRepository: PPlatformsRepository? = nil,
         collectionsRepository: PCollectionsRepository? = nil,
         setupRepository: PSetupRepository? = nil,
+        sharedSignInRepository: PSharedSignInRepository? = nil,
         sftpRepository: PSFTPRepository? = nil,
         fileSystemRepository: PFileSystemRepository? = nil,
         statsRepository: PStatsRepository? = nil,
@@ -195,6 +201,7 @@ class MockDependencyFactory: PDependencyFactory {
         // test omits one, the corresponding property traps on access instead of
         // touching the keychain, the disk or the shared connection manager.
         _injectedSetupRepository = setupRepository
+        _injectedSharedSignInRepository = sharedSignInRepository
         _injectedFileSystemRepository = fileSystemRepository
         _injectedSFTPKeychainService = sftpKeychainService
         _injectedSFTPRepository = sftpRepository
@@ -334,7 +341,8 @@ class MockDependencyFactory: PDependencyFactory {
     func makeClearSetupConfigurationUseCase() -> PClearSetupConfigurationUseCase {
         ClearSetupConfigurationUseCase(
             setupRepository: setupRepository,
-            configurationService: DefaultConfigurationService.shared
+            configurationService: DefaultConfigurationService.shared,
+            sharedSignInRepository: sharedSignInRepository
         )
     }
 

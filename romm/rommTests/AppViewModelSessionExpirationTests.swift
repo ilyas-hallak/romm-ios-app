@@ -111,6 +111,7 @@ private final class AppViewModelTestFactory: MockDependencyFactory {
         super.init(
             authRepository: FakeAuthRepository(),
             setupRepository: StubSetupRepository(),
+            sharedSignInRepository: FakeSharedSignInRepository(),
             heartbeatRepository: FakeHeartbeatRepository()
         )
     }
