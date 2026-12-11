@@ -57,10 +57,13 @@ nonisolated final class DownloadJobStore: PDownloadJobStore {
     /// Guards the whole read, modify, write cycle, not just the file write.
     private let lock = NSLock()
 
-    init(rootDirectory: URL) {
+    /// `legacyDirectory` is a seam for tests: production always migrates from
+    /// the real `tmp/`, where an earlier run may have left a queue behind.
+    init(rootDirectory: URL, legacyDirectory: URL = FileManager.default.temporaryDirectory) {
         self.queueFileURL = rootDirectory.appendingPathComponent(Self.queueFileName)
         // Application Support is not guaranteed to exist on a fresh install.
         try? fileManager.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
+        migrateFromLegacyDirectoryIfNeeded(legacyDirectory)
     }
 
     convenience init() {
@@ -69,15 +72,49 @@ nonisolated final class DownloadJobStore: PDownloadJobStore {
 
     /// Application Support, not Documents: the queue is the app's own
     /// bookkeeping and has no business showing up next to the ROMs in Files.
+    ///
+    /// On tvOS the first lookup has been seen to fail even though Application
+    /// Support exists there too (seen on a real Apple TV: the queue ended up in
+    /// `tmp/`, which the system is free to purge). The second attempt derives
+    /// the same path from `.libraryDirectory`, which resolves more reliably.
     static func defaultRootDirectory() -> URL {
         let fileManager = FileManager.default
-        let applicationSupport = try? fileManager.url(
+        if let applicationSupport = try? fileManager.url(
             for: .applicationSupportDirectory,
             in: .userDomainMask,
             appropriateFor: nil,
             create: true
-        )
-        return applicationSupport ?? fileManager.temporaryDirectory
+        ) {
+            return applicationSupport
+        }
+        if let library = try? fileManager.url(
+            for: .libraryDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        ) {
+            let applicationSupport = library.appendingPathComponent("Application Support", isDirectory: true)
+            try? fileManager.createDirectory(at: applicationSupport, withIntermediateDirectories: true)
+            return applicationSupport
+        }
+        return fileManager.temporaryDirectory
+    }
+
+    /// Brings over a queue an earlier run left in `tmp/` because the Application
+    /// Support lookup failed back then. Harmless once every install has moved
+    /// past that: the source file is simply gone on every later launch, and a
+    /// root directory that already resolves to the legacy one itself has
+    /// nothing to migrate.
+    private func migrateFromLegacyDirectoryIfNeeded(_ legacyDirectory: URL) {
+        let legacyURL = legacyDirectory.appendingPathComponent(Self.queueFileName)
+        guard legacyURL != queueFileURL,
+              fileManager.fileExists(atPath: legacyURL.path),
+              !fileManager.fileExists(atPath: queueFileURL.path) else { return }
+        do {
+            try fileManager.moveItem(at: legacyURL, to: queueFileURL)
+        } catch {
+            log("Download queue could not be migrated from the legacy directory: \(error.localizedDescription)")
+        }
     }
 
     // MARK: - Reads

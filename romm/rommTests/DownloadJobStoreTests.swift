@@ -259,6 +259,72 @@ struct DownloadJobStoreTests {
         #expect(job.files.map(\.state) == [.running])
     }
 
+    // MARK: - Legacy migration
+
+    /// A queue written while the Application Support lookup was failing (the
+    /// state tvOS was found in, #289) has to come back once that resolves.
+    @Test func queueFromTheLegacyDirectoryIsMigratedIn() throws {
+        let root = makeRoot()
+        let legacy = makeRoot()
+        defer {
+            removeRoot(root)
+            removeRoot(legacy)
+        }
+        let legacyURL = legacy.appendingPathComponent(DownloadJobStore.queueFileName)
+        let job = makeJob(romId: 7)
+        let encoder = JSONEncoder()
+        try encoder.encode([job]).write(to: legacyURL)
+
+        let store = DownloadJobStore(rootDirectory: root, legacyDirectory: legacy)
+
+        #expect(store.allJobs() == [job])
+        #expect(!FileManager.default.fileExists(atPath: legacyURL.path))
+    }
+
+    /// A queue already at the real location wins, the legacy one is simply left
+    /// behind rather than overwriting what the app has been reading.
+    @Test func existingQueueAtTheRealLocationIsNotOverwrittenByTheLegacyOne() throws {
+        let root = makeRoot()
+        let legacy = makeRoot()
+        defer {
+            removeRoot(root)
+            removeRoot(legacy)
+        }
+        let kept = makeJob(romId: 1, name: "Kept")
+        DownloadJobStore(rootDirectory: root, legacyDirectory: legacy).add(kept)
+
+        let legacyURL = legacy.appendingPathComponent(DownloadJobStore.queueFileName)
+        try JSONEncoder().encode([makeJob(romId: 2, name: "Stale")]).write(to: legacyURL)
+
+        let store = DownloadJobStore(rootDirectory: root, legacyDirectory: legacy)
+
+        #expect(store.allJobs() == [kept])
+    }
+
+    /// Nothing to migrate when the legacy directory never held a queue.
+    @Test func noLegacyQueueIsHarmless() {
+        let root = makeRoot()
+        let legacy = makeRoot()
+        defer {
+            removeRoot(root)
+            removeRoot(legacy)
+        }
+        #expect(DownloadJobStore(rootDirectory: root, legacyDirectory: legacy).allJobs().isEmpty)
+    }
+
+    /// A root directory that is itself the legacy one (the pre-#289 tvOS
+    /// fallback) must not try to move the file onto itself.
+    @Test func legacyDirectorySameAsRootDoesNothing() throws {
+        let root = makeRoot()
+        defer { removeRoot(root) }
+        let job = makeJob(romId: 7)
+        try JSONEncoder().encode([job]).write(to: queueFileURL(in: root))
+
+        let store = DownloadJobStore(rootDirectory: root, legacyDirectory: root)
+
+        #expect(store.allJobs() == [job])
+    }
+
     // MARK: - Task keys
 
     /// ROM file names bring brackets, dots, spaces and the odd separator along,
