@@ -60,6 +60,7 @@ Apple Silicon gedacht.
 | genesis_plus_gx | `https://buildbot.libretro.com/nightly/apple/tvos-arm64/latest/genesis_plus_gx_libretro_tvos.dylib.zip` | Thu, 10 Dec 2026 08:09:30 GMT | `fa0f613230cd14db1eb488583077d11839bbfa7b17c2c6f5dbf945e19d78dd94` |
 | mednafen_pce_fast | `https://buildbot.libretro.com/nightly/apple/tvos-arm64/latest/mednafen_pce_fast_libretro_tvos.dylib.zip` | Thu, 10 Dec 2026 08:13:04 GMT | `d0b652e338373616fb975689c10b243694761eb4acd11d78bd709b553e382b2e` |
 | mgba (GBA) | `https://buildbot.libretro.com/nightly/apple/tvos-arm64/latest/mgba_libretro.dylib.zip` | Thu, 10 Dec 2026 07:50:22 GMT | `36f6588d2a065d4642e627dd761d79d7ad688c8b6fa8e8aaf4aa391b74e22d46` |
+| ppsspp (PSP) | `https://buildbot.libretro.com/nightly/apple/tvos-arm64/latest/ppsspp_libretro.dylib.zip` | Fri, 11 Dec 2026 11:48:46 GMT | `8df3efac059b97c7eb384b4b2275688f69e5c3554c64b0cbaa5d37850b931b8f` |
 
 NES: `fceumm` statt `nestopia`, weil es auf dem libretro-Buildbot der aktiver
 gepflegte Core mit dem breiteren Mapper-Set ist. Save-State-Kompatibilität zu
@@ -79,6 +80,15 @@ scripts/fetch-tvos-core.sh mgba "" mgba_libretro
 
 Lokal heißt die xcframework trotzdem `mgba_libretro_tvos`, wie jeder andere
 Core auch.
+
+PSP: `ppsspp` (GPLv2) kommt wie mgba ohne `_tvos`-Suffix und rendert über
+denselben OpenGL-ES-Pfad wie auf iOS (`LibretroHWRender`). Die Laufzeit-Assets
+in `PPSSPPAssets/` teilen sich iOS und tvOS, sie gehören zum Core und nicht
+zum Server.
+
+```
+scripts/fetch-tvos-core.sh ppsspp "" ppsspp_libretro
+```
 
 Jede Device-Slice wurde per `vtool -show` gegen `platform TVOS` geprüft, jede
 Simulator-Slice gegen `platform TVOSSIMULATOR`. Nur die Device-Slice ist ein

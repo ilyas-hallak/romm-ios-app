@@ -155,4 +155,16 @@ struct TVLibretroPlaybackHandlerTests {
         #expect(cores.core(forPlatformSlug: "dc") == nil)
         #expect(cores.core(forPlatformSlug: nil) == nil)
     }
+
+    @Test func pspPlaysWithPPSSPPOnceTheCoreIsBundled() throws {
+        downloaded.downloadedIds = [1]
+        #expect(!makeHandler(available: [.pcsxRearmed]).canPlay(rom: rom(slug: "psp")))
+
+        let playback = try makeHandler(available: [.ppsspp]).makePlayback(rom: rom(slug: "psp"))
+
+        #expect(playback.core == .ppsspp)
+        #expect(resolver.allowedExtensions == LibretroCore.ppsspp.allowedExtensions)
+        // The iPhone plays PSP with PPSSPP too, so the TV can load its states.
+        #expect(playback.sharesStatesWithIPhone)
+    }
 }
