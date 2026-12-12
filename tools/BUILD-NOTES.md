@@ -78,6 +78,41 @@ Output: `<build>/.../flycast_libretro.dylib` -> umbenannt/kopiert nach `flycast_
 
 ---
 
+## PCSX ReARMed (PS1, tvOS)
+
+- Upstream: https://github.com/libretro/pcsx_rearmed
+- Verwendeter Commit: `da2cb8ecd17fd0932ab6d94774c0522beebce6e3` (aus Cabinets `docs/core-manifest.json`, dort fuer den identischen ios-arm64-Pfad durch dasselbe `Makefile.libretro` verifiziert; kein Cabinet-Fork, nur derselbe Upstream-SHA)
+- Lizenz: GPL v2
+- Build-System: `Makefile.libretro` (make, kein CMake)
+
+### Warum dieser Core ueberhaupt selbst gebaut wird
+
+`Vendor/Libretro/pcsx_rearmed_libretro_tvos.xcframework` kam bisher von `scripts/fetch-tvos-core.sh` aus dem libretro-Buildbot. Das Buildbot-Binary deklariert `pcsx_rearmed_drc` (Default `"enabled"`, Config.Cpu = CPU_DYNAREC) und bringt den ARM64-Recompiler (`new_dynarec_init`, `new_dyna_start`, ... per `nm` bestaetigt) mit. Upstreams eigenes `Makefile.libretro` setzt fuer `platform=ios-arm64` UND `platform=tvos-arm64` explizit `DYNAREC = 0`, was `-DDRC_DISABLE` erzwingt und `new_dynarec.c`/`linkage_arm64.o` komplett aus dem Build nimmt (das Option-Feld selbst verschwindet dann, siehe `#ifndef DRC_DISABLE` um die `pcsx_rearmed_drc`-Deklaration in `libretro_core_options.h`). Der Buildbot muss `DYNAREC=ari64` also fuer jede Apple-Plattform per Kommandozeile erzwingen und uebergeht damit den Safe-Default, den Upstream fuer genau diese Plattformen vorsieht.
+
+Grund, warum das auf tvOS ein Problem ist: `frontend/libretro.c` hat den iOS-JIT-Trick (`syscall(SYS_ptrace, PT_TRACE_ME, ...)`, bringt den RWX-mmap der Codecache an der Codesignatur-Durchsetzung vorbei), gated auf `#if defined(__MACH__) && !defined(TVOS)` - fuer tvOS also NICHT aktiv. `new_dynarec_init()` (`libpcsxcore/new_dynarec/new_dynarec.c`) hat keinen Fallback auf den Interpreter: schlaegt das `mmap(PROT_READ|WRITE|EXEC)` fehl, ruft es direkt `abort()`. `ari64_init()` (`emu_if.c`) prueft den Rueckgabewert von `new_dynarec_init()` nicht einmal (void-Funktion), jeder Pfad meldet "Init ok".
+
+### Essenzielle Bausteine
+
+| Baustein | Typ | Warum noetig |
+|---|---|---|
+| `platform=tvos-arm64`, keine `MAKEARGS` | build-time | Laesst Upstreams eigenen `DYNAREC = 0`-Default fuer diese Plattform stehen, statt ihn (wie der Buildbot es tut) zu ueberschreiben. Ergebnis: reiner Interpreter-Build, keine JIT-Abhaengigkeit. |
+| `USE_ASYNC_GPU=1`, `USE_ASYNC_SPU=1` (Makefile-Default, nicht gesetzt) | build-time | Bleiben fuer tvOS unveraendert auf 1 (keine Override-Zeile im Makefile fuer diese Plattform), die `pcsx_rearmed_gpu_thread_rendering`/`pcsx_rearmed_spu_thread`-Optionen aus #300 bleiben also erhalten. |
+| `IOSSDK` automatisch per `xcodebuild -version -sdk appletvos Path` | build-time | Macht das Skript unabhaengig vom Xcode-Pfad; `DEVELOPER_DIR` steuert, welches Xcode das ist. |
+
+Verifiziert am 2026-12-12 gegen den oben gepinnten Commit (`frontend/libretro.c`, `frontend/libretro_core_options.h`, `Makefile`, `Makefile.libretro`, `libpcsxcore/new_dynarec/{new_dynarec.c,emu_if.c}`, alle per GitHub-API gelesen) und per `nm`/`strings` gegen das aktuell eingecheckte Buildbot-Binary.
+
+### Build-Kommando (Kern)
+
+```
+make -C <src> -f Makefile.libretro platform=tvos-arm64 -j$(sysctl -n hw.ncpu)
+```
+
+Output: `<src>/pcsx_rearmed_libretro_tvos.dylib`, danach wie beim Buildbot-Fetch (`scripts/fetch-tvos-core.sh`) als `.xcframework` mit Device- und per-`vtool`-umgelabelter Simulator-Slice verpackt.
+
+Skript: `tools/build-pcsx-rearmed-tvos.sh`. Nicht in dieser Session ausgefuehrt (siehe PR), vor dem ersten echten Einsatz laufen lassen und `pcsx_rearmed_drc` per `strings` auf Abwesenheit pruefen (das Skript tut das bereits selbst und bricht sonst ab).
+
+---
+
 ## PPSSPP (PSP)
 
 - Upstream: https://github.com/hrydgard/ppsspp

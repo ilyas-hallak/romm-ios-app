@@ -161,3 +161,6 @@ Vendor/Libretro/ppsspp_libretro_ios.dylib
 
 # Stray object files from ad hoc compiles, the build writes into DerivedData
 *.o
+
+# os_signpost recordings from scripts/measure-ps1-threads.sh
+measurements/
