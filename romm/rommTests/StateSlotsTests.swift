@@ -130,4 +130,27 @@ struct StateSlotsTests {
         #expect(slotByStateId[1] == 0)
         #expect(overflow == 0)
     }
+
+    // MARK: - isFromOtherEmulator
+
+    @Test func slotNamedStateWithNoEmulatorTagIsNotForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "slot0.state", emulator: nil) == false)
+    }
+
+    @Test func slotNamedStateTaggedDeltaIosIsNotForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "slot0.state", emulator: "delta-ios") == false)
+    }
+
+    @Test func slotNamedStateTaggedWithALibretroCoreIsNotForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "slot0.state", emulator: "libretro-pcsx-rearmed") == false)
+    }
+
+    @Test func slotNamedStateTaggedWithAForeignEmulatorIsForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "slot0.state", emulator: "RetroArch") == true)
+    }
+
+    @Test func aFileNameOutsideTheSlotConventionIsAlwaysForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "Chrono Trigger (USA).state", emulator: nil) == true)
+        #expect(StateSlots.isFromOtherEmulator(fileName: "Chrono Trigger (USA).state", emulator: "delta-ios") == true)
+    }
 }
