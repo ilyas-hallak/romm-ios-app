@@ -48,7 +48,7 @@ struct TVPlatformsView: View {
                         } label: {
                             TVPlatformCard(row: row)
                         }
-                        .buttonStyle(.card)
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, RommSpacing.screenMarginHorizontal)
