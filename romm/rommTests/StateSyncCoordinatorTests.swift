@@ -259,29 +259,61 @@ struct StateSyncCoordinatorTests {
 
     // MARK: - Provenance (issue #296)
 
-    @Test func uploadRecordsTheBaselineAsNotForeign() async throws {
+    @Test func uploadLeavesTheSlotUnmarked() async throws {
         try store.writeState(romId: 1, slot: 0, data: Data([0x01]))
 
         _ = await makeCoordinator().syncSlot(romId: 1, slot: 0, emulator: "delta-ios")
 
-        #expect(try store.readStateBaseline(romId: 1, slot: 0)?.fromOtherEmulator == false)
+        #expect(store.isStateFromOtherEmulator(romId: 1, slot: 0) == false)
     }
 
-    @Test func pullingAForeignNamedStateRecordsItAsForeign() async throws {
-        let now = Date()
-        listStates.states = [makeState(id: 30, fileName: "Chrono Trigger (USA).state", updatedAt: now)]
+    @Test func pullingAForeignNamedStateMarksIt() async throws {
+        listStates.states = [makeState(id: 30, fileName: "Chrono Trigger (USA).state", updatedAt: Date())]
         downloadState.data = Data([0x02])
 
         // A single unnamed candidate lands on the first free slot, 0.
         _ = await makeCoordinator().syncStates(romId: 1, mode: .pullOnly)
 
-        #expect(try store.readStateBaseline(romId: 1, slot: 0)?.fromOtherEmulator == true)
+        #expect(store.isStateFromOtherEmulator(romId: 1, slot: 0) == true)
     }
 
-    /// Devices that synced before this field existed hold a baseline with
-    /// `fromOtherEmulator == nil`. A sync that finds nothing else to do still
-    /// learns it from the still-matching server row.
-    @Test func backfillLearnsProvenanceForABaselineWrittenBeforeTheFieldExisted() async throws {
+    @Test func pullingASlotNamedStateTaggedByAnotherEmulatorMarksIt() async throws {
+        listStates.states = [makeState(id: 30, fileName: "slot0.state", updatedAt: Date(), emulator: "RetroArch")]
+        downloadState.data = Data([0x02])
+
+        _ = await makeCoordinator().syncStates(romId: 1, mode: .pullOnly)
+
+        #expect(try store.readState(romId: 1, slot: 0) == Data([0x02]))
+        #expect(store.isStateFromOtherEmulator(romId: 1, slot: 0) == true)
+    }
+
+    @Test func pullingOurOwnStateLeavesItUnmarked() async throws {
+        listStates.states = [makeState(id: 30, fileName: "slot0.state", updatedAt: Date(), emulator: "delta-ios")]
+        downloadState.data = Data([0x02])
+
+        _ = await makeCoordinator().syncStates(romId: 1, mode: .pullOnly)
+
+        #expect(try store.readState(romId: 1, slot: 0) == Data([0x02]))
+        #expect(store.isStateFromOtherEmulator(romId: 1, slot: 0) == false)
+    }
+
+    /// Same bytes on both sides and no baseline yet: only the baseline is
+    /// written, but the bytes still came from the foreign row.
+    @Test func matchingContentFromAForeignRowMarksTheSlot() async throws {
+        let content = Data([0x02])
+        try store.writeState(romId: 1, slot: 0, data: content)
+        listStates.states = [makeState(id: 30, fileName: "slot0.state", updatedAt: Date(), emulator: "RetroArch")]
+        downloadState.data = content
+
+        let outcome = await makeCoordinator().syncSlot(romId: 1, slot: 0, emulator: "delta-ios")
+
+        guard case .recordedBaseline = outcome else { Issue.record("expected recordedBaseline, got \(outcome)"); return }
+        #expect(store.isStateFromOtherEmulator(romId: 1, slot: 0) == true)
+    }
+
+    /// Devices that pulled a foreign state before the mark existed: a sync
+    /// that finds nothing else to do still learns it from the server row.
+    @Test func backfillMarksAnUnchangedSlotPulledBeforeTheMarkExisted() async throws {
         let serverTime = Date(timeIntervalSince1970: 1_700_000_000)
         let content = Data([0x01])
         try store.writeState(romId: 1, slot: 0, data: content)
@@ -294,27 +326,23 @@ struct StateSyncCoordinatorTests {
         let outcome = await makeCoordinator().syncSlot(romId: 1, slot: 0, emulator: "delta-ios")
 
         guard case .skipped = outcome else { Issue.record("expected skipped (nothing changed), got \(outcome)"); return }
-        let baseline = try store.readStateBaseline(romId: 1, slot: 0)
-        #expect(baseline?.fromOtherEmulator == true)
-        #expect(baseline?.contentHash == SaveContentHash.of(content))
+        #expect(store.isStateFromOtherEmulator(romId: 1, slot: 0) == true)
         #expect(uploadState.emulators.isEmpty)
         #expect(updateState.emulators.isEmpty)
     }
 
-    @Test func backfillLeavesAnAlreadyKnownFlagAlone() async throws {
+    /// A web-player row has no slot name, so it is never overwritten and keeps
+    /// matching the baseline. The player's own save over it must stay unmarked.
+    @Test func backfillLeavesAnOwnSaveOverAForeignRowUnmarked() async throws {
         let serverTime = Date(timeIntervalSince1970: 1_700_000_000)
-        let content = Data([0x01])
-        try store.writeState(romId: 1, slot: 0, data: content)
-        try store.setStateModifiedAt(romId: 1, slot: 0, date: serverTime)
         try store.writeStateBaseline(romId: 1, slot: 0, baseline: StateSyncBaseline(
-            serverId: 30, serverUpdatedAt: serverTime, contentHash: SaveContentHash.of(content), fromOtherEmulator: false
+            serverId: 30, serverUpdatedAt: serverTime, contentHash: SaveContentHash.of(Data([0x01]))
         ))
-        // The server row now looks foreign, but the baseline already has an
-        // answer, so backfill (which only fills in nil) must not touch it.
-        listStates.states = [makeState(id: 30, fileName: "slot0.state", updatedAt: serverTime, emulator: "RetroArch")]
+        try store.writeState(romId: 1, slot: 0, data: Data([0x02]))
+        listStates.states = [makeState(id: 30, fileName: "Chrono Trigger (USA).state", updatedAt: serverTime)]
 
         _ = await makeCoordinator().syncSlot(romId: 1, slot: 0, emulator: "delta-ios")
 
-        #expect(try store.readStateBaseline(romId: 1, slot: 0)?.fromOtherEmulator == false)
+        #expect(store.isStateFromOtherEmulator(romId: 1, slot: 0) == false)
     }
 }

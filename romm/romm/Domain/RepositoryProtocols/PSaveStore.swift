@@ -29,6 +29,12 @@ protocol PSaveStore {
     func stateModifiedAt(romId: Int, slot: Int) -> Date?
     func setStateModifiedAt(romId: Int, slot: Int, date: Date) throws
 
+    // Provenance: whether the slot's bytes came from another emulator. The
+    // mark sits next to the state, so `writeState` clears it and Undo Save
+    // carries it along with the bytes.
+    func markStateFromOtherEmulator(romId: Int, slot: Int) throws
+    func isStateFromOtherEmulator(romId: Int, slot: Int) -> Bool
+
     func readThumbnail(romId: Int, slot: Int) throws -> Data?
     func writeThumbnail(romId: Int, slot: Int, data: Data) throws
     func deleteThumbnail(romId: Int, slot: Int) throws

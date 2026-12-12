@@ -29,6 +29,9 @@ enum SaveStateLoadError: LocalizedError {
     case foreignEmulator
 
     var errorDescription: String? {
-        "This save state was made by another emulator and can't be loaded here."
+        switch self {
+        case .foreignEmulator:
+            return "This save state was made by another emulator and can't be loaded here."
+        }
     }
 }
