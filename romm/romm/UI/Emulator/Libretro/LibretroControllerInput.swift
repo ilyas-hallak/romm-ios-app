@@ -11,8 +11,8 @@ import os
 /// is RETRO_DEVICE_ID_JOYPAD_B (index 0) and the right face button is
 /// RETRO_DEVICE_ID_JOYPAD_A (index 8), so physical A/B and X/Y are
 /// cross-mapped from the Xbox-style GCController naming to the SNES layout.
-/// `PGamepadFaceButtonPreference` flips those two pairs back for pads whose
-/// labels run the other way round.
+/// `PGamepadFaceButtonSwap` flips those two pairs back for pads whose labels
+/// run the other way round, decided per pad.
 ///
 /// Writes go straight to the frontend's button state from the handler, exactly
 /// like the touch path in LibretroTouchControllerView. The core reads that array from the
@@ -25,7 +25,7 @@ final class LibretroControllerInput {
     /// Libretro port this pad drives.
     private let player: Int
     private let menuShortcutPreference: PEmulatorMenuShortcutPreference?
-    private let faceButtonPreference: PGamepadFaceButtonPreference?
+    private let faceButtonSwap: PGamepadFaceButtonSwap?
     var onMenuRequested: (() -> Void)?
 
     /// Fired for every menu step while `isNavigatingMenu` is on.
@@ -86,12 +86,12 @@ final class LibretroControllerInput {
         frontend: LibretroFrontend,
         player: Int = 0,
         menuShortcutPreference: PEmulatorMenuShortcutPreference? = nil,
-        faceButtonPreference: PGamepadFaceButtonPreference? = nil
+        faceButtonSwap: PGamepadFaceButtonSwap? = nil
     ) {
         self.frontend = frontend
         self.player = player
         self.menuShortcutPreference = menuShortcutPreference
-        self.faceButtonPreference = faceButtonPreference
+        self.faceButtonSwap = faceButtonSwap
         self.comboButtons = Self.comboButtons(for: menuShortcutPreference?.current ?? .none)
     }
 
@@ -241,12 +241,15 @@ final class LibretroControllerInput {
     }
 
     private func installButtonHandlers(on pad: GCExtendedGamepad) {
-        faceButtonsSwapped = faceButtonPreference?.isSwapped ?? false
-        buttonBindings = Self.bindings(of: pad, faceButtonsSwapped: faceButtonsSwapped)
         let controller = pad.controller
+        let detected = controller.flatMap(ControllerLayout.detect)
+        faceButtonsSwapped = faceButtonSwap?.swapsFaceButtons(detected: detected) ?? false
+        buttonBindings = Self.bindings(of: pad, faceButtonsSwapped: faceButtonsSwapped)
         Self.log.info("""
             player \(self.player + 1): \(controller?.vendorName ?? "unknown", privacy: .public) \
-            [\(controller?.productCategory ?? "?", privacy: .public)], swapped: \(self.faceButtonsSwapped)
+            [\(controller?.productCategory ?? "?", privacy: .public)], \
+            detected: \(detected.map { String(describing: $0) } ?? "none", privacy: .public), \
+            swapped: \(self.faceButtonsSwapped)
             """)
         for binding in buttonBindings {
             binding.element.valueChangedHandler = handler(for: binding.button)
@@ -382,5 +385,18 @@ final class LibretroControllerInput {
         pad.buttonOptions?.valueChangedHandler = nil
         pad.leftThumbstick.valueChangedHandler  = nil
         pad.rightThumbstick.valueChangedHandler = nil
+    }
+}
+
+extension ControllerLayout {
+    /// The family of a connected pad. GameController's own profile classes
+    /// settle PlayStation and Xbox pads, the names cover the rest, see
+    /// `detect(productCategory:vendorName:)`.
+    static func detect(_ controller: GCController) -> ControllerLayout? {
+        switch controller.extendedGamepad {
+        case is GCDualSenseGamepad, is GCDualShockGamepad: return .playStation
+        case is GCXboxGamepad: return .xbox
+        default: return detect(productCategory: controller.productCategory, vendorName: controller.vendorName)
+        }
     }
 }

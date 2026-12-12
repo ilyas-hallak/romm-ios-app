@@ -300,6 +300,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Data/Preferences/UserDefaultsControllerSkinPreferenceStore.swift,
+				Data/Preferences/UserDefaultsControllerProfilePreferenceStore.swift,
 				Data/Preferences/UserDefaultsEmulatorBezelPreferenceStore.swift,
 				Data/Preferences/UserDefaultsEmulatorMenuShortcutPreferenceStore.swift,
 				Data/Preferences/UserDefaultsEmulatorScreenPositionPreferenceStore.swift,

@@ -62,7 +62,7 @@ final class TVLibretroPlayerViewModel {
             aspectRatioPreference: aspectRatioPreference,
             screenPositionPreference: screenPositionPreference,
             menuShortcutPreference: FixedL1R1MenuShortcutPreference(),
-            faceButtonPreference: faceButtonPreference,
+            faceButtonSwap: faceButtonPreference,
             cloudSync: cloudSync
         )
         s.onMenuRequested = { [weak self] in self?.onMenuRequested?() }

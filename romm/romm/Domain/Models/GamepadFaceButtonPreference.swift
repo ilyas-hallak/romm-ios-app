@@ -10,7 +10,18 @@ import Foundation
 /// One switch instead of a free remapper, same reasoning as
 /// `EmulatorMenuShortcut`: it covers the layout players actually run into
 /// without turning input into a configuration surface.
-protocol PGamepadFaceButtonPreference: AnyObject {
+protocol PGamepadFaceButtonPreference: PGamepadFaceButtonSwap {
     /// `false` leaves each engine on the mapping it has always used.
     var isSwapped: Bool { get set }
+}
+
+extension PGamepadFaceButtonPreference {
+    /// The switch applies to every pad alike, whatever was detected.
+    func swapsFaceButtons(detected: ControllerLayout?) -> Bool { isSwapped }
+}
+
+/// Whether a pad's face button pairs get swapped before they reach a core.
+/// Answered per pad, because a controller profile can follow the pad's family.
+protocol PGamepadFaceButtonSwap: AnyObject {
+    func swapsFaceButtons(detected: ControllerLayout?) -> Bool
 }
