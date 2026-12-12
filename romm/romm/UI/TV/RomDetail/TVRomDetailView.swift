@@ -103,7 +103,7 @@ struct TVRomDetailView: View {
                 cloudSync: playback.cloudSync,
                 getLastSyncUseCase: viewModel.getLastSyncUseCase,
                 sharesStatesWithIPhone: playback.sharesStatesWithIPhone,
-                faceButtonPreference: playback.faceButtonPreference,
+                controllerProfilePreference: playback.controllerProfilePreference,
                 onQuit: { viewModel.endPlayback() }
             )
         }

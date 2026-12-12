@@ -20,7 +20,9 @@ struct TVPauseMenuNavigationTests {
         (.save, .up, .slot),
         (.slot, .up, .fastForward),
         (.fastForward, .up, .resume),
-        (.resume, .up, .resume),
+        (.resume, .up, .controllerProfile),
+        (.controllerProfile, .up, .controllerProfile),
+        (.controllerProfile, .down, .resume),
     ])
     func movesBetweenRowsAndClampsAtTheEnds(from: TVPauseMenuItem, command: EmulatorMenuCommand, expected: TVPauseMenuItem) {
         #expect(TVPauseMenuNavigation.move(from: from, by: command) == expected)

@@ -57,7 +57,7 @@ struct TVRootView: View {
                 cloudSync: playback.cloudSync,
                 getLastSyncUseCase: continuePlaying.getLastSyncUseCase,
                 sharesStatesWithIPhone: playback.sharesStatesWithIPhone,
-                faceButtonPreference: playback.faceButtonPreference,
+                controllerProfilePreference: playback.controllerProfilePreference,
                 onQuit: { continuePlaying.endPlayback() }
             )
         }

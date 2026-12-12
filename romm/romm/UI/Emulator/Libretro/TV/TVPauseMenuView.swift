@@ -1,3 +1,4 @@
+import GameController
 import SwiftUI
 
 /// Pause menu for the tvOS player: resume, fast forward, a save-slot picker,
@@ -19,7 +20,7 @@ struct TVPauseMenuView: View {
     let getLastSyncUseCase: PGetLastSyncUseCase?
     /// Whether the iPhone's states for this game load here (same core).
     let sharesStatesWithIPhone: Bool
-    let faceButtonPreference: PGamepadFaceButtonPreference?
+    let controllerProfilePreference: PControllerProfilePreference?
     let onResume: () -> Void
     let onQuit: () -> Void
 
@@ -29,7 +30,8 @@ struct TVPauseMenuView: View {
     @State private var refreshTick = 0
     @State private var pendingConfirmation: TVPauseMenuConfirmation?
     @State private var lastSync: SyncMetadata?
-    @State private var swapFaceButtons = false
+    @State private var controllerProfile = ControllerProfile.automatic
+    @State private var hasPad = false
     @State private var isFastForwarding = false
 
     /// Same 21-slot layout the iPhone menu offers. 0-based to match the
@@ -42,7 +44,7 @@ struct TVPauseMenuView: View {
         romId: Int,
         getLastSyncUseCase: PGetLastSyncUseCase?,
         sharesStatesWithIPhone: Bool,
-        faceButtonPreference: PGamepadFaceButtonPreference?,
+        controllerProfilePreference: PControllerProfilePreference?,
         onResume: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
@@ -50,7 +52,7 @@ struct TVPauseMenuView: View {
         self.romId = romId
         self.getLastSyncUseCase = getLastSyncUseCase
         self.sharesStatesWithIPhone = sharesStatesWithIPhone
-        self.faceButtonPreference = faceButtonPreference
+        self.controllerProfilePreference = controllerProfilePreference
         self.onResume = onResume
         self.onQuit = onQuit
         // Pre-select the most recently touched slot, like the iPhone menu does.
@@ -71,7 +73,8 @@ struct TVPauseMenuView: View {
             focusedItem = .resume
             session?.onMenuCommand = { handle($0) }
             lastSync = getLastSyncUseCase?.execute(romId: romId)
-            swapFaceButtons = faceButtonPreference?.isSwapped ?? false
+            controllerProfile = controllerProfilePreference?.profile ?? .automatic
+            hasPad = GCController.controllers().contains { $0.extendedGamepad != nil }
             isFastForwarding = session?.isFastForwarding ?? false
         }
         .onDisappear {
@@ -130,10 +133,14 @@ struct TVPauseMenuView: View {
                             .foregroundStyle(.secondary)
                     }
                     syncStatusLine
-                    if faceButtonPreference != nil {
-                        faceButtonSwapToggle
+                    if hasPad {
+                        buttonHints
                     }
                     VStack(spacing: 18) {
+                        if controllerProfilePreference != nil {
+                            controllerProfilePicker
+                                .id(TVPauseMenuItem.controllerProfile)
+                        }
                         menuButton("Resume", item: .resume, action: onResume)
                             .id(TVPauseMenuItem.resume)
                         menuButton(isFastForwarding ? "Fast Forward: On" : "Fast Forward: Off", item: .fastForward, action: toggleFastForward)
@@ -281,18 +288,66 @@ struct TVPauseMenuView: View {
         selectedSlot = min(max(selectedSlot + delta, slots.first!), slots.last!)
     }
 
-    /// Toggling swaps the mapping immediately and releases whatever face
-    /// button is currently held, the same two things the iPhone's in-game
-    /// toggle does, so nothing is left stuck down in the core.
-    private var faceButtonSwapToggle: some View {
-        Toggle("Swap A/B and X/Y", isOn: $swapFaceButtons)
-            .font(RommTypography.body)
-            .tint(RommColors.accent)
-            .padding(.horizontal, 32)
-            .onChange(of: swapFaceButtons) { _, newValue in
-                faceButtonPreference?.isSwapped = newValue
-                session?.reloadControllerPreferences()
+    /// What the face buttons and symbols follow right now.
+    private var controllerLayout: ControllerLayout {
+        controllerProfile.layout(detected: session?.playerOneControllerLayout)
+    }
+
+    /// A left/right stepper like the slot picker, so a pad can change it too.
+    /// A change applies at once and is kept for every game.
+    private var controllerProfilePicker: some View {
+        let isFocused = focusedItem == .controllerProfile
+        let value = controllerProfile == .automatic
+            ? "Automatic (\(controllerLayout.title))"
+            : controllerProfile.title
+        return HStack(spacing: 20) {
+            Text("Controller")
+            Spacer()
+            Image(systemName: "chevron.left")
+                .opacity(isFocused ? 1 : 0.3)
+            Text(value)
+                .fontWeight(.semibold)
+            Image(systemName: "chevron.right")
+                .opacity(isFocused ? 1 : 0.3)
+        }
+        .font(RommTypography.body)
+        .foregroundStyle(.white)
+        .padding(.vertical, 16)
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: RommRadii.field)
+                .fill(isFocused ? RommColors.accent : Color.white.opacity(0.08))
+        )
+        .focusable()
+        .focused($focusedItem, equals: .controllerProfile)
+        .onMoveCommand { direction in
+            switch direction {
+            case .left: stepControllerProfile(by: -1)
+            case .right: stepControllerProfile(by: 1)
+            case .down: focusedItem = .resume
+            default: break
             }
+        }
+        .onTapGesture { stepControllerProfile(by: 1) }
+    }
+
+    /// Releases whatever face button is held and rebinds the pad, the same
+    /// as the iPhone's in-game switch, so nothing is left stuck in the core.
+    private func stepControllerProfile(by delta: Int) {
+        controllerProfile = controllerProfile.stepped(by: delta)
+        controllerProfilePreference?.profile = controllerProfile
+        session?.reloadControllerPreferences()
+    }
+
+    private var buttonHints: some View {
+        HStack(spacing: 36) {
+            Label("Select", systemImage: controllerLayout.confirmSymbol)
+            Label("Back", systemImage: controllerLayout.backSymbol)
+            Text("\(controllerLayout.shoulderButtons)  Resume")
+        }
+        .font(RommTypography.caption)
+        .foregroundStyle(.secondary)
     }
 
     @ViewBuilder
@@ -330,7 +385,13 @@ struct TVPauseMenuView: View {
             adjustSlot(by: command == .left ? -1 : 1)
             return
         }
+        if current == .controllerProfile, command == .left || command == .right {
+            stepControllerProfile(by: command == .left ? -1 : 1)
+            return
+        }
         if let next = TVPauseMenuNavigation.move(from: current, by: command) {
+            // The profile row only shows with a preference to change.
+            guard next != .controllerProfile || controllerProfilePreference != nil else { return }
             focusedItem = next
         } else if command == .confirm {
             activate(current)
@@ -339,6 +400,7 @@ struct TVPauseMenuView: View {
 
     private func activate(_ item: TVPauseMenuItem) {
         switch item {
+        case .controllerProfile: stepControllerProfile(by: 1)
         case .resume: onResume()
         case .fastForward: toggleFastForward()
         case .slot: break

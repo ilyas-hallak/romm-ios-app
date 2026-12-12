@@ -35,6 +35,23 @@ struct ControllerProfileTests {
         }
     }
 
+    @Test func steppingWrapsAroundBothWays() {
+        #expect(ControllerProfile.automatic.stepped(by: 1) == .xbox)
+        #expect(ControllerProfile.nintendo.stepped(by: 1) == .automatic)
+        #expect(ControllerProfile.automatic.stepped(by: -1) == .nintendo)
+    }
+
+    @Test(arguments: [
+        (ControllerLayout.xbox, "a.circle", "b.circle", "LB + RB"),
+        (.playStation, "xmark.circle", "circle.circle", "L1 + R1"),
+        (.nintendo, "a.circle", "b.circle", "L + R"),
+    ])
+    func symbolsFollowTheLayout(layout: ControllerLayout, confirm: String, back: String, shoulders: String) {
+        #expect(layout.confirmSymbol == confirm)
+        #expect(layout.backSymbol == back)
+        #expect(layout.shoulderButtons == shoulders)
+    }
+
     @Test func onlyTheNintendoLayoutSwapsFaceButtons() {
         #expect(ControllerLayout.nintendo.swapsFaceButtons)
         #expect(!ControllerLayout.xbox.swapsFaceButtons)

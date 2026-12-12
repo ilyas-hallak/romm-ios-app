@@ -19,7 +19,7 @@ struct TVLibretroPlayerView: View {
     private let onQuit: () -> Void
     private let getLastSyncUseCase: PGetLastSyncUseCase?
     private let sharesStatesWithIPhone: Bool
-    private let faceButtonPreference: PGamepadFaceButtonPreference?
+    private let controllerProfilePreference: PControllerProfilePreference?
 
     init(
         romFileURL: URL,
@@ -29,7 +29,7 @@ struct TVLibretroPlayerView: View {
         cloudSync: CloudSaveSyncService? = nil,
         getLastSyncUseCase: PGetLastSyncUseCase? = nil,
         sharesStatesWithIPhone: Bool = false,
-        faceButtonPreference: PGamepadFaceButtonPreference? = nil,
+        controllerProfilePreference: PControllerProfilePreference? = nil,
         onQuit: @escaping () -> Void
     ) {
         self._viewModel = State(wrappedValue: TVLibretroPlayerViewModel(
@@ -38,12 +38,12 @@ struct TVLibretroPlayerView: View {
             core: core,
             resumeSlot: resumeSlot,
             cloudSync: cloudSync,
-            faceButtonPreference: faceButtonPreference
+            controllerProfilePreference: controllerProfilePreference
         ))
         self.getLastSyncUseCase = getLastSyncUseCase
         self.onQuit = onQuit
         self.sharesStatesWithIPhone = sharesStatesWithIPhone
-        self.faceButtonPreference = faceButtonPreference
+        self.controllerProfilePreference = controllerProfilePreference
     }
 
     var body: some View {
@@ -114,7 +114,7 @@ struct TVLibretroPlayerView: View {
                     romId: viewModel.romId,
                     getLastSyncUseCase: getLastSyncUseCase,
                     sharesStatesWithIPhone: sharesStatesWithIPhone,
-                    faceButtonPreference: faceButtonPreference,
+                    controllerProfilePreference: controllerProfilePreference,
                     onResume: { showMenu = false },
                     onQuit: {
                         isQuitting = true

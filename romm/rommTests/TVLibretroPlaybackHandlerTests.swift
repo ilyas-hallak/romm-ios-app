@@ -61,9 +61,9 @@ private final class FakeBIOSSync: PBIOSSyncUseCase {
     func syncMissing(for core: LibretroCore) async { syncedCores.append(core) }
 }
 
-private final class FakeGamepadFaceButtonPreference: PGamepadFaceButtonPreference {
-    var isSwapped: Bool
-    init(isSwapped: Bool = false) { self.isSwapped = isSwapped }
+private final class FakeControllerProfilePreference: PControllerProfilePreference {
+    var profile: ControllerProfile
+    init(profile: ControllerProfile = .automatic) { self.profile = profile }
 }
 
 @MainActor
@@ -75,7 +75,7 @@ struct TVLibretroPlaybackHandlerTests {
 
     private func makeHandler(
         available: Set<LibretroCore> = [.pcsxRearmed],
-        faceButtonPreference: PGamepadFaceButtonPreference? = nil
+        controllerProfilePreference: PControllerProfilePreference? = nil
     ) -> TVLibretroPlaybackHandler {
         TVLibretroPlaybackHandler(
             getDownloadedROM: downloaded,
@@ -84,7 +84,7 @@ struct TVLibretroPlaybackHandlerTests {
             biosSync: biosSync,
             makeCloudSync: { _, _, _ in nil },
             recordLastPlayed: RecordLocalLastPlayedUseCase(localROMRepository: localROMs),
-            faceButtonPreference: faceButtonPreference
+            controllerProfilePreference: controllerProfilePreference
         )
     }
 
@@ -170,14 +170,14 @@ struct TVLibretroPlaybackHandlerTests {
 
     /// The face-button swap preference is app-wide, not per-ROM, but still has
     /// to reach the player through `TVPlayback`, the same way `cloudSync` does.
-    @Test func playbackCarriesTheFaceButtonPreferenceThrough() async throws {
+    @Test func playbackCarriesTheControllerProfileThrough() async throws {
         downloaded.downloadedIds = [1]
-        let preference = FakeGamepadFaceButtonPreference(isSwapped: true)
+        let preference = FakeControllerProfilePreference(profile: .nintendo)
 
-        let playback = try await makeHandler(faceButtonPreference: preference).makePlayback(rom: rom())
+        let playback = try await makeHandler(controllerProfilePreference: preference).makePlayback(rom: rom())
 
-        #expect(playback.faceButtonPreference === preference)
-        #expect(playback.faceButtonPreference?.isSwapped == true)
+        #expect(playback.controllerProfilePreference === preference)
+        #expect(playback.controllerProfilePreference?.profile == .nintendo)
     }
 
     @Test func homeOnlyFlagsPlatformsWithABundledCore() {

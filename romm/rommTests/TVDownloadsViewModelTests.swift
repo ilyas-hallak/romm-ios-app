@@ -63,6 +63,8 @@ struct TVDownloadsViewModelTests {
 
         viewModel.play(rom)
 
+        // Playback is built in a task since makePlayback became async.
+        #expect(await waitUntil(timeout: .seconds(2)) { viewModel.activePlayback != nil })
         #expect(viewModel.activePlayback?.romId == 1)
         #expect(queueHandling.enqueuedRomIds.isEmpty)
     }
@@ -160,7 +162,7 @@ struct TVDownloadsViewModelTests {
             resumeSlot: nil,
             cloudSync: nil,
             sharesStatesWithIPhone: false,
-            faceButtonPreference: nil
+            controllerProfilePreference: nil
         )
     }
 
