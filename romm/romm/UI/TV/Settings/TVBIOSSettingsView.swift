@@ -51,7 +51,6 @@ struct TVBIOSSettingsView: View {
             .padding(.vertical, RommSpacing.screenMarginVertical)
         }
         .background(RommColors.background)
-        .navigationTitle("BIOS Files")
         .task { await viewModel.refresh() }
     }
 }

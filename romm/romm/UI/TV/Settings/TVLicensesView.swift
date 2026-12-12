@@ -23,7 +23,6 @@ struct TVLicensesView: View {
             .padding(.vertical, RommSpacing.screenMarginVertical)
         }
         .background(RommColors.background)
-        .navigationTitle("Licenses")
     }
 
     private func section(title: String, entries: [LicenseEntry]) -> some View {

@@ -56,7 +56,6 @@ struct TVPlatformsView: View {
             }
         }
         .background(RommColors.background)
-        .navigationTitle("Platforms")
         .task { await viewModel.load() }
     }
 
