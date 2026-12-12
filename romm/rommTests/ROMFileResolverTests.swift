@@ -6,8 +6,10 @@ import Foundation
 /// can be exercised without touching the disk.
 private final class StubFileSystem: PFileSystemService {
     var presentFileNames: Set<String> = []
+    var fileSizes: [String: Int] = [:]
 
     func fileExists(at url: URL) -> Bool { presentFileNames.contains(url.lastPathComponent) }
+    func fileSize(at url: URL) -> Int? { fileSizes[url.lastPathComponent] }
     func documentsDirectory() -> URL { URL(fileURLWithPath: "/tmp") }
     func cachesDirectory() -> URL { URL(fileURLWithPath: "/tmp") }
     func createDirectory(at url: URL, withIntermediateDirectories: Bool) throws {}
@@ -45,5 +47,36 @@ struct ROMFileResolverTests {
         #expect(throws: ROMFileResolverError.self) {
             _ = try resolver.resolve(rom: rom, baseURL: URL(fileURLWithPath: "/tmp"), gameType: .gba)
         }
+    }
+
+    @Test func allowsGBAFileAtExactly32MB() throws {
+        let rom = makeROM(files: ["Game.gba"])
+        let fileSystem = StubFileSystem()
+        fileSystem.presentFileNames = ["Game.gba"]
+        fileSystem.fileSizes = ["Game.gba": 33_554_432]
+        let resolver = ROMFileResolver(fileSystem: fileSystem)
+        let url = try resolver.resolve(rom: rom, baseURL: URL(fileURLWithPath: "/tmp"), gameType: .gba)
+        #expect(url.lastPathComponent == "Game.gba")
+    }
+
+    @Test func throwsWhenGBAFileExceeds32MB() {
+        let rom = makeROM(files: ["Game.gba"])
+        let fileSystem = StubFileSystem()
+        fileSystem.presentFileNames = ["Game.gba"]
+        fileSystem.fileSizes = ["Game.gba": 33_554_433]
+        let resolver = ROMFileResolver(fileSystem: fileSystem)
+        #expect(throws: ROMFileResolverError.self) {
+            _ = try resolver.resolve(rom: rom, baseURL: URL(fileURLWithPath: "/tmp"), gameType: .gba)
+        }
+    }
+
+    @Test func doesNotRejectLargeNonGBAFile() throws {
+        let rom = makeROM(files: ["Game.smc"])
+        let fileSystem = StubFileSystem()
+        fileSystem.presentFileNames = ["Game.smc"]
+        fileSystem.fileSizes = ["Game.smc": 100_000_000]
+        let resolver = ROMFileResolver(fileSystem: fileSystem)
+        let url = try resolver.resolve(rom: rom, baseURL: URL(fileURLWithPath: "/tmp"), gameType: .snes)
+        #expect(url.lastPathComponent == "Game.smc")
     }
 }
