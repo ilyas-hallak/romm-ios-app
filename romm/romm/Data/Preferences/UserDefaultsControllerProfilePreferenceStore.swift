@@ -5,6 +5,9 @@ import Foundation
 final class UserDefaultsControllerProfilePreferenceStore: PControllerProfilePreference {
     private let key = "emulator.gamepad.controllerProfile"
     private let legacySwapKey = "emulator.gamepad.swapFaceButtons"
+    /// Not the legacy key: that one already turned into the Nintendo profile,
+    /// reusing it would swap a migrated player straight back.
+    private let swapKey = "emulator.gamepad.controllerProfile.swapFaceButtons"
     private let userDefaults: UserDefaults
 
     init(userDefaults: UserDefaults = .standard) {
@@ -19,5 +22,10 @@ final class UserDefaultsControllerProfilePreferenceStore: PControllerProfilePref
             return .migrated(fromSwappedFaceButtons: userDefaults.bool(forKey: legacySwapKey))
         }
         set { userDefaults.set(newValue.rawValue, forKey: key) }
+    }
+
+    var isSwapped: Bool {
+        get { userDefaults.bool(forKey: swapKey) }
+        set { userDefaults.set(newValue, forKey: swapKey) }
     }
 }

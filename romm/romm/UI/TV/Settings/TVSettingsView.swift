@@ -13,6 +13,7 @@ struct TVSettingsView: View {
     @StateObject private var cloudSyncSettings = CloudSaveSyncSettings.shared
     @State private var showConfirmation = false
     @State private var controllerProfile: ControllerProfile
+    @State private var swapFaceButtons: Bool
 
     init(
         accountLabel: String?,
@@ -25,6 +26,7 @@ struct TVSettingsView: View {
         self.dependencies = dependencies
         self.onLogOut = onLogOut
         self._controllerProfile = State(initialValue: controllerProfilePreference.profile)
+        self._swapFaceButtons = State(initialValue: controllerProfilePreference.isSwapped)
     }
 
     var body: some View {
@@ -63,14 +65,24 @@ struct TVSettingsView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .font(RommTypography.body)
-                        .frame(maxWidth: 700)
+                        // The menu button adds its own padding, this lines it
+                        // up with the 700 point toggles below.
+                        .frame(maxWidth: 640)
                     }
                     .onChange(of: controllerProfile) { _, newValue in
                         controllerProfilePreference.profile = newValue
                     }
 
+                    Toggle("Swap A/B and X/Y", isOn: $swapFaceButtons)
+                        .font(RommTypography.body)
+                        .tint(RommColors.accent)
+                        .frame(maxWidth: 700, alignment: .leading)
+                        .onChange(of: swapFaceButtons) { _, newValue in
+                            controllerProfilePreference.isSwapped = newValue
+                        }
+
                     // tvOS reads the pad itself outside a game.
-                    Text("Automatic picks the layout from the connected controller. Only affects games, menus use the system layout")
+                    Text("Automatic picks the layout from the connected controller, the swap flips A/B and X/Y on top. Only affects games, menus use the system layout")
                         .font(RommTypography.caption)
                         .foregroundStyle(.secondary)
                 }
