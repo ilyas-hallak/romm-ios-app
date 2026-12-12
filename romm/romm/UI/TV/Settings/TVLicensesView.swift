@@ -9,8 +9,13 @@ struct TVLicensesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
-                section(title: "Emulator Engines", entries: LicenseCatalog.emulatorEngines)
-                section(title: "Emulator Cores", entries: LicenseCatalog.emulatorCores)
+                // The Apple TV has no DeltaCore at all, so there's no engine
+                // section here, and it ships a different set of libretro
+                // cores than the iPhone, so the list is filtered accordingly.
+                section(
+                    title: "Emulator Cores",
+                    entries: LicenseCatalog.emulatorCores.filter { $0.platforms != .iOS }
+                )
                 section(title: "Libraries", entries: LicenseCatalog.libraries)
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)

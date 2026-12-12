@@ -12,13 +12,13 @@ struct LicensesView: View {
         List {
             #if !APP_STORE
             Section(header: Text("Emulator Engines")) {
-                ForEach(LicenseCatalog.emulatorEngines) { entry($0) }
+                ForEach(LicenseCatalog.emulatorEngines.filter { $0.platforms != .tvOS }) { entry($0) }
             }
 
             // The App Store build ships no libretro cores, so it has nothing to
-            // attribute here.
+            // attribute here. Several cores are tvOS-only and don't apply here.
             Section(header: Text("Emulator Cores")) {
-                ForEach(LicenseCatalog.emulatorCores) { entry($0) }
+                ForEach(LicenseCatalog.emulatorCores.filter { $0.platforms != .tvOS }) { entry($0) }
             }
             #endif
 
