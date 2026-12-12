@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Pause menu for the tvOS player: resume, a save-slot picker, load/save on
-/// the selected slot, restart, quit.
+/// Pause menu for the tvOS player: resume, a save-slot picker, load/save and
+/// undo on the selected slot, restart, quit.
 ///
 /// Navigation works two ways at once. The Siri Remote drives `focusedItem`
 /// through tvOS's own focus engine for free, since every item below is a
@@ -111,6 +111,8 @@ struct TVPauseMenuView: View {
                 slotPicker
                 menuButton("Save State", item: .save, action: save)
                 menuButton("Load State", item: .load, disabled: !hasState, action: load)
+                menuButton("Undo Save", item: .undoSave, disabled: !canUndoSave, action: undoSave)
+                menuButton("Undo Load", item: .undoLoad, disabled: !canUndoLoad, action: undoLoad)
                 menuButton("Restart Game", item: .reset, role: .destructive, disabled: !supportsReset) {
                     showResetConfirmation = true
                 }
@@ -230,6 +232,8 @@ struct TVPauseMenuView: View {
     }
 
     private var hasState: Bool { session?.hasState(slot: selectedSlot) == true }
+    private var canUndoSave: Bool { session?.hasUndoSave(slot: selectedSlot) == true }
+    private var canUndoLoad: Bool { session?.hasUndoLoad() == true }
     private var supportsReset: Bool { session?.supportsReset == true }
 
     private func adjustSlot(by delta: Int) {
@@ -302,6 +306,10 @@ struct TVPauseMenuView: View {
         case .slot: break
         case .save: save()
         case .load: load()
+        case .undoSave where canUndoSave: undoSave()
+        case .undoSave: break
+        case .undoLoad where canUndoLoad: undoLoad()
+        case .undoLoad: break
         case .reset where supportsReset: showResetConfirmation = true
         case .reset: break
         case .quit: showQuitConfirmation = true
@@ -331,5 +339,24 @@ struct TVPauseMenuView: View {
     private func reset() {
         session?.reset()
         onResume()
+    }
+
+    private func undoSave() {
+        do {
+            try session?.undoSave(slot: selectedSlot)
+            statusMessage = "Save for slot \(selectedSlot) undone"
+            refreshTick += 1
+        } catch {
+            statusMessage = "Error: \(error.localizedDescription)"
+        }
+    }
+
+    private func undoLoad() {
+        do {
+            try session?.undoLoad()
+            onResume()
+        } catch {
+            statusMessage = "Error: \(error.localizedDescription)"
+        }
     }
 }
