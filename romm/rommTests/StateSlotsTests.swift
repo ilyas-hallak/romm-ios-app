@@ -98,24 +98,24 @@ struct StateSlotsTests {
 
     // MARK: - isFromOtherEmulator
 
-    @Test func slotNamedStateWithNoEmulatorTagIsNotForeign() {
+    @Test func ownSnapshotUploadIsNotForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "slot0 [2026-12-12_09-30-28-354].state", emulator: "delta-ios") == false)
+    }
+
+    @Test func webPlayerUploadIsForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "Aladdin (E) [2025-12-29 12-13-15-221].state", emulator: "mgba") == true)
+    }
+
+    /// The Delta cores can't read a libretro state, even one this app wrote.
+    @Test func libretroUploadIsForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "slot0.pcsx_rearmed.state", emulator: "libretro-pcsx_rearmed_libretro_tvos") == true)
+    }
+
+    @Test func oldUntaggedUploadIsNotForeign() {
         #expect(StateSlots.isFromOtherEmulator(fileName: "slot0.state", emulator: nil) == false)
     }
 
-    @Test func slotNamedStateTaggedDeltaIosIsNotForeign() {
-        #expect(StateSlots.isFromOtherEmulator(fileName: "slot0.state", emulator: "delta-ios") == false)
-    }
-
-    @Test func slotNamedStateTaggedWithALibretroCoreIsNotForeign() {
-        #expect(StateSlots.isFromOtherEmulator(fileName: "slot0.state", emulator: "libretro-pcsx-rearmed") == false)
-    }
-
-    @Test func slotNamedStateTaggedWithAForeignEmulatorIsForeign() {
-        #expect(StateSlots.isFromOtherEmulator(fileName: "slot0.state", emulator: "RetroArch") == true)
-    }
-
-    @Test func aFileNameOutsideTheSlotConventionIsAlwaysForeign() {
-        #expect(StateSlots.isFromOtherEmulator(fileName: "Chrono Trigger (USA).state", emulator: nil) == true)
-        #expect(StateSlots.isFromOtherEmulator(fileName: "Chrono Trigger (USA).state", emulator: "delta-ios") == true)
+    @Test func untaggedRowWithoutASlotNameIsForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "Chrono Trigger (USA) [2025-12-29 12-13-15-221].state", emulator: nil) == true)
     }
 }

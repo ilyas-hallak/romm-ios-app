@@ -7,6 +7,9 @@ enum StateSlots {
 
     static func fileName(slot: Int) -> String { "slot\(slot).state" }
 
+    /// The `emulator` tag the native (Delta) engine uploads with.
+    static let nativeEmulatorTag = "delta-ios"
+
     /// Parses `slotN.state` (or `slotN.*`) back to slot index `N`.
     static func slot(fromFileName name: String) -> Int? {
         let stem = (name as NSString).deletingPathExtension
@@ -21,19 +24,14 @@ enum StateSlots {
         let updatedAt: Date
     }
 
-    /// Whether a server row was written by something other than this app.
-    ///
-    /// This app always names a state `slotN.state`; any other name (e.g. a
-    /// web-player upload like "Sonic (USA) [...].state") is foreign. A
-    /// `slotN.state` row can still be foreign if its `emulator` tag says so:
-    /// this app only ever tags `delta-ios` (native engine) or
-    /// `libretro-<core>` (libretro engine), or leaves the tag off entirely
-    /// (the global sync screen). Any other tag, such as RetroArch's own
-    /// `emulator` value, means another client reused our naming convention.
+    /// Whether a server row was written by anything but the native engine.
+    /// Libretro states count as foreign too, the Delta cores can't read them.
+    /// Untagged rows are old uploads of this app, recognised by their slot
+    /// name once RomM's " [timestamp]" tag is cut off.
     static func isFromOtherEmulator(fileName: String, emulator: String?) -> Bool {
-        guard slot(fromFileName: fileName) != nil else { return true }
-        guard let emulator else { return false }
-        return !(emulator.hasPrefix("delta-") || emulator.hasPrefix("libretro-"))
+        if let emulator { return emulator != nativeEmulatorTag }
+        let untagged = fileName.components(separatedBy: " [").first ?? fileName
+        return slot(fromFileName: untagged) == nil
     }
 
     /// Maps server states onto local slots: a recognisable `slotN.state` name

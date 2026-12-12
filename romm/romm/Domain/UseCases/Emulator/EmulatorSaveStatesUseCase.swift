@@ -12,10 +12,10 @@ protocol PEmulatorSaveStatesUseCase {
     func writeState(romId: Int, slot: Int, data: Data) throws
     func deleteState(romId: Int, slot: Int) throws
     func stateModifiedAt(romId: Int, slot: Int) -> Date?
-    /// Whether the state in this slot was written by another emulator (the
-    /// web player, RetroArch, …), not this app. False when there is no
-    /// baseline yet, or its provenance was never learned.
-    func isStateFromOtherEmulator(romId: Int, slot: Int) -> Bool
+    /// Reads a slot for loading into `gameType`'s core. Throws
+    /// `SaveStateLoadError.foreignEmulator` when that core can't load a
+    /// state another emulator wrote and this one did come from elsewhere.
+    func readStateForLoading(romId: Int, slot: Int, gameType: DeltaGameType?) throws -> Data?
 
     // Thumbnail
     func readThumbnail(romId: Int, slot: Int) throws -> Data?
@@ -65,9 +65,13 @@ final class EmulatorSaveStatesUseCase: PEmulatorSaveStatesUseCase {
     func stateModifiedAt(romId: Int, slot: Int) -> Date? {
         saveStore.stateModifiedAt(romId: romId, slot: slot)
     }
-    func isStateFromOtherEmulator(romId: Int, slot: Int) -> Bool {
-        let baseline = try? saveStore.readStateBaseline(romId: romId, slot: slot)
-        return baseline?.fromOtherEmulator ?? false
+    func readStateForLoading(romId: Int, slot: Int, gameType: DeltaGameType?) throws -> Data? {
+        guard let data = try saveStore.readState(romId: romId, slot: slot) else { return nil }
+        if let gameType, !gameType.loadsStatesFromOtherEmulators,
+           saveStore.isStateFromOtherEmulator(romId: romId, slot: slot) {
+            throw SaveStateLoadError.foreignEmulator
+        }
+        return data
     }
     func readThumbnail(romId: Int, slot: Int) throws -> Data? {
         try saveStore.readThumbnail(romId: romId, slot: slot)

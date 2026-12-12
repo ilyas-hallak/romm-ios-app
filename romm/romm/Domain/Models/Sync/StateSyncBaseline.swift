@@ -12,9 +12,4 @@ struct StateSyncBaseline: Codable, Equatable {
     let serverId: Int
     let serverUpdatedAt: Date
     let contentHash: String
-    /// Whether the server row this baseline tracks was written by another
-    /// emulator (the web player, RetroArch, …) rather than this app. Optional
-    /// so a baseline written before this field existed still decodes; nil
-    /// means "not known" and is treated as `false` everywhere it is read.
-    var fromOtherEmulator: Bool? = nil
 }

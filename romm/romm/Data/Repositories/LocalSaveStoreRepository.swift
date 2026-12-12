@@ -107,6 +107,7 @@ final class LocalSaveStoreRepository: PSaveStore {
         let dir = SaveStorePaths.statesDir(root: rootDirectory, romId: romId)
         try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
         try data.write(to: SaveStorePaths.stateURL(root: rootDirectory, romId: romId, slot: slot), options: .atomic)
+        removeIfExists(SaveStorePaths.foreignMarkerURL(root: rootDirectory, romId: romId, slot: slot))
     }
 
     func deleteState(romId: Int, slot: Int) throws {
@@ -119,6 +120,7 @@ final class LocalSaveStoreRepository: PSaveStore {
             try fileManager.removeItem(at: thumb)
         }
         removeIfExists(SaveStorePaths.stateBaselineURL(root: rootDirectory, romId: romId, slot: slot))
+        removeIfExists(SaveStorePaths.foreignMarkerURL(root: rootDirectory, romId: romId, slot: slot))
     }
 
     func stateModifiedAt(romId: Int, slot: Int) -> Date? {
@@ -132,6 +134,14 @@ final class LocalSaveStoreRepository: PSaveStore {
         let url = SaveStorePaths.stateURL(root: rootDirectory, romId: romId, slot: slot)
         guard fileManager.fileExists(atPath: url.path) else { return }
         try fileManager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+    }
+
+    func markStateFromOtherEmulator(romId: Int, slot: Int) throws {
+        try Data().write(to: SaveStorePaths.foreignMarkerURL(root: rootDirectory, romId: romId, slot: slot))
+    }
+
+    func isStateFromOtherEmulator(romId: Int, slot: Int) -> Bool {
+        fileManager.fileExists(atPath: SaveStorePaths.foreignMarkerURL(root: rootDirectory, romId: romId, slot: slot).path)
     }
 
     // MARK: - Thumbnail
@@ -189,6 +199,10 @@ final class LocalSaveStoreRepository: PSaveStore {
             from: SaveStorePaths.thumbURL(root: rootDirectory, romId: romId, slot: slot),
             to: SaveStorePaths.undoSaveThumbURL(root: rootDirectory, romId: romId, slot: slot)
         )
+        try copyOverwrite(
+            from: SaveStorePaths.foreignMarkerURL(root: rootDirectory, romId: romId, slot: slot),
+            to: SaveStorePaths.undoSaveForeignMarkerURL(root: rootDirectory, romId: romId, slot: slot)
+        )
     }
 
     func restoreSlotFromUndoSave(romId: Int, slot: Int) throws -> Bool {
@@ -197,6 +211,7 @@ final class LocalSaveStoreRepository: PSaveStore {
             try deleteState(romId: romId, slot: slot)
             removeIfExists(SaveStorePaths.undoSaveStateURL(root: rootDirectory, romId: romId, slot: slot))
             removeIfExists(SaveStorePaths.undoSaveThumbURL(root: rootDirectory, romId: romId, slot: slot))
+            removeIfExists(SaveStorePaths.undoSaveForeignMarkerURL(root: rootDirectory, romId: romId, slot: slot))
             return true
         }
         try copyOverwrite(
@@ -207,8 +222,13 @@ final class LocalSaveStoreRepository: PSaveStore {
             from: SaveStorePaths.undoSaveThumbURL(root: rootDirectory, romId: romId, slot: slot),
             to: SaveStorePaths.thumbURL(root: rootDirectory, romId: romId, slot: slot)
         )
+        try copyOverwrite(
+            from: SaveStorePaths.undoSaveForeignMarkerURL(root: rootDirectory, romId: romId, slot: slot),
+            to: SaveStorePaths.foreignMarkerURL(root: rootDirectory, romId: romId, slot: slot)
+        )
         removeIfExists(stateSrc)
         removeIfExists(SaveStorePaths.undoSaveThumbURL(root: rootDirectory, romId: romId, slot: slot))
+        removeIfExists(SaveStorePaths.undoSaveForeignMarkerURL(root: rootDirectory, romId: romId, slot: slot))
         return true
     }
 

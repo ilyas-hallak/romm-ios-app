@@ -12,32 +12,42 @@ struct EmulatorSaveStatesUseCaseTests {
         return (EmulatorSaveStatesUseCase(saveStore: store), store)
     }
 
-    @Test func noBaselineIsNotForeign() {
+    @Test func genesisRefusesAStateFromAnotherEmulator() throws {
+        let (useCase, store) = makeUseCase()
+        try store.writeState(romId: 1, slot: 0, data: Data([0x01]))
+        try store.markStateFromOtherEmulator(romId: 1, slot: 0)
+
+        #expect(throws: SaveStateLoadError.foreignEmulator) {
+            try useCase.readStateForLoading(romId: 1, slot: 0, gameType: .genesis)
+        }
+    }
+
+    @Test func genesisLoadsItsOwnState() throws {
+        let (useCase, store) = makeUseCase()
+        try store.writeState(romId: 1, slot: 0, data: Data([0x01]))
+
+        #expect(try useCase.readStateForLoading(romId: 1, slot: 0, gameType: .genesis) == Data([0x01]))
+    }
+
+    @Test func otherCoresLoadAStateFromAnotherEmulator() throws {
+        let (useCase, store) = makeUseCase()
+        try store.writeState(romId: 1, slot: 0, data: Data([0x01]))
+        try store.markStateFromOtherEmulator(romId: 1, slot: 0)
+
+        #expect(try useCase.readStateForLoading(romId: 1, slot: 0, gameType: .snes) == Data([0x01]))
+    }
+
+    @Test func anUnknownGameTypeLoadsAStateFromAnotherEmulator() throws {
+        let (useCase, store) = makeUseCase()
+        try store.writeState(romId: 1, slot: 0, data: Data([0x01]))
+        try store.markStateFromOtherEmulator(romId: 1, slot: 0)
+
+        #expect(try useCase.readStateForLoading(romId: 1, slot: 0, gameType: nil) == Data([0x01]))
+    }
+
+    @Test func anEmptySlotReadsAsNil() throws {
         let (useCase, _) = makeUseCase()
-        #expect(useCase.isStateFromOtherEmulator(romId: 1, slot: 0) == false)
-    }
 
-    @Test func baselineWithoutAKnownFlagIsNotForeign() throws {
-        let (useCase, store) = makeUseCase()
-        try store.writeStateBaseline(romId: 1, slot: 0, baseline: StateSyncBaseline(
-            serverId: 30, serverUpdatedAt: Date(), contentHash: "x"
-        ))
-        #expect(useCase.isStateFromOtherEmulator(romId: 1, slot: 0) == false)
-    }
-
-    @Test func baselineFlaggedForeignIsForeign() throws {
-        let (useCase, store) = makeUseCase()
-        try store.writeStateBaseline(romId: 1, slot: 0, baseline: StateSyncBaseline(
-            serverId: 30, serverUpdatedAt: Date(), contentHash: "x", fromOtherEmulator: true
-        ))
-        #expect(useCase.isStateFromOtherEmulator(romId: 1, slot: 0) == true)
-    }
-
-    @Test func baselineFlaggedNotForeignIsNotForeign() throws {
-        let (useCase, store) = makeUseCase()
-        try store.writeStateBaseline(romId: 1, slot: 0, baseline: StateSyncBaseline(
-            serverId: 30, serverUpdatedAt: Date(), contentHash: "x", fromOtherEmulator: false
-        ))
-        #expect(useCase.isStateFromOtherEmulator(romId: 1, slot: 0) == false)
+        #expect(try useCase.readStateForLoading(romId: 1, slot: 0, gameType: .genesis) == nil)
     }
 }

@@ -40,6 +40,8 @@ private final class FailingWriteSaveStore: PSaveStore {
     func deleteState(romId: Int, slot: Int) throws { try wrapping.deleteState(romId: romId, slot: slot) }
     func stateModifiedAt(romId: Int, slot: Int) -> Date? { wrapping.stateModifiedAt(romId: romId, slot: slot) }
     func setStateModifiedAt(romId: Int, slot: Int, date: Date) throws { try wrapping.setStateModifiedAt(romId: romId, slot: slot, date: date) }
+    func markStateFromOtherEmulator(romId: Int, slot: Int) throws { try wrapping.markStateFromOtherEmulator(romId: romId, slot: slot) }
+    func isStateFromOtherEmulator(romId: Int, slot: Int) -> Bool { wrapping.isStateFromOtherEmulator(romId: romId, slot: slot) }
     func readThumbnail(romId: Int, slot: Int) throws -> Data? { try wrapping.readThumbnail(romId: romId, slot: slot) }
     func writeThumbnail(romId: Int, slot: Int, data: Data) throws { try wrapping.writeThumbnail(romId: romId, slot: slot, data: data) }
     func deleteThumbnail(romId: Int, slot: Int) throws { try wrapping.deleteThumbnail(romId: romId, slot: slot) }

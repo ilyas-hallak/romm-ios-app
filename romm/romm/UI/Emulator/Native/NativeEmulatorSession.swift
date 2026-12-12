@@ -249,6 +249,8 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     /// Reports whether the on-screen touch controls are currently hidden, so the
     /// SwiftUI layer can show a standalone menu button in their place.
     var onControlsHiddenChanged: ((Bool) -> Void)?
+    /// Called with a user-facing message when the resume slot can't be loaded.
+    var onResumeFailed: ((String) -> Void)?
 
     private(set) var isFastForwarding = false
 
@@ -406,6 +408,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
                 try await self.loadState(slot: slot)
             } catch {
                 self.logger.error("Resume from slot \(slot) failed: \(error.localizedDescription)")
+                self.onResumeFailed?("Couldn't resume from slot \(slot). \(error.localizedDescription)")
             }
             self.viewController.resumeEmulation()
         }
@@ -761,14 +764,8 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
 
     func loadState(slot: Int) async throws {
         guard let core = emulatorCore else { return }
-        guard let data = try saveStates.readState(romId: romId, slot: slot) else { return }
-        // Genesis Plus GX parses a state's layout blindly (see
-        // DeltaGameType.loadsStatesFromOtherEmulators); other cores are fine.
-        if let appGameType = DeltaGameType(gameTypeIdentifier: gameType.rawValue),
-           !appGameType.loadsStatesFromOtherEmulators,
-           saveStates.isStateFromOtherEmulator(romId: romId, slot: slot) {
-            throw SaveStateLoadError.foreignEmulator
-        }
+        let appGameType = DeltaGameType(gameTypeIdentifier: gameType.rawValue)
+        guard let data = try saveStates.readStateForLoading(romId: romId, slot: slot, gameType: appGameType) else { return }
         try await captureUndoLoadSnapshot(core: core)
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("state-\(UUID().uuidString).dltastate")

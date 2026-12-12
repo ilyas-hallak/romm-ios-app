@@ -41,6 +41,14 @@ struct NativeEmulatorView: View {
             if let error = viewModel.errorMessage {
                 EmulatorErrorOverlay(message: error) { dismiss() }
             }
+            if let notice = viewModel.notice, !viewModel.isLoading {
+                EmulatorNoticeBanner(message: notice)
+                    .transition(.opacity)
+                    .task(id: notice) {
+                        try? await Task.sleep(for: .seconds(5))
+                        viewModel.notice = nil
+                    }
+            }
             if viewModel.controlsHidden, !viewModel.isLoading, viewModel.errorMessage == nil {
                 EmulatorMenuButtonOverlay { showMenu = true }
                     .transition(.opacity)
@@ -48,6 +56,7 @@ struct NativeEmulatorView: View {
         }
         .animation(.easeOut(duration: 0.2), value: viewModel.controlsHidden)
         .animation(.easeOut(duration: 0.25), value: viewModel.isLoading)
+        .animation(.easeOut(duration: 0.25), value: viewModel.notice)
         .playOnTV(areTouchControlsHidden: viewModel.controlsHidden, isMenuOpen: showMenu)
         .onAppear {
             OrientationLock.set([.portrait, .landscapeLeft, .landscapeRight])
@@ -95,6 +104,26 @@ struct NativeEmulatorView: View {
             )
             .preferredColorScheme(.dark)
         }
+    }
+}
+
+private struct EmulatorNoticeBanner: View {
+    let message: String
+
+    var body: some View {
+        VStack {
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(.white)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.black.opacity(0.75), in: Capsule())
+                .padding(.top, 12)
+                .padding(.horizontal, 16)
+            Spacer()
+        }
+        .allowsHitTesting(false)
     }
 }
 
