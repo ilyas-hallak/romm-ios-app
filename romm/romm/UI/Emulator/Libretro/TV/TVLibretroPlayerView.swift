@@ -54,9 +54,11 @@ struct TVLibretroPlayerView: View {
                 // the remote have moved focus back onto the game behind it.
                 viewModel.onMenuRequested = { showMenu.toggle() }
                 viewModel.bootstrap()
+                NotificationCenter.default.post(name: .tvLibretroSessionWillStart, object: nil)
             }
             .onDisappear {
                 viewModel.teardown()
+                NotificationCenter.default.post(name: .tvLibretroSessionDidEnd, object: nil)
             }
             .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
                 hasController = Self.anyExtendedGamepadConnected()
