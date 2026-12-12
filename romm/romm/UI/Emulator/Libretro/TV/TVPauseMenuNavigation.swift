@@ -1,16 +1,23 @@
 import Foundation
 
 /// The focusable entries of the tvOS pause menu. The last two only show while
-/// the menu asks whether to quit.
+/// the menu asks to confirm a restart or quit.
 enum TVPauseMenuItem: Hashable {
-    case resume, save, load, quit
-    case cancelQuit, confirmQuit
+    case resume, fastForward, slot, save, load, undoSave, undoLoad, reset, quit
+    case cancelConfirmation, acceptConfirmation
 
     /// The main menu, in on-screen order.
-    static let menu: [TVPauseMenuItem] = [.resume, .save, .load, .quit]
-    /// The quit confirmation, in on-screen order. Cancel comes first, so the
-    /// safe answer is the one that starts focused.
-    static let quitConfirmation: [TVPauseMenuItem] = [.cancelQuit, .confirmQuit]
+    static let menu: [TVPauseMenuItem] = [
+        .resume, .fastForward, .slot, .save, .load, .undoSave, .undoLoad, .reset, .quit
+    ]
+    /// The confirmation, in on-screen order. Cancel comes first, so the safe
+    /// answer is the one that starts focused.
+    static let confirmation: [TVPauseMenuItem] = [.cancelConfirmation, .acceptConfirmation]
+}
+
+/// A destructive menu action the card asks about before running it.
+enum TVPauseMenuConfirmation: Equatable {
+    case restart, quit
 }
 
 /// Pure focus-movement logic for `TVPauseMenuView`, split out so the physical
@@ -21,11 +28,11 @@ enum TVPauseMenuItem: Hashable {
 enum TVPauseMenuNavigation {
     /// The item `command` moves focus to from `current`, or `nil` when the
     /// command does not move focus (confirm/back/left/right are the caller's
-    /// job: activate the current item, step back, or do nothing). Focus stays
-    /// within the group `current` belongs to.
+    /// job: activate the current item, step back, adjust the slot, or do
+    /// nothing). Focus stays within the group `current` belongs to.
     static func move(from current: TVPauseMenuItem, by command: EmulatorMenuCommand) -> TVPauseMenuItem? {
-        let items = TVPauseMenuItem.quitConfirmation.contains(current)
-            ? TVPauseMenuItem.quitConfirmation
+        let items = TVPauseMenuItem.confirmation.contains(current)
+            ? TVPauseMenuItem.confirmation
             : TVPauseMenuItem.menu
         guard let index = items.firstIndex(of: current) else { return nil }
         switch command {

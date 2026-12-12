@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// Pause menu for the tvOS player: resume, save state, load state, quit.
-///
-/// One save slot, not the 21-slot picker the iOS menu offers: the tvOS MVP
-/// only needs a single, obvious "the" save state per game, not a browser.
+/// Pause menu for the tvOS player: resume, fast forward, a save-slot picker,
+/// load/save and undo on the selected slot, restart, quit.
 ///
 /// Navigation works two ways at once. The Siri Remote drives `focusedItem`
 /// through tvOS's own focus engine for free, since every item below is a
@@ -12,9 +10,9 @@ import SwiftUI
 /// same mechanism the iOS pause menu uses), so `handle(_:)` moves the same
 /// `focusedItem` from there too.
 ///
-/// Quitting asks inside the card instead of a system dialog: a dialog is its
-/// own view controller, where tvOS would read the pad's buttons as well and
-/// answer it with whatever its own layout says, ignoring the A/B swap.
+/// Restart and Quit ask inside the card instead of a system dialog: a dialog
+/// is its own view controller, where tvOS would read the pad's buttons as
+/// well and answer it with its own layout, ignoring the A/B swap.
 struct TVPauseMenuView: View {
     let session: LibretroSession?
     let romId: Int
@@ -26,14 +24,43 @@ struct TVPauseMenuView: View {
     let onQuit: () -> Void
 
     @FocusState private var focusedItem: TVPauseMenuItem?
+    @State private var selectedSlot: Int
     @State private var statusMessage: String?
-    @State private var isConfirmingQuit = false
+    @State private var refreshTick = 0
+    @State private var pendingConfirmation: TVPauseMenuConfirmation?
     @State private var lastSync: SyncMetadata?
     @State private var swapFaceButtons = false
+    @State private var isFastForwarding = false
 
-    /// The one slot tvOS saves to. 0-based to match the on-disk layout
-    /// (`slot0.state`…) the save-state storage and cloud sync already use.
-    private let saveSlot = 0
+    /// Same 21-slot layout the iPhone menu offers. 0-based to match the
+    /// on-disk files (`slot0.state`…) the save-state storage and cloud sync
+    /// already use.
+    private let slots = Array(0...20)
+
+    init(
+        session: LibretroSession?,
+        romId: Int,
+        getLastSyncUseCase: PGetLastSyncUseCase?,
+        sharesStatesWithIPhone: Bool,
+        faceButtonPreference: PGamepadFaceButtonPreference?,
+        onResume: @escaping () -> Void,
+        onQuit: @escaping () -> Void
+    ) {
+        self.session = session
+        self.romId = romId
+        self.getLastSyncUseCase = getLastSyncUseCase
+        self.sharesStatesWithIPhone = sharesStatesWithIPhone
+        self.faceButtonPreference = faceButtonPreference
+        self.onResume = onResume
+        self.onQuit = onQuit
+        // Pre-select the most recently touched slot, like the iPhone menu does.
+        let slots = Array(0...20)
+        let mostRecent = slots.compactMap { slot -> (slot: Int, date: Date)? in
+            guard let date = session?.stateModifiedAt(slot: slot) else { return nil }
+            return (slot, date)
+        }.max(by: { $0.date < $1.date })?.slot ?? 0
+        self._selectedSlot = State(initialValue: mostRecent)
+    }
 
     var body: some View {
         ZStack {
@@ -45,6 +72,7 @@ struct TVPauseMenuView: View {
             session?.onMenuCommand = { handle($0) }
             lastSync = getLastSyncUseCase?.execute(romId: romId)
             swapFaceButtons = faceButtonPreference?.isSwapped ?? false
+            isFastForwarding = session?.isFastForwarding ?? false
         }
         .onDisappear {
             session?.onMenuCommand = nil
@@ -54,22 +82,30 @@ struct TVPauseMenuView: View {
         .onExitCommand { handle(.back) }
         // Runs once the rows of the new state are on screen, so focus has
         // somewhere to land.
-        .onChange(of: isConfirmingQuit) { _, confirming in
-            focusedItem = confirming ? .cancelQuit : .quit
+        .onChange(of: pendingConfirmation) { previous, pending in
+            if pending != nil {
+                focusedItem = .cancelConfirmation
+            } else {
+                focusedItem = previous == .restart ? .reset : .quit
+            }
         }
     }
 
     /// A rounded, glassy card instead of a bare full-screen overlay, so the
     /// menu reads as part of this app rather than a generic tvOS sheet.
+    ///
+    /// Scrolls rather than growing: nine action rows plus the slot preview no
+    /// longer fit a 1080p screen, so the card now has a fixed size and the
+    /// focused row is kept on screen by scrolling to its `id` instead.
     private var menuCard: some View {
-        VStack(spacing: 28) {
-            if isConfirmingQuit {
-                quitConfirmation
+        Group {
+            if let pendingConfirmation {
+                confirmationContent(pendingConfirmation)
+                    .padding(48)
             } else {
-                menuContent
+                menuList
             }
         }
-        .padding(48)
         .background(
             RoundedRectangle(cornerRadius: RommRadii.card)
                 .fill(Color.black.opacity(0.75))
@@ -77,42 +113,71 @@ struct TVPauseMenuView: View {
         .padding(60)
     }
 
-    @ViewBuilder
-    private var menuContent: some View {
-        Text("Paused")
-            .font(RommTypography.heading)
-        if let statusMessage {
-            Text(statusMessage)
-                .font(RommTypography.body)
-                .foregroundStyle(.secondary)
-        }
-        if !sharesStatesWithIPhone {
-            Text("Save states from iPhone can't be loaded here, in-game saves sync")
-                .font(RommTypography.caption)
-                .foregroundStyle(.secondary)
-        }
-        syncStatusLine
-        if faceButtonPreference != nil {
-            faceButtonSwapToggle
-        }
-        VStack(spacing: 18) {
-            menuButton("Resume", item: .resume, action: onResume)
-            menuButton("Save State", item: .save, action: save)
-            menuButton("Load State", item: .load, disabled: !hasState, action: load)
-            menuButton("Quit", item: .quit, role: .destructive) { isConfirmingQuit = true }
+    private var menuList: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 28) {
+                    Text("Paused")
+                        .font(RommTypography.heading)
+                    if let statusMessage {
+                        Text(statusMessage)
+                            .font(RommTypography.body)
+                            .foregroundStyle(.secondary)
+                    }
+                    if !sharesStatesWithIPhone {
+                        Text("Save states from iPhone can't be loaded here, in-game saves sync")
+                            .font(RommTypography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    syncStatusLine
+                    if faceButtonPreference != nil {
+                        faceButtonSwapToggle
+                    }
+                    VStack(spacing: 18) {
+                        menuButton("Resume", item: .resume, action: onResume)
+                            .id(TVPauseMenuItem.resume)
+                        menuButton(isFastForwarding ? "Fast Forward: On" : "Fast Forward: Off", item: .fastForward, action: toggleFastForward)
+                            .id(TVPauseMenuItem.fastForward)
+                        slotPicker
+                            .id(TVPauseMenuItem.slot)
+                        menuButton("Save State", item: .save, action: save)
+                            .id(TVPauseMenuItem.save)
+                        menuButton("Load State", item: .load, disabled: !hasState, action: load)
+                            .id(TVPauseMenuItem.load)
+                        menuButton("Undo Save", item: .undoSave, disabled: !canUndoSave, action: undoSave)
+                            .id(TVPauseMenuItem.undoSave)
+                        menuButton("Undo Load", item: .undoLoad, disabled: !canUndoLoad, action: undoLoad)
+                            .id(TVPauseMenuItem.undoLoad)
+                        menuButton("Restart Game", item: .reset, role: .destructive, disabled: !supportsReset) {
+                            pendingConfirmation = .restart
+                        }
+                        .id(TVPauseMenuItem.reset)
+                        menuButton("Quit", item: .quit, role: .destructive) { pendingConfirmation = .quit }
+                            .id(TVPauseMenuItem.quit)
+                    }
+                }
+                .padding(48)
+            }
+            .onChange(of: focusedItem) { _, item in
+                guard let item else { return }
+                withAnimation { proxy.scrollTo(item) }
+            }
         }
     }
 
-    @ViewBuilder
-    private var quitConfirmation: some View {
-        Text("Quit Game?")
-            .font(RommTypography.heading)
-        Text("Unsaved progress will be lost.")
-            .font(RommTypography.body)
-            .foregroundStyle(.secondary)
-        VStack(spacing: 18) {
-            menuButton("Cancel", item: .cancelQuit) { isConfirmingQuit = false }
-            menuButton("Quit", item: .confirmQuit, role: .destructive, action: onQuit)
+    private func confirmationContent(_ confirmation: TVPauseMenuConfirmation) -> some View {
+        VStack(spacing: 28) {
+            Text(confirmation == .restart ? "Restart Game?" : "Quit Game?")
+                .font(RommTypography.heading)
+            Text("Unsaved progress will be lost.")
+                .font(RommTypography.body)
+                .foregroundStyle(.secondary)
+            VStack(spacing: 18) {
+                menuButton("Cancel", item: .cancelConfirmation) { pendingConfirmation = nil }
+                menuButton(confirmation == .restart ? "Restart" : "Quit", item: .acceptConfirmation, role: .destructive) {
+                    accept(confirmation)
+                }
+            }
         }
     }
 
@@ -146,7 +211,88 @@ struct TVPauseMenuView: View {
         .focused($focusedItem, equals: item)
     }
 
-    private var hasState: Bool { session?.hasState(slot: saveSlot) == true }
+    /// Preview, timestamp and a left/right stepper for the slot the Save and
+    /// Load buttons below act on. A plain focusable view, not a `Button`: it
+    /// needs `onMoveCommand` to turn the Siri Remote's left/right swipe into a
+    /// value change instead of a focus move, which also means it has to move
+    /// focus up/down itself (see `handle(_:)` for the controller equivalent).
+    private var slotPicker: some View {
+        let isFocused = focusedItem == .slot
+        return VStack(spacing: 14) {
+            slotPreview
+            HStack(spacing: 20) {
+                Image(systemName: "chevron.left")
+                    .opacity(isFocused ? 1 : 0.3)
+                VStack(spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text("Slot \(selectedSlot)")
+                            .font(RommTypography.body.weight(.semibold))
+                        if hasState {
+                            Circle().fill(RommColors.success).frame(width: 8, height: 8)
+                        }
+                    }
+                    if let date = session?.stateModifiedAt(slot: selectedSlot) {
+                        Text(date.formatted(date: .abbreviated, time: .shortened))
+                            .font(RommTypography.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Empty slot")
+                            .font(RommTypography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Image(systemName: "chevron.right")
+                    .opacity(isFocused ? 1 : 0.3)
+            }
+        }
+        .padding(.vertical, 14)
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: RommRadii.field)
+                .fill(isFocused ? RommColors.accent.opacity(0.9) : Color.white.opacity(0.08))
+        )
+        .focusable()
+        .focused($focusedItem, equals: .slot)
+        .onMoveCommand { direction in
+            switch direction {
+            case .left: adjustSlot(by: -1)
+            case .right: adjustSlot(by: 1)
+            case .up: focusedItem = .fastForward
+            case .down: focusedItem = .save
+            @unknown default: break
+            }
+        }
+        .id(refreshTick)
+    }
+
+    @ViewBuilder
+    private var slotPreview: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: RommRadii.thumbnail)
+                .fill(Color.white.opacity(0.05))
+            if let image = session?.thumbnail(slot: selectedSlot) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: RommRadii.thumbnail))
+            } else {
+                Image(systemName: "photo.on.rectangle")
+                    .font(.system(size: 32))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(height: 220)
+    }
+
+    private var hasState: Bool { session?.hasState(slot: selectedSlot) == true }
+    private var canUndoSave: Bool { session?.hasUndoSave(slot: selectedSlot) == true }
+    private var canUndoLoad: Bool { session?.hasUndoLoad() == true }
+    private var supportsReset: Bool { session?.supportsReset == true }
+
+    private func adjustSlot(by delta: Int) {
+        selectedSlot = min(max(selectedSlot + delta, slots.first!), slots.last!)
+    }
 
     /// Toggling swaps the mapping immediately and releases whatever face
     /// button is currently held, the same two things the iPhone's in-game
@@ -177,18 +323,24 @@ struct TVPauseMenuView: View {
     }
 
     /// Moves the same focus a Siri Remote would, so the two input methods
-    /// never disagree about which item is selected.
+    /// never disagree about which item is selected. The slot's left/right is
+    /// handled here directly, mirroring `onMoveCommand` above, since
+    /// `TVPauseMenuNavigation` only ever moves focus up/down.
     private func handle(_ command: EmulatorMenuCommand) {
         if command == .back {
-            if isConfirmingQuit {
-                isConfirmingQuit = false
+            if pendingConfirmation != nil {
+                pendingConfirmation = nil
             } else {
                 onResume()
             }
             return
         }
         guard let current = focusedItem else {
-            focusedItem = isConfirmingQuit ? .cancelQuit : .resume
+            focusedItem = pendingConfirmation == nil ? .resume : .cancelConfirmation
+            return
+        }
+        if current == .slot, command == .left || command == .right {
+            adjustSlot(by: command == .left ? -1 : 1)
             return
         }
         if let next = TVPauseMenuNavigation.move(from: current, by: command) {
@@ -201,18 +353,34 @@ struct TVPauseMenuView: View {
     private func activate(_ item: TVPauseMenuItem) {
         switch item {
         case .resume: onResume()
+        case .fastForward: toggleFastForward()
+        case .slot: break
         case .save: save()
         case .load: load()
-        case .quit: isConfirmingQuit = true
-        case .cancelQuit: isConfirmingQuit = false
-        case .confirmQuit: onQuit()
+        case .undoSave where canUndoSave: undoSave()
+        case .undoSave: break
+        case .undoLoad where canUndoLoad: undoLoad()
+        case .undoLoad: break
+        case .reset where supportsReset: pendingConfirmation = .restart
+        case .reset: break
+        case .quit: pendingConfirmation = .quit
+        case .cancelConfirmation: pendingConfirmation = nil
+        case .acceptConfirmation: pendingConfirmation.map(accept)
+        }
+    }
+
+    private func accept(_ confirmation: TVPauseMenuConfirmation) {
+        switch confirmation {
+        case .restart: reset()
+        case .quit: onQuit()
         }
     }
 
     private func save() {
         do {
-            try session?.saveState(slot: saveSlot)
-            statusMessage = "Saved"
+            try session?.saveState(slot: selectedSlot)
+            statusMessage = "Slot \(selectedSlot) saved"
+            refreshTick += 1
         } catch {
             statusMessage = "Error: \(error.localizedDescription)"
         }
@@ -221,7 +389,35 @@ struct TVPauseMenuView: View {
     private func load() {
         guard hasState else { return }
         do {
-            try session?.loadState(slot: saveSlot)
+            try session?.loadState(slot: selectedSlot)
+            onResume()
+        } catch {
+            statusMessage = "Error: \(error.localizedDescription)"
+        }
+    }
+
+    private func reset() {
+        session?.reset()
+        onResume()
+    }
+
+    private func toggleFastForward() {
+        isFastForwarding = session?.toggleFastForward() ?? false
+    }
+
+    private func undoSave() {
+        do {
+            try session?.undoSave(slot: selectedSlot)
+            statusMessage = "Save for slot \(selectedSlot) undone"
+            refreshTick += 1
+        } catch {
+            statusMessage = "Error: \(error.localizedDescription)"
+        }
+    }
+
+    private func undoLoad() {
+        do {
+            try session?.undoLoad()
             onResume()
         } catch {
             statusMessage = "Error: \(error.localizedDescription)"
