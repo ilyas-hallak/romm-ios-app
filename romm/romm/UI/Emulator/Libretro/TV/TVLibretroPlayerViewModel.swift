@@ -19,7 +19,7 @@ final class TVLibretroPlayerViewModel {
     let romId: Int
     private let resumeSlot: Int?
     private let cloudSync: CloudSaveSyncService?
-    private let faceButtonPreference: PGamepadFaceButtonPreference?
+    private let controllerProfilePreference: PControllerProfilePreference?
     private let saveStates: PEmulatorSaveStatesUseCase
     private let aspectRatioPreference: PLibretroAspectRatioPreference
     private let screenPositionPreference: PEmulatorScreenPositionPreference
@@ -30,7 +30,7 @@ final class TVLibretroPlayerViewModel {
         core: LibretroCore,
         resumeSlot: Int? = nil,
         cloudSync: CloudSaveSyncService? = nil,
-        faceButtonPreference: PGamepadFaceButtonPreference? = nil,
+        controllerProfilePreference: PControllerProfilePreference? = nil,
         saveStates: PEmulatorSaveStatesUseCase? = nil,
         aspectRatioPreference: PLibretroAspectRatioPreference? = nil,
         screenPositionPreference: PEmulatorScreenPositionPreference? = nil
@@ -40,7 +40,7 @@ final class TVLibretroPlayerViewModel {
         self.core = core
         self.resumeSlot = resumeSlot
         self.cloudSync = cloudSync
-        self.faceButtonPreference = faceButtonPreference
+        self.controllerProfilePreference = controllerProfilePreference
         self.saveStates = saveStates ?? EmulatorSaveStatesUseCase(saveStore: LocalSaveStoreRepository())
         self.aspectRatioPreference = aspectRatioPreference ?? InMemoryLibretroAspectRatioPreference()
         self.screenPositionPreference = screenPositionPreference ?? InMemoryEmulatorScreenPositionPreference()
@@ -62,7 +62,7 @@ final class TVLibretroPlayerViewModel {
             aspectRatioPreference: aspectRatioPreference,
             screenPositionPreference: screenPositionPreference,
             menuShortcutPreference: FixedL1R1MenuShortcutPreference(),
-            faceButtonSwap: faceButtonPreference,
+            faceButtonSwap: controllerProfilePreference,
             cloudSync: cloudSync
         )
         s.onMenuRequested = { [weak self] in self?.onMenuRequested?() }

@@ -7,24 +7,24 @@ import SwiftUI
 
 struct TVSettingsView: View {
     let accountLabel: String?
-    let faceButtonPreference: PGamepadFaceButtonPreference
+    let controllerProfilePreference: PControllerProfilePreference
     let dependencies: TVDependencies
     let onLogOut: () -> Void
     @StateObject private var cloudSyncSettings = CloudSaveSyncSettings.shared
     @State private var showConfirmation = false
-    @State private var swapFaceButtons: Bool
+    @State private var controllerProfile: ControllerProfile
 
     init(
         accountLabel: String?,
-        faceButtonPreference: PGamepadFaceButtonPreference,
+        controllerProfilePreference: PControllerProfilePreference,
         dependencies: TVDependencies,
         onLogOut: @escaping () -> Void
     ) {
         self.accountLabel = accountLabel
-        self.faceButtonPreference = faceButtonPreference
+        self.controllerProfilePreference = controllerProfilePreference
         self.dependencies = dependencies
         self.onLogOut = onLogOut
-        self._swapFaceButtons = State(initialValue: faceButtonPreference.isSwapped)
+        self._controllerProfile = State(initialValue: controllerProfilePreference.profile)
     }
 
     var body: some View {
@@ -49,17 +49,28 @@ struct TVSettingsView: View {
                         .font(RommTypography.caption)
                         .foregroundStyle(.secondary)
 
-                    Toggle("Swap A/B and X/Y", isOn: $swapFaceButtons)
-                        .font(RommTypography.body)
-                        .tint(RommColors.accent)
-                        .frame(maxWidth: 700, alignment: .leading)
-                        .onChange(of: swapFaceButtons) { _, newValue in
-                            faceButtonPreference.isSwapped = newValue
+                    Menu {
+                        Picker("Controller Profile", selection: $controllerProfile) {
+                            ForEach(ControllerProfile.allCases) { profile in
+                                Text(profile.title).tag(profile)
+                            }
                         }
+                    } label: {
+                        HStack {
+                            Text("Controller Profile")
+                            Spacer()
+                            Text(controllerProfile.title)
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(RommTypography.body)
+                        .frame(maxWidth: 700)
+                    }
+                    .onChange(of: controllerProfile) { _, newValue in
+                        controllerProfilePreference.profile = newValue
+                    }
 
-                    // tvOS reads the pad itself outside a game, and there the
-                    // right face button always means Back.
-                    Text("Only affects games, menus use the system layout")
+                    // tvOS reads the pad itself outside a game.
+                    Text("Automatic picks the layout from the connected controller. Only affects games, menus use the system layout")
                         .font(RommTypography.caption)
                         .foregroundStyle(.secondary)
                 }

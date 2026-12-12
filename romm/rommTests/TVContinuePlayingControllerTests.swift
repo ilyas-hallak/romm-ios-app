@@ -140,7 +140,7 @@ struct TVContinuePlayingControllerTests {
             resumeSlot: resumeSlot,
             cloudSync: nil,
             sharesStatesWithIPhone: false,
-            faceButtonPreference: nil
+            controllerProfilePreference: nil
         )
     }
 }

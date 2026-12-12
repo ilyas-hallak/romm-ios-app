@@ -18,7 +18,7 @@ struct TVPlayback: Identifiable {
     let resumeSlot: Int?
     let cloudSync: CloudSaveSyncService?
     let sharesStatesWithIPhone: Bool
-    let faceButtonPreference: PGamepadFaceButtonPreference?
+    let controllerProfilePreference: PControllerProfilePreference?
 }
 
 enum TVPlaybackError: LocalizedError {

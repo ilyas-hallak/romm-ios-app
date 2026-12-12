@@ -31,7 +31,7 @@ final class TVDependencies {
     let localROMRepository: PLocalROMRepository
     let localDeviceManager = LocalDeviceManager.shared
     let getLastSyncUseCase: PGetLastSyncUseCase
-    let faceButtonPreference: PGamepadFaceButtonPreference = UserDefaultsGamepadFaceButtonPreferenceStore()
+    let controllerProfilePreference: PControllerProfilePreference = UserDefaultsControllerProfilePreferenceStore()
 
     init(
         apiClient: PRommAPIClient? = nil,
@@ -67,7 +67,7 @@ final class TVDependencies {
             biosSync: biosSync,
             makeCloudSync: cloudSync.make,
             recordLastPlayed: RecordLocalLastPlayedUseCase(localROMRepository: self.localROMRepository),
-            faceButtonPreference: faceButtonPreference
+            controllerProfilePreference: controllerProfilePreference
         )
     }
 
