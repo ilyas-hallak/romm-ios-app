@@ -1,4 +1,5 @@
 import GameController
+import os
 import SwiftUI
 import UIKit
 
@@ -205,6 +206,19 @@ private final class TVGameControllerEventViewController<Content: View>: GCEventV
         host.didMove(toParent: self)
     }
 
+    /// Gives the controller events back to UIKit while this is still on
+    /// screen, the switch Apple describes for going from a game to menus.
+    /// Leaving it off until the player is gone can leave the system routing
+    /// the next Back past the screen underneath.
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        controllerUserInteractionEnabled = true
+    }
+
+    deinit {
+        TVPlayerFocusLog.log.info("player container released")
+    }
+
     /// The game and the pause menu answer Menu themselves. One that still gets
     /// here must not travel on and dismiss the player.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -220,5 +234,28 @@ private final class TVGameControllerEventViewController<Content: View>: GCEventV
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         guard !presses.contains(where: { $0.type == .menu }) else { return }
         super.pressesCancelled(presses, with: event)
+    }
+}
+
+/// Logs where focus sits once a player cover has closed, under the PadInput
+/// category. Back on tvOS only reaches a screen that holds focus, otherwise
+/// it falls through to the system and the app goes home.
+enum TVPlayerFocusLog {
+    static let log = os.Logger(subsystem: Bundle.main.bundleIdentifier ?? "romm", category: "PadInput")
+
+    @MainActor
+    static func logFocusAfterDismiss(from screen: String) {
+        for delay in [0.3, 2.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                let window = UIApplication.shared.connectedScenes
+                    .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+                    .first
+                let focused = window.flatMap { UIFocusSystem.focusSystem(for: $0)?.focusedItem }
+                log.info("""
+                    after player on \(screen, privacy: .public), \(delay)s: \
+                    focused \(focused.map { String(describing: type(of: $0)) } ?? "nothing", privacy: .public)
+                    """)
+            }
+        }
     }
 }

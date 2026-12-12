@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import GameController
+import os
 
 @MainActor
 final class LibretroSession: NSObject {
@@ -790,6 +791,13 @@ final class LibretroGameViewController: LibretroGameViewControllerBase {
         setNeedsFocusUpdate()
         updateFocusIfNeeded()
     }
+
+    /// Hands the pads and the remote back to UIKit before the player goes,
+    /// see `TVGameControllerEventViewController.viewWillDisappear`.
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        controllerUserInteractionEnabled = true
+    }
     #endif
 
     override func viewDidLoad() {
@@ -919,7 +927,13 @@ final class LibretroGameViewController: LibretroGameViewControllerBase {
     }
     #endif
 
-    deinit { NotificationCenter.default.removeObserver(self) }
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+        #if os(tvOS)
+        os.Logger(subsystem: Bundle.main.bundleIdentifier ?? "romm", category: "PadInput")
+            .info("game view controller released")
+        #endif
+    }
 
     #if !os(tvOS)
     /// Re-installs the aspect constraint for `videoView`: the PlayStation
