@@ -199,6 +199,12 @@ extension LibretroFrontend {
             // Default — die vierte Instanz desselben Musters wie bei
             // ppsspp_internal_resolution.
             case "ppsspp_frame_duplication": answer = "enabled"
+            #if os(tvOS)
+            // Apple TV has CPU headroom to spare and a fixed, known core count,
+            // unlike the range of iOS devices this frontend also runs on.
+            case "pcsx_rearmed_gpu_thread_rendering": answer = "enabled"
+            case "pcsx_rearmed_spu_thread": answer = "enabled"
+            #endif
             default: answer = nil
             }
             if let answer = answer {
