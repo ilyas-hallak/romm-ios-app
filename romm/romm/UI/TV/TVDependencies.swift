@@ -46,6 +46,7 @@ final class TVDependencies {
         let setupRepository = setupRepository ?? SetupRepository()
         let deviceAuthService = deviceAuthService ?? DeviceAuthService()
         let sharedSignInRepository = sharedSignInRepository ?? SharedSignInRepository()
+        CloudSaveSyncSettings.shared.enableByDefaultIfUnset()
 
         self.apiClient = apiClient
         self.tokenProvider = tokenProvider
