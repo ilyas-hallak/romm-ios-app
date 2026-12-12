@@ -2,67 +2,123 @@
 //  TVSettingsView.swift
 //  romm-tv
 //
-//  Just sign-out for now: nothing else from the iPhone settings screen
-//  applies without emulation, controllers or sync.
-//
 
 import SwiftUI
 
 struct TVSettingsView: View {
     let accountLabel: String?
     let faceButtonPreference: PGamepadFaceButtonPreference
+    let dependencies: TVDependencies
     let onLogOut: () -> Void
+    @StateObject private var cloudSyncSettings = CloudSaveSyncSettings.shared
     @State private var showConfirmation = false
     @State private var swapFaceButtons: Bool
 
-    init(accountLabel: String?, faceButtonPreference: PGamepadFaceButtonPreference, onLogOut: @escaping () -> Void) {
+    init(
+        accountLabel: String?,
+        faceButtonPreference: PGamepadFaceButtonPreference,
+        dependencies: TVDependencies,
+        onLogOut: @escaping () -> Void
+    ) {
         self.accountLabel = accountLabel
         self.faceButtonPreference = faceButtonPreference
+        self.dependencies = dependencies
         self.onLogOut = onLogOut
         self._swapFaceButtons = State(initialValue: faceButtonPreference.isSwapped)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
-            VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {
-                Text("Account")
-                    .font(RommTypography.caption)
-                    .foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
+                VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {
+                    Text("Account")
+                        .font(RommTypography.caption)
+                        .foregroundStyle(.secondary)
 
-                if let accountLabel {
-                    Label(accountLabel, systemImage: "person.circle.fill")
-                        .font(RommTypography.body)
-                }
-
-                Button("Sign Out", role: .destructive) { showConfirmation = true }
-                    .buttonStyle(.bordered)
-            }
-
-            VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {
-                Text("Controller")
-                    .font(RommTypography.caption)
-                    .foregroundStyle(.secondary)
-
-                Toggle("Swap A/B and X/Y", isOn: $swapFaceButtons)
-                    .font(RommTypography.body)
-                    .tint(RommColors.accent)
-                    .frame(maxWidth: 700, alignment: .leading)
-                    .onChange(of: swapFaceButtons) { _, newValue in
-                        faceButtonPreference.isSwapped = newValue
+                    if let accountLabel {
+                        Label(accountLabel, systemImage: "person.circle.fill")
+                            .font(RommTypography.body)
                     }
 
-                // tvOS reads the pad itself outside a game, and there the
-                // right face button always means Back.
-                Text("Only affects games, menus use the system layout")
-                    .font(RommTypography.caption)
-                    .foregroundStyle(.secondary)
-            }
+                    Button("Sign Out", role: .destructive) { showConfirmation = true }
+                        .buttonStyle(.bordered)
+                }
 
-            Spacer()
+                VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {
+                    Text("Controller")
+                        .font(RommTypography.caption)
+                        .foregroundStyle(.secondary)
+
+                    Toggle("Swap A/B and X/Y", isOn: $swapFaceButtons)
+                        .font(RommTypography.body)
+                        .tint(RommColors.accent)
+                        .frame(maxWidth: 700, alignment: .leading)
+                        .onChange(of: swapFaceButtons) { _, newValue in
+                            faceButtonPreference.isSwapped = newValue
+                        }
+
+                    // tvOS reads the pad itself outside a game, and there the
+                    // right face button always means Back.
+                    Text("Only affects games, menus use the system layout")
+                        .font(RommTypography.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {
+                    Text("Saves")
+                        .font(RommTypography.caption)
+                        .foregroundStyle(.secondary)
+
+                    Toggle("Cloud Save Sync", isOn: $cloudSyncSettings.isEnabled)
+                        .font(RommTypography.body)
+                        .tint(RommColors.accent)
+                        .frame(maxWidth: 700, alignment: .leading)
+                }
+
+                VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {
+                    Text("App")
+                        .font(RommTypography.caption)
+                        .foregroundStyle(.secondary)
+
+                    NavigationLink {
+                        TVBIOSSettingsView(
+                            useCase: dependencies.biosSync,
+                            availability: dependencies.platformCores.availability
+                        )
+                    } label: {
+                        TVSettingsNavRowLabel(title: "BIOS Files", systemImage: "cpu")
+                    }
+                    .buttonStyle(.bordered)
+
+                    NavigationLink {
+                        TVLicensesView()
+                    } label: {
+                        TVSettingsNavRowLabel(title: "Licenses", systemImage: "doc.text")
+                    }
+                    .buttonStyle(.bordered)
+
+                    NavigationLink {
+                        TVImageCacheSettingsView()
+                    } label: {
+                        TVSettingsNavRowLabel(title: "Image Cache", systemImage: "photo.stack")
+                    }
+                    .buttonStyle(.bordered)
+
+                    NavigationLink {
+                        TVAboutView(
+                            serverURL: dependencies.setupRepository.getSetupConfiguration()?.serverURL,
+                            apiClient: dependencies.apiClient
+                        )
+                    } label: {
+                        TVSettingsNavRowLabel(title: "About", systemImage: "info.circle")
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(.horizontal, RommSpacing.screenMarginHorizontal)
+            .padding(.vertical, RommSpacing.screenMarginVertical)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, RommSpacing.screenMarginHorizontal)
-        .padding(.vertical, RommSpacing.screenMarginVertical)
         .background(RommColors.background)
         .confirmationDialog(
             "Sign out of this RomM server?",
@@ -72,5 +128,18 @@ struct TVSettingsView: View {
             Button("Sign Out", role: .destructive) { onLogOut() }
             Button("Cancel", role: .cancel) {}
         }
+    }
+}
+
+/// A settings row that pushes to another screen, styled to match the
+/// Sign Out / toggle rows on this screen instead of a card.
+struct TVSettingsNavRowLabel: View {
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        Label(title, systemImage: systemImage)
+            .font(RommTypography.body)
+            .frame(maxWidth: 700, alignment: .leading)
     }
 }

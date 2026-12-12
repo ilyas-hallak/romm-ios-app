@@ -13,10 +13,13 @@ final class BIOSSettingsViewModel: ObservableObject {
     }
 
     private let useCase: PBIOSSyncUseCase
-    private let cores: [LibretroCore] = [.pcsxRearmed, .flycast, .genesisPlusGX, .beetlePCEFast]
+    private let cores: [LibretroCore]
 
-    init(useCase: PBIOSSyncUseCase) {
+    /// `cores` defaults to every core with a real BIOS requirement; the
+    /// Apple TV passes a list narrowed to what's actually bundled there.
+    init(useCase: PBIOSSyncUseCase, cores: [LibretroCore] = [.pcsxRearmed, .flycast, .genesisPlusGX, .beetlePCEFast]) {
         self.useCase = useCase
+        self.cores = cores
     }
 
     func refresh() async {
