@@ -762,6 +762,13 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     func loadState(slot: Int) async throws {
         guard let core = emulatorCore else { return }
         guard let data = try saveStates.readState(romId: romId, slot: slot) else { return }
+        // Genesis Plus GX parses a state's layout blindly (see
+        // DeltaGameType.loadsStatesFromOtherEmulators); other cores are fine.
+        if let appGameType = DeltaGameType(gameTypeIdentifier: gameType.rawValue),
+           !appGameType.loadsStatesFromOtherEmulators,
+           saveStates.isStateFromOtherEmulator(romId: romId, slot: slot) {
+            throw SaveStateLoadError.foreignEmulator
+        }
         try await captureUndoLoadSnapshot(core: core)
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("state-\(UUID().uuidString).dltastate")

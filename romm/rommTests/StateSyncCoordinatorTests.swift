@@ -45,12 +45,12 @@ private final class DownloadStateStub: PDownloadStateUseCase, @unchecked Sendabl
     }
 }
 
-private func makeState(id: Int, fileName: String, updatedAt: Date) -> StateSchema {
+private func makeState(id: Int, fileName: String, updatedAt: Date, emulator: String? = nil) -> StateSchema {
     StateSchema(
         id: id, romId: 1, userId: 1, fileName: fileName, fileNameNoTags: fileName,
         fileNameNoExt: fileName, fileExtension: "state", filePath: "", fileSizeBytes: 0,
         fullPath: "", downloadPath: "", missingFromFs: false, createdAt: updatedAt,
-        updatedAt: updatedAt, emulator: nil, screenshot: nil
+        updatedAt: updatedAt, emulator: emulator, screenshot: nil
     )
 }
 
@@ -255,5 +255,66 @@ struct StateSyncCoordinatorTests {
         let status = await makeCoordinator().statusSummary(romId: 1)
 
         #expect(status == .unavailable)
+    }
+
+    // MARK: - Provenance (issue #296)
+
+    @Test func uploadRecordsTheBaselineAsNotForeign() async throws {
+        try store.writeState(romId: 1, slot: 0, data: Data([0x01]))
+
+        _ = await makeCoordinator().syncSlot(romId: 1, slot: 0, emulator: "delta-ios")
+
+        #expect(try store.readStateBaseline(romId: 1, slot: 0)?.fromOtherEmulator == false)
+    }
+
+    @Test func pullingAForeignNamedStateRecordsItAsForeign() async throws {
+        let now = Date()
+        listStates.states = [makeState(id: 30, fileName: "Chrono Trigger (USA).state", updatedAt: now)]
+        downloadState.data = Data([0x02])
+
+        // A single unnamed candidate lands on the first free slot, 0.
+        _ = await makeCoordinator().syncStates(romId: 1, mode: .pullOnly)
+
+        #expect(try store.readStateBaseline(romId: 1, slot: 0)?.fromOtherEmulator == true)
+    }
+
+    /// Devices that synced before this field existed hold a baseline with
+    /// `fromOtherEmulator == nil`. A sync that finds nothing else to do still
+    /// learns it from the still-matching server row.
+    @Test func backfillLearnsProvenanceForABaselineWrittenBeforeTheFieldExisted() async throws {
+        let serverTime = Date(timeIntervalSince1970: 1_700_000_000)
+        let content = Data([0x01])
+        try store.writeState(romId: 1, slot: 0, data: content)
+        try store.setStateModifiedAt(romId: 1, slot: 0, date: serverTime)
+        try store.writeStateBaseline(romId: 1, slot: 0, baseline: StateSyncBaseline(
+            serverId: 30, serverUpdatedAt: serverTime, contentHash: SaveContentHash.of(content)
+        ))
+        listStates.states = [makeState(id: 30, fileName: "slot0.state", updatedAt: serverTime, emulator: "RetroArch")]
+
+        let outcome = await makeCoordinator().syncSlot(romId: 1, slot: 0, emulator: "delta-ios")
+
+        guard case .skipped = outcome else { Issue.record("expected skipped (nothing changed), got \(outcome)"); return }
+        let baseline = try store.readStateBaseline(romId: 1, slot: 0)
+        #expect(baseline?.fromOtherEmulator == true)
+        #expect(baseline?.contentHash == SaveContentHash.of(content))
+        #expect(uploadState.emulators.isEmpty)
+        #expect(updateState.emulators.isEmpty)
+    }
+
+    @Test func backfillLeavesAnAlreadyKnownFlagAlone() async throws {
+        let serverTime = Date(timeIntervalSince1970: 1_700_000_000)
+        let content = Data([0x01])
+        try store.writeState(romId: 1, slot: 0, data: content)
+        try store.setStateModifiedAt(romId: 1, slot: 0, date: serverTime)
+        try store.writeStateBaseline(romId: 1, slot: 0, baseline: StateSyncBaseline(
+            serverId: 30, serverUpdatedAt: serverTime, contentHash: SaveContentHash.of(content), fromOtherEmulator: false
+        ))
+        // The server row now looks foreign, but the baseline already has an
+        // answer, so backfill (which only fills in nil) must not touch it.
+        listStates.states = [makeState(id: 30, fileName: "slot0.state", updatedAt: serverTime, emulator: "RetroArch")]
+
+        _ = await makeCoordinator().syncSlot(romId: 1, slot: 0, emulator: "delta-ios")
+
+        #expect(try store.readStateBaseline(romId: 1, slot: 0)?.fromOtherEmulator == false)
     }
 }

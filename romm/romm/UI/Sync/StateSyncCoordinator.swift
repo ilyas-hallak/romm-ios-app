@@ -148,6 +148,7 @@ final class StateSyncCoordinator {
 
     private func syncSlot(romId: Int, slot: Int, server: StateSchema?, mode: Mode, emulator: String?) async -> SlotOutcome {
         let inputs = slotInputs(romId: romId, slot: slot, server: server)
+        backfillProvenanceIfNeeded(romId: romId, slot: slot, server: server, baseline: inputs.baseline)
 
         switch StateSyncDecision.decideFirstStep(local: inputs.local, server: inputs.serverInfo, baseline: inputs.baseline) {
         case .nothing:
@@ -321,7 +322,20 @@ final class StateSyncCoordinator {
     }
 
     private func recordBaseline(romId: Int, slot: Int, server: StateSchema, contentHash: String) {
-        let baseline = StateSyncBaseline(serverId: server.id, serverUpdatedAt: server.updatedAt, contentHash: contentHash)
+        let foreign = StateSlots.isFromOtherEmulator(fileName: server.fileName, emulator: server.emulator)
+        let baseline = StateSyncBaseline(
+            serverId: server.id, serverUpdatedAt: server.updatedAt, contentHash: contentHash, fromOtherEmulator: foreign
+        )
+        try? saveStore.writeStateBaseline(romId: romId, slot: slot, baseline: baseline)
+    }
+
+    /// Devices that synced a foreign state before this field existed hold a
+    /// baseline with `fromOtherEmulator == nil`. Learns it from the still
+    /// matching server row rather than waiting for the next upload/download,
+    /// which may never come for a slot both sides already agree on.
+    private func backfillProvenanceIfNeeded(romId: Int, slot: Int, server: StateSchema?, baseline: StateSyncBaseline?) {
+        guard let server, var baseline, baseline.serverId == server.id, baseline.fromOtherEmulator == nil else { return }
+        baseline.fromOtherEmulator = StateSlots.isFromOtherEmulator(fileName: server.fileName, emulator: server.emulator)
         try? saveStore.writeStateBaseline(romId: romId, slot: slot, baseline: baseline)
     }
 }

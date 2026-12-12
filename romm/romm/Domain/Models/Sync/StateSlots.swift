@@ -21,6 +21,21 @@ enum StateSlots {
         let updatedAt: Date
     }
 
+    /// Whether a server row was written by something other than this app.
+    ///
+    /// This app always names a state `slotN.state`; any other name (e.g. a
+    /// web-player upload like "Sonic (USA) [...].state") is foreign. A
+    /// `slotN.state` row can still be foreign if its `emulator` tag says so:
+    /// this app only ever tags `delta-ios` (native engine) or
+    /// `libretro-<core>` (libretro engine), or leaves the tag off entirely
+    /// (the global sync screen). Any other tag, such as RetroArch's own
+    /// `emulator` value, means another client reused our naming convention.
+    static func isFromOtherEmulator(fileName: String, emulator: String?) -> Bool {
+        guard slot(fromFileName: fileName) != nil else { return true }
+        guard let emulator else { return false }
+        return !(emulator.hasPrefix("delta-") || emulator.hasPrefix("libretro-"))
+    }
+
     /// Maps server states onto local slots: a recognisable `slotN.state` name
     /// keeps its real slot, anything else gets the next free slot in a
     /// deterministic order so the same server state keeps landing in the same
