@@ -90,4 +90,20 @@ struct UserDefaultsControllerProfilePreferenceStoreTests {
         store.profile = .nintendo
         #expect(store.swapsFaceButtons(detected: .playStation))
     }
+
+    @Test func theSwapFlipsWhateverTheProfileDoesAndStartsOff() {
+        let store = UserDefaultsControllerProfilePreferenceStore(userDefaults: defaults)
+        #expect(!store.isSwapped)
+        store.isSwapped = true
+        #expect(store.swapsFaceButtons(detected: .xbox))
+        #expect(!store.swapsFaceButtons(detected: .nintendo))
+    }
+
+    @Test func aMigratedNintendoProfileKeepsTheSwapOff() {
+        defaults.set(true, forKey: "emulator.gamepad.swapFaceButtons")
+        let store = UserDefaultsControllerProfilePreferenceStore(userDefaults: defaults)
+        #expect(store.profile == .nintendo)
+        #expect(!store.isSwapped)
+        #expect(store.swapsFaceButtons(detected: .xbox))
+    }
 }

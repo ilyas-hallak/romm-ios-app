@@ -55,10 +55,13 @@ enum ControllerProfile: String, CaseIterable, Identifiable {
 /// The controller profile the player picked, stored globally.
 protocol PControllerProfilePreference: PGamepadFaceButtonSwap {
     var profile: ControllerProfile { get set }
+    /// Swaps A/B and X/Y on top of what the profile does, for pads whose
+    /// labels the profile gets wrong.
+    var isSwapped: Bool { get set }
 }
 
 extension PControllerProfilePreference {
     func swapsFaceButtons(detected: ControllerLayout?) -> Bool {
-        profile.layout(detected: detected).swapsFaceButtons
+        profile.layout(detected: detected).swapsFaceButtons != isSwapped
     }
 }

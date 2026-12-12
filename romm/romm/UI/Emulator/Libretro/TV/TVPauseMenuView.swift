@@ -31,6 +31,7 @@ struct TVPauseMenuView: View {
     @State private var pendingConfirmation: TVPauseMenuConfirmation?
     @State private var lastSync: SyncMetadata?
     @State private var controllerProfile = ControllerProfile.automatic
+    @State private var swapFaceButtons = false
     @State private var hasPad = false
     @State private var isFastForwarding = false
 
@@ -74,6 +75,7 @@ struct TVPauseMenuView: View {
             session?.onMenuCommand = { handle($0) }
             lastSync = getLastSyncUseCase?.execute(romId: romId)
             controllerProfile = controllerProfilePreference?.profile ?? .automatic
+            swapFaceButtons = controllerProfilePreference?.isSwapped ?? false
             hasPad = GCController.controllers().contains { $0.extendedGamepad != nil }
             isFastForwarding = session?.isFastForwarding ?? false
         }
@@ -140,6 +142,8 @@ struct TVPauseMenuView: View {
                         if controllerProfilePreference != nil {
                             controllerProfilePicker
                                 .id(TVPauseMenuItem.controllerProfile)
+                            swapFaceButtonsRow
+                                .id(TVPauseMenuItem.swapFaceButtons)
                         }
                         menuButton("Resume", item: .resume, action: onResume)
                             .id(TVPauseMenuItem.resume)
@@ -252,8 +256,8 @@ struct TVPauseMenuView: View {
             switch direction {
             case .left: adjustSlot(by: -1)
             case .right: adjustSlot(by: 1)
-            case .up: focusedItem = .fastForward
-            case .down: focusedItem = .save
+            case .up: moveFocus(from: .slot, by: .up)
+            case .down: moveFocus(from: .slot, by: .down)
             @unknown default: break
             }
         }
@@ -296,12 +300,31 @@ struct TVPauseMenuView: View {
     /// A left/right stepper like the slot picker, so a pad can change it too.
     /// A change applies at once and is kept for every game.
     private var controllerProfilePicker: some View {
-        let isFocused = focusedItem == .controllerProfile
         let value = controllerProfile == .automatic
             ? "Automatic (\(controllerLayout.title))"
             : controllerProfile.title
+        return valueRow("Controller", value: value, item: .controllerProfile) { stepControllerProfile(by: $0) }
+    }
+
+    /// Swaps on top of the profile, the symbols stay the profile's.
+    private var swapFaceButtonsRow: some View {
+        valueRow("Swap A/B and X/Y", value: swapFaceButtons ? "On" : "Off", item: .swapFaceButtons) { _ in
+            toggleSwapFaceButtons()
+        }
+    }
+
+    /// A focusable row with a value that left/right, a click or the pad's
+    /// confirm changes. `onMoveCommand` takes every direction, so up/down go
+    /// through `TVPauseMenuNavigation` here, the same as for the pad.
+    private func valueRow(
+        _ title: String,
+        value: String,
+        item: TVPauseMenuItem,
+        onStep: @escaping (Int) -> Void
+    ) -> some View {
+        let isFocused = focusedItem == item
         return HStack(spacing: 20) {
-            Text("Controller")
+            Text(title)
             Spacer()
             Image(systemName: "chevron.left")
                 .opacity(isFocused ? 1 : 0.3)
@@ -320,16 +343,23 @@ struct TVPauseMenuView: View {
                 .fill(isFocused ? RommColors.accent : Color.white.opacity(0.08))
         )
         .focusable()
-        .focused($focusedItem, equals: .controllerProfile)
+        .focused($focusedItem, equals: item)
         .onMoveCommand { direction in
             switch direction {
-            case .left: stepControllerProfile(by: -1)
-            case .right: stepControllerProfile(by: 1)
-            case .down: focusedItem = .resume
-            default: break
+            case .left: onStep(-1)
+            case .right: onStep(1)
+            case .up: moveFocus(from: item, by: .up)
+            case .down: moveFocus(from: item, by: .down)
+            @unknown default: break
             }
         }
-        .onTapGesture { stepControllerProfile(by: 1) }
+        .onTapGesture { onStep(1) }
+    }
+
+    private func toggleSwapFaceButtons() {
+        swapFaceButtons.toggle()
+        controllerProfilePreference?.isSwapped = swapFaceButtons
+        session?.reloadControllerPreferences()
     }
 
     /// Releases whatever face button is held and rebinds the pad, the same
@@ -389,18 +419,39 @@ struct TVPauseMenuView: View {
             stepControllerProfile(by: command == .left ? -1 : 1)
             return
         }
-        if let next = TVPauseMenuNavigation.move(from: current, by: command) {
-            // The profile row only shows with a preference to change.
-            guard next != .controllerProfile || controllerProfilePreference != nil else { return }
+        if current == .swapFaceButtons, command == .left || command == .right {
+            toggleSwapFaceButtons()
+            return
+        }
+        if let next = TVPauseMenuNavigation.move(from: current, by: command, isAvailable: isAvailable) {
             focusedItem = next
         } else if command == .confirm {
             activate(current)
         }
     }
 
+    private func moveFocus(from item: TVPauseMenuItem, by command: EmulatorMenuCommand) {
+        if let next = TVPauseMenuNavigation.move(from: item, by: command, isAvailable: isAvailable) {
+            focusedItem = next
+        }
+    }
+
+    /// Whether a row is on screen and enabled right now, so focus can land on it.
+    private func isAvailable(_ item: TVPauseMenuItem) -> Bool {
+        switch item {
+        case .controllerProfile, .swapFaceButtons: controllerProfilePreference != nil
+        case .load: hasState
+        case .undoSave: canUndoSave
+        case .undoLoad: canUndoLoad
+        case .reset: supportsReset
+        case .resume, .fastForward, .slot, .save, .quit, .cancelConfirmation, .acceptConfirmation: true
+        }
+    }
+
     private func activate(_ item: TVPauseMenuItem) {
         switch item {
         case .controllerProfile: stepControllerProfile(by: 1)
+        case .swapFaceButtons: toggleSwapFaceButtons()
         case .resume: onResume()
         case .fastForward: toggleFastForward()
         case .slot: break

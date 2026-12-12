@@ -63,6 +63,7 @@ private final class FakeBIOSSync: PBIOSSyncUseCase {
 
 private final class FakeControllerProfilePreference: PControllerProfilePreference {
     var profile: ControllerProfile
+    var isSwapped = false
     init(profile: ControllerProfile = .automatic) { self.profile = profile }
 }
 
