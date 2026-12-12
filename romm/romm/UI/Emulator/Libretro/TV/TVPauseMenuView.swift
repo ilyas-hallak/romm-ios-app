@@ -181,10 +181,9 @@ struct TVPauseMenuView: View {
         }
     }
 
-    /// Background fill tracks `focusedItem` directly instead of a custom
-    /// `ButtonStyle`, so the Siri Remote focus ring and the controller-driven
-    /// focus (`handle(_:)`) always agree on what's highlighted.
-    @ViewBuilder
+    /// The highlight tracks `focusedItem` rather than the style's own focus
+    /// state, so the Siri Remote and the controller-driven focus
+    /// (`handle(_:)`) always agree on what's highlighted.
     private func menuButton(
         _ title: String,
         item: TVPauseMenuItem,
@@ -192,23 +191,11 @@ struct TVPauseMenuView: View {
         disabled: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        let isFocused = focusedItem == item
-        Button(role: role, action: action) {
-            Text(title)
-                .font(RommTypography.body)
-                .foregroundStyle(role == .destructive ? Color.red : Color.primary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .padding(.horizontal, 32)
-                .background(
-                    RoundedRectangle(cornerRadius: RommRadii.field)
-                        .fill(isFocused ? RommColors.accent.opacity(0.9) : Color.white.opacity(0.08))
-                )
-        }
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .opacity(disabled ? 0.4 : 1)
-        .focused($focusedItem, equals: item)
+        Button(title, role: role, action: action)
+            .buttonStyle(TVPauseMenuButtonStyle(isHighlighted: focusedItem == item))
+            .disabled(disabled)
+            .opacity(disabled ? 0.4 : 1)
+            .focused($focusedItem, equals: item)
     }
 
     /// Preview, timestamp and a left/right stepper for the slot the Save and
@@ -250,7 +237,7 @@ struct TVPauseMenuView: View {
         .frame(maxWidth: .infinity)
         .background(
             RoundedRectangle(cornerRadius: RommRadii.field)
-                .fill(isFocused ? RommColors.accent.opacity(0.9) : Color.white.opacity(0.08))
+                .fill(isFocused ? RommColors.accent : Color.white.opacity(0.08))
         )
         .focusable()
         .focused($focusedItem, equals: .slot)
@@ -422,5 +409,33 @@ struct TVPauseMenuView: View {
         } catch {
             statusMessage = "Error: \(error.localizedDescription)"
         }
+    }
+}
+
+/// A custom style, because `.plain` adds tvOS's own focus platter on top of
+/// the accent fill and darkens the label on it.
+private struct TVPauseMenuButtonStyle: ButtonStyle {
+    let isHighlighted: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(RommTypography.body)
+            .foregroundStyle(labelColor(role: configuration.role))
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .padding(.horizontal, 32)
+            .background(
+                RoundedRectangle(cornerRadius: RommRadii.field)
+                    .fill(isHighlighted ? RommColors.accent : Color.white.opacity(0.08))
+            )
+            .scaleEffect(isHighlighted ? 1.03 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.15), value: isHighlighted)
+    }
+
+    /// Red marks the destructive rows only while they are not highlighted,
+    /// red on the accent fill would be hard to read.
+    private func labelColor(role: ButtonRole?) -> Color {
+        role == .destructive && !isHighlighted ? .red : .white
     }
 }
