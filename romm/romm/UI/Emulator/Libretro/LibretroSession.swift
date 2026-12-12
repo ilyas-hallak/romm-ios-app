@@ -614,6 +614,21 @@ final class LibretroSession: NSObject {
         try saveStates.clearUndoLoad(romId: romId)
     }
 
+    var supportsReset: Bool { frontend.supportsReset }
+
+    func reset() {
+        frontend.reset()
+        // Discard audio queued before the restart so sound doesn't trail the picture.
+        frontend.flushAudio()
+    }
+
+    var isFastForwarding: Bool { frontend.isFastForwarding }
+
+    @discardableResult
+    func toggleFastForward() -> Bool {
+        frontend.toggleFastForward()
+    }
+
     // MARK: - Paths
 
     private func locateCoreDylib() throws -> String {

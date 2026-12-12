@@ -147,6 +147,10 @@ extension LibretroFrontend {
     }
 
     func enqueueAudio(_ samples: UnsafePointer<Int16>, frames: Int) {
+        // Discarded, not buffered: at 3x the core produces three seconds of
+        // audio per wall-clock second, and queuing that would either overrun
+        // the ring or play back pitched up once the trim caught up with it.
+        guard !isFastForwarding else { return }
         let count = frames * 2 // stereo
         Self.audioRingLock.lock()
         Self.audioFramesProduced += frames

@@ -3,13 +3,23 @@ import Testing
 
 struct TVPauseMenuNavigationTests {
     @Test(arguments: [
-        (TVPauseMenuItem.resume, EmulatorMenuCommand.down, TVPauseMenuItem.save),
+        (TVPauseMenuItem.resume, EmulatorMenuCommand.down, TVPauseMenuItem.fastForward),
+        (.fastForward, .down, .slot),
+        (.slot, .down, .save),
         (.save, .down, .load),
-        (.load, .down, .quit),
+        (.load, .down, .undoSave),
+        (.undoSave, .down, .undoLoad),
+        (.undoLoad, .down, .reset),
+        (.reset, .down, .quit),
         (.quit, .down, .quit),
-        (.quit, .up, .load),
+        (.quit, .up, .reset),
+        (.reset, .up, .undoLoad),
+        (.undoLoad, .up, .undoSave),
+        (.undoSave, .up, .load),
         (.load, .up, .save),
-        (.save, .up, .resume),
+        (.save, .up, .slot),
+        (.slot, .up, .fastForward),
+        (.fastForward, .up, .resume),
         (.resume, .up, .resume),
     ])
     func movesBetweenRowsAndClampsAtTheEnds(from: TVPauseMenuItem, command: EmulatorMenuCommand, expected: TVPauseMenuItem) {
