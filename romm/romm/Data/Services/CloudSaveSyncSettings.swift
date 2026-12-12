@@ -24,6 +24,14 @@ final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloud
         self.isEnabled = userDefaults.bool(forKey: Keys.enabled)
     }
 
+    /// The Apple TV shipped with sync hardcoded on, before this toggle
+    /// existed there. A value that was never explicitly set should keep
+    /// behaving like before rather than silently default to off.
+    func enableByDefaultIfUnset() {
+        guard userDefaults.object(forKey: Keys.enabled) == nil else { return }
+        isEnabled = true
+    }
+
     // MARK: - Per-ROM sync metadata
 
     /// Persists the most recent sync for a ROM so the UI can show when and how

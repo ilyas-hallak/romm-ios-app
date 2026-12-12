@@ -63,6 +63,7 @@ struct TVTabView: View {
                     TVSettingsView(
                         accountLabel: accountLabel,
                         faceButtonPreference: dependencies.faceButtonPreference,
+                        dependencies: dependencies,
                         onLogOut: onLogOut
                     )
                 }

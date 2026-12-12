@@ -42,15 +42,9 @@ struct TVCloudSaveSyncFactory {
             uploadStateUseCase: UploadStateUseCase(repository: statesRepository),
             updateStateUseCase: UpdateStateUseCase(repository: statesRepository),
             downloadStateUseCase: DownloadStateUseCase(repository: statesRepository),
-            settings: AlwaysOnCloudSaveSyncSettings(),
+            settings: CloudSaveSyncSettings.shared,
             apiClient: apiClient,
             syncDevice: syncDevice
         )
     }
-}
-
-/// The Apple TV has no switch for cloud sync: a game played on the couch
-/// should always pick up where the iPhone left off.
-private final class AlwaysOnCloudSaveSyncSettings: PCloudSaveSyncSettings {
-    let isEnabled = true
 }
