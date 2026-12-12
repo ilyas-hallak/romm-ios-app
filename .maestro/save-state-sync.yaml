@@ -1,0 +1,70 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Proves save state sync (PR #259) survives a reinstall: save on native GBA,
+# wipe the app, log back in, and the slot comes back occupied from the server.
+#
+# Needs ROMM_URL, ROMM_USER, ROMM_PASSWORD as env vars, see README.md.
+
+# --- Round 1: fresh app, download, play, save ---
+- clearState
+- launchApp
+- runFlow: subflows/login.yaml
+- runFlow: subflows/enable-sync-native.yaml
+
+- tapOn: "Search"
+- tapOn: "Enter ROM-Name"
+- inputText: "simonchu"
+- tapOn: "~Homebrew~ Simonchu"
+- tapOn: "Download"
+- extendedWaitUntil:
+    visible: "Downloaded"
+    timeout: 30000
+
+- tapOn: "Downloads"
+- tapOn: "Game Boy Advance"
+- tapOn: "Play"
+- extendedWaitUntil:
+    visible:
+      id: "line.3.horizontal"
+    timeout: 15000
+
+- tapOn:
+    id: "line.3.horizontal"
+- tapOn: "Save"
+- assertVisible: "Slot 0 saved"
+- tapOn: "Quit"
+- tapOn: "Quit"
+
+# --- Round 2: wipe the app and pull the save state back from the server ---
+- clearState
+- launchApp
+- runFlow: subflows/login.yaml
+- runFlow: subflows/enable-sync-native.yaml
+
+- tapOn: "Search"
+- tapOn: "Enter ROM-Name"
+- inputText: "simonchu"
+- tapOn: "~Homebrew~ Simonchu"
+- tapOn: "Download"
+- extendedWaitUntil:
+    visible: "Downloaded"
+    timeout: 30000
+
+- tapOn: "Downloads"
+- tapOn: "Game Boy Advance"
+- tapOn: "Play"
+- extendedWaitUntil:
+    visible:
+      id: "line.3.horizontal"
+    timeout: 15000
+
+- tapOn:
+    id: "line.3.horizontal"
+# Slot 0 is occupied again: it shows a save date, not the "Empty" placeholder.
+- assertNotVisible: "Empty"
+- tapOn: "Load"
+# Loading auto-closes the menu, so the Menu button is back on screen.
+- extendedWaitUntil:
+    visible:
+      id: "line.3.horizontal"
+    timeout: 10000

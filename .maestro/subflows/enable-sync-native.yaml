@@ -1,0 +1,28 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Turns on the in-app emulator, sets the engine to native, and makes sure cloud
+# save sync is on. Must run after login.yaml, from the Home tab.
+- tapOn: "Account"
+- tapOn: "Settings"
+# The emulator toggles don't have accessibility ids, so this is a plain point tap
+# on the switch itself (the row's label text isn't part of the tap target).
+- tapOn:
+    point: "84%,68%"
+- tapOn: "Emulator Engine"
+- tapOn: "Native \\(DeltaCore, etc\\.\\)"
+- tapOn: "Native \\(DeltaCore, etc\\.\\)"
+- tapOn:
+    id: "BackButton"
+- swipe:
+    start: "50%,80%"
+    end: "50%,20%"
+# Cloud Save Sync has been seen already enabled by default on a fresh install,
+# so only flip it when it's currently off.
+- runFlow:
+    when:
+      visible:
+        below: "Second Controller"
+        text: "0"
+    commands:
+      - tapOn:
+          point: "84%,26%"
