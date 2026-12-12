@@ -22,10 +22,14 @@ struct TVContinuePlayingRow: View {
                             Button {
                                 Task { await controller.play(entry) }
                             } label: {
-                                TVGameCard(title: entry.rom.name, coverURL: entry.rom.urlCover.flatMap(URL.init))
-                                    .frame(width: cardWidth)
+                                TVGameCard(
+                                    title: entry.rom.name,
+                                    coverURL: entry.rom.urlCover.flatMap(URL.init),
+                                    platformSlug: entry.rom.platformSlug
+                                )
+                                .frame(width: cardWidth)
                             }
-                            .buttonStyle(.card)
+                            .buttonStyle(.plain)
                         }
                     }
                 }

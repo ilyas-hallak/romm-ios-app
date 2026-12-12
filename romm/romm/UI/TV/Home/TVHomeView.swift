@@ -128,6 +128,10 @@ private struct TVHomeRomSection<Item: Identifiable>: View {
                 TVGameCard(
                     title: currentRom.name,
                     coverURL: currentRom.listCoverURL.flatMap(URL.init),
+                    platformSlug: currentRom.platformSlug,
+                    releaseYear: currentRom.releaseYear,
+                    rating: currentRom.rating,
+                    isFavourite: currentRom.isFavourite,
                     isOnThisAppleTV: downloadedRomIds.contains(currentRom.id)
                 )
                 if let text = caption?(item) {
@@ -139,7 +143,7 @@ private struct TVHomeRomSection<Item: Identifiable>: View {
             }
             .frame(width: cardWidth)
         }
-        .buttonStyle(.card)
+        .buttonStyle(.plain)
     }
 }
 
@@ -212,7 +216,7 @@ private struct TVHomePlatformSection: View {
                             } label: {
                                 TVPlatformCard(row: row)
                             }
-                            .buttonStyle(.card)
+                            .buttonStyle(.plain)
                         }
                     }
                 }

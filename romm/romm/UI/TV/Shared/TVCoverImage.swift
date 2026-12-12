@@ -21,8 +21,16 @@ struct TVCoverImage: View {
                 KFImage(url)
                     .resizable()
                     .placeholder {
-                        Color.gray.opacity(0.25)
-                            .overlay(Image(systemName: "photo").foregroundStyle(.secondary))
+                        LinearGradient(
+                            colors: [RommColors.accent.opacity(0.5), RommColors.accent.opacity(0.2)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        .overlay(
+                            Image(systemName: "gamecontroller.fill")
+                                .font(.system(size: 40))
+                                .foregroundStyle(.white.opacity(0.6))
+                        )
                     }
                     .aspectRatio(contentMode: .fill)
             }

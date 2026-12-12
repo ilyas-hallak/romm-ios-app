@@ -43,10 +43,13 @@ struct TVPlatformLibraryView: View {
                             TVGameCard(
                                 title: rom.name,
                                 coverURL: rom.listCoverURL.flatMap(URL.init),
+                                releaseYear: rom.releaseYear,
+                                rating: rom.rating,
+                                isFavourite: rom.isFavourite,
                                 isOnThisAppleTV: viewModel.downloadedRomIds.contains(rom.id)
                             )
                         }
-                        .buttonStyle(.card)
+                        .buttonStyle(.plain)
                         .onAppear {
                             Task { await viewModel.loadMoreIfNeeded(currentRom: rom) }
                         }

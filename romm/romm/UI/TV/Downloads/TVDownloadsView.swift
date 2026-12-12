@@ -128,6 +128,7 @@ struct TVDownloadsView: View {
                     TVGameCard(
                         title: rom.name,
                         coverURL: rom.urlCover.flatMap(URL.init),
+                        platformSlug: rom.platformSlug,
                         isOnThisAppleTV: true
                     )
 
@@ -141,7 +142,7 @@ struct TVDownloadsView: View {
                     }
                 }
             }
-            .buttonStyle(.card)
+            .buttonStyle(.plain)
 
             Button(role: .destructive) {
                 viewModel.delete(rom)
@@ -149,7 +150,7 @@ struct TVDownloadsView: View {
                 Label("Delete", systemImage: "trash")
                     .font(RommTypography.caption)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.card)
         }
     }
 
