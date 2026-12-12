@@ -33,12 +33,10 @@ enum StateSlots {
 
     /// Whether a server row was written by anything but the native engine.
     /// Libretro states count as foreign too, the Delta cores can't read them.
-    /// Untagged rows are old uploads of this app, recognised by their slot
-    /// name once RomM's " [timestamp]" tag is cut off.
+    /// Untagged rows are old uploads of this app, recognised by their slot name.
     static func isFromOtherEmulator(fileName: String, emulator: String?) -> Bool {
         if let emulator { return emulator != nativeEmulatorTag }
-        let untagged = fileName.components(separatedBy: " [").first ?? fileName
-        return slot(fromFileName: untagged) == nil
+        return slot(fromFileName: fileName) == nil
     }
 
     /// Maps server states onto local slots: a recognisable `slotN.state` name
