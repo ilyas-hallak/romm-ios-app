@@ -23,7 +23,9 @@ private final class FakeRecordSaveSyncRunUseCase: PRecordSaveSyncRunUseCase, @un
 
 private final class FakeSyncDeviceRepository: PSyncDeviceRepository, @unchecked Sendable {
     var deviceIdToReturn: String?
+    var snapshotSyncAvailableToReturn = false
     func syncAPIAvailability() async -> SyncAPIAvailability { .available }
+    func snapshotSyncAvailable() async -> Bool { snapshotSyncAvailableToReturn }
     func deviceId() async -> String? { deviceIdToReturn }
     func forgetDevice() { deviceIdToReturn = nil }
     func completeSyncSession(sessionId: String, operationsCompleted: Int, operationsFailed: Int) async throws {}
@@ -198,6 +200,36 @@ private final class UnusedUpdateStateUseCase: PUpdateStateUseCase, @unchecked Se
     }
 }
 
+/// Records how many slot pushes overlap, each one taking a moment.
+private final class OverlapRecordingStateSync: PStateSyncCoordinator, @unchecked Sendable {
+    private(set) var finishedSlots: [Int] = []
+    private(set) var maxInFlight = 0
+    private var inFlight = 0
+
+    func syncStates(romId: Int, mode: StateSyncCoordinator.Mode, scope: StateCoreScope?) async -> [StateSyncCoordinator.SlotOutcome] { [] }
+
+    func syncSlot(romId: Int, slot: Int, scope: StateCoreScope) async -> StateSyncCoordinator.SlotOutcome {
+        inFlight += 1
+        maxInFlight = max(maxInFlight, inFlight)
+        try? await Task.sleep(for: .milliseconds(50))
+        inFlight -= 1
+        finishedSlots.append(slot)
+        return .skipped
+    }
+
+    func statusSummary(romId: Int, scope: StateCoreScope?) async -> StateSyncCoordinator.StateSyncStatus { .inSync }
+}
+
+/// A state sync coordinator that always reports the same fixed outcome.
+private final class FixedOutcomeStateSync: PStateSyncCoordinator, @unchecked Sendable {
+    let outcome: StateSyncCoordinator.SlotOutcome
+    init(outcome: StateSyncCoordinator.SlotOutcome) { self.outcome = outcome }
+
+    func syncStates(romId: Int, mode: StateSyncCoordinator.Mode, scope: StateCoreScope?) async -> [StateSyncCoordinator.SlotOutcome] { [] }
+    func syncSlot(romId: Int, slot: Int, scope: StateCoreScope) async -> StateSyncCoordinator.SlotOutcome { outcome }
+    func statusSummary(romId: Int, scope: StateCoreScope?) async -> StateSyncCoordinator.StateSyncStatus { .inSync }
+}
+
 /// What RomM 5.5 answers for a state a sync channel holds.
 private final class ChannelHeldUpdateStateUseCase: PUpdateStateUseCase, @unchecked Sendable {
     func execute(id: Int, emulator: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> StateSchema {
@@ -246,7 +278,8 @@ struct CloudSaveSyncServiceTests {
         config: CloudSaveSyncService.Config,
         settings: FakeCloudSaveSyncSettings = FakeCloudSaveSyncSettings(),
         apiClient: PRommAPIClient? = nil,
-        updateState: PUpdateStateUseCase = UnusedUpdateStateUseCase()
+        updateState: PUpdateStateUseCase = UnusedUpdateStateUseCase(),
+        stateSync: PStateSyncCoordinator? = nil
     ) -> CloudSaveSyncService {
         let apiClient = apiClient ?? NegotiateFailingAPIClient()
         return CloudSaveSyncService(
@@ -261,12 +294,29 @@ struct CloudSaveSyncServiceTests {
             uploadStateUseCase: UnusedUploadStateUseCase(),
             updateStateUseCase: updateState,
             downloadStateUseCase: fakes.downloadState,
+            stateSyncCoordinator: stateSync,
             settings: settings,
             recordSyncUseCase: fakes.recordSync,
             recordRunUseCase: fakes.recordRun,
             apiClient: apiClient,
             syncDevice: fakes.syncDevice
         )
+    }
+
+    /// Two slots saved seconds apart must not build on the same snapshot,
+    /// or the second push comes back as a branch.
+    @Test func statePushesRunOneAfterAnother() async throws {
+        let stateSync = OverlapRecordingStateSync()
+        let service = makeService(store: makeStore(), fakes: Fakes(), config: makeConfig(), stateSync: stateSync)
+
+        service.pushState(slot: 0)
+        service.pushState(slot: 1)
+        for _ in 0..<100 where stateSync.finishedSlots.count < 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        #expect(stateSync.finishedSlots == [0, 1])
+        #expect(stateSync.maxInFlight == 1)
     }
 
     // MARK: - Pull battery + download confirmation
@@ -623,6 +673,19 @@ struct CloudSaveSyncServiceTests {
         #expect(fakes.recordRun.outcomes.map(\.failureReason) == [StateSyncCoordinator.heldBySyncChannelReason])
         #expect(SaveSyncStatus(run: try #require(fakes.recordRun.outcomes.first))
             == .failed(reason: StateSyncCoordinator.heldBySyncChannelReason))
+    }
+
+    /// A snapshot kept as a branch is not a failure to fix, but the sync
+    /// status still has to say the channel moved on.
+    @Test func statePushKeptAsBranchShowsInTheSyncStatus() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        let stateSync = FixedOutcomeStateSync(outcome: .keptAsBranch)
+        let service = makeService(store: store, fakes: fakes, config: makeConfig(), stateSync: stateSync)
+
+        await service.pushStateAsync(slot: 0)
+
+        #expect(fakes.recordRun.outcomes.map(\.failureReason) == [StateSyncCoordinator.keptAsBranchReason])
     }
 
     /// Any other error on the update is not a channel hold, so no new version.
