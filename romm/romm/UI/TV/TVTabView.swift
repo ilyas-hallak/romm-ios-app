@@ -14,9 +14,12 @@ struct TVTabView: View {
     let continuePlaying: TVContinuePlayingController
     let onLogOut: () -> Void
 
+    @State private var selection: TVTabItem = .home
+    @State private var tabSwitcher = TVTabSwitchController()
+
     var body: some View {
-        TabView {
-            Tab("Home", systemImage: "house") {
+        TabView(selection: $selection) {
+            Tab("Home", systemImage: "house", value: .home) {
                 NavigationStack {
                     TVHomeView(
                         viewModel: TVHomeViewModel(
@@ -32,7 +35,7 @@ struct TVTabView: View {
                 }
             }
 
-            Tab("Platforms", systemImage: "square.grid.2x2") {
+            Tab("Platforms", systemImage: "square.grid.2x2", value: .platforms) {
                 NavigationStack {
                     TVPlatformsView(
                         viewModel: TVPlatformsViewModel(
@@ -44,7 +47,7 @@ struct TVTabView: View {
                 }
             }
 
-            Tab("Downloads", systemImage: "arrow.down.circle") {
+            Tab("Downloads", systemImage: "arrow.down.circle", value: .downloads) {
                 NavigationStack {
                     TVDownloadsView(
                         viewModel: TVDownloadsViewModel(
@@ -58,7 +61,7 @@ struct TVTabView: View {
                 }
             }
 
-            Tab("Settings", systemImage: "gearshape") {
+            Tab("Settings", systemImage: "gearshape", value: .settings) {
                 NavigationStack {
                     TVSettingsView(
                         accountLabel: accountLabel,
@@ -70,6 +73,9 @@ struct TVTabView: View {
             }
         }
         .background(RommColors.background)
+        .onAppear {
+            tabSwitcher.onStep = { delta in selection = selection.stepped(by: delta) }
+        }
     }
 
     private var accountLabel: String? {

@@ -462,6 +462,7 @@
 				UI/TV/Shared/TVGameCard.swift,
 				UI/TV/TVDependencies.swift,
 				UI/TV/TVRootView.swift,
+				UI/TV/TVTabSwitchController.swift,
 				UI/TV/TVTabView.swift,
 				UI/TV/TopShelf/TVTopShelfPublisher.swift,
 			);
@@ -492,6 +493,7 @@
 				UI/TV/Shared/TVCoverImage.swift,
 				UI/TV/Shared/TVGameCard.swift,
 				UI/TV/TVRootView.swift,
+				UI/TV/TVTabSwitchController.swift,
 				UI/TV/TVTabView.swift,
 				UI/TV/TopShelf/TVTopShelfPublisher.swift,
 			);
