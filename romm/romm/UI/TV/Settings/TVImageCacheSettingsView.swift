@@ -35,7 +35,6 @@ struct TVImageCacheSettingsView: View {
             .padding(.vertical, RommSpacing.screenMarginVertical)
         }
         .background(RommColors.background)
-        .navigationTitle("Image Cache")
         .onAppear { refreshStatistics() }
         .confirmationDialog(
             "Clear all cached images?",

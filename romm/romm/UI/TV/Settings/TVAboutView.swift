@@ -45,7 +45,6 @@ struct TVAboutView: View {
             .padding(.vertical, RommSpacing.screenMarginVertical)
         }
         .background(RommColors.background)
-        .navigationTitle("About")
         .task {
             guard let heartbeat = try? await apiClient.getHeartbeat() else {
                 serverVersion = "Version unavailable"

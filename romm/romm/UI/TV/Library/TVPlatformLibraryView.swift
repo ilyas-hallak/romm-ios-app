@@ -20,51 +20,54 @@ struct TVPlatformLibraryView: View {
 
     var body: some View {
         ScrollView {
-            if viewModel.isLoading && viewModel.roms.isEmpty {
-                ProgressView().padding(.top, 120)
-            } else if let errorMessage = viewModel.errorMessage, viewModel.roms.isEmpty {
-                Text(errorMessage).foregroundStyle(.secondary).padding(.top, 120)
-            } else if viewModel.roms.isEmpty {
-                emptyState
-            } else {
-                LazyVGrid(columns: columns, spacing: RommSpacing.cardSpacing) {
-                    ForEach(viewModel.roms) { rom in
-                        NavigationLink {
-                            TVRomDetailView(
-                                viewModel: TVRomDetailViewModel(
-                                    rom: rom,
-                                    getRomDetailsUseCase: dependencies.makeGetRomDetailsUseCase(),
-                                    downloadQueueManager: dependencies.downloadQueueManager,
-                                    playbackHandler: dependencies.playbackHandler,
-                                    getLastSyncUseCase: dependencies.getLastSyncUseCase
+            VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {
+                TVHomeSectionHeader(title: viewModel.platform.displayName)
+
+                if viewModel.isLoading && viewModel.roms.isEmpty {
+                    ProgressView().padding(.top, 60)
+                } else if let errorMessage = viewModel.errorMessage, viewModel.roms.isEmpty {
+                    Text(errorMessage).foregroundStyle(.secondary).padding(.top, 60)
+                } else if viewModel.roms.isEmpty {
+                    emptyState
+                } else {
+                    LazyVGrid(columns: columns, spacing: RommSpacing.cardSpacing) {
+                        ForEach(viewModel.roms) { rom in
+                            NavigationLink {
+                                TVRomDetailView(
+                                    viewModel: TVRomDetailViewModel(
+                                        rom: rom,
+                                        getRomDetailsUseCase: dependencies.makeGetRomDetailsUseCase(),
+                                        downloadQueueManager: dependencies.downloadQueueManager,
+                                        playbackHandler: dependencies.playbackHandler,
+                                        getLastSyncUseCase: dependencies.getLastSyncUseCase
+                                    )
                                 )
-                            )
-                        } label: {
-                            TVGameCard(
-                                title: rom.name,
-                                coverURL: rom.listCoverURL.flatMap(URL.init),
-                                releaseYear: rom.releaseYear,
-                                rating: rom.rating,
-                                isFavourite: rom.isFavourite,
-                                isOnThisAppleTV: viewModel.downloadedRomIds.contains(rom.id)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .onAppear {
-                            Task { await viewModel.loadMoreIfNeeded(currentRom: rom) }
+                            } label: {
+                                TVGameCard(
+                                    title: rom.name,
+                                    coverURL: rom.listCoverURL.flatMap(URL.init),
+                                    releaseYear: rom.releaseYear,
+                                    rating: rom.rating,
+                                    isFavourite: rom.isFavourite,
+                                    isOnThisAppleTV: viewModel.downloadedRomIds.contains(rom.id)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                            .onAppear {
+                                Task { await viewModel.loadMoreIfNeeded(currentRom: rom) }
+                            }
                         }
                     }
-                }
-                .padding(.horizontal, RommSpacing.screenMarginHorizontal)
-                .padding(.vertical, RommSpacing.screenMarginVertical)
 
-                if viewModel.isLoadingMore {
-                    ProgressView().padding(.vertical, 40)
+                    if viewModel.isLoadingMore {
+                        ProgressView().padding(.vertical, 40)
+                    }
                 }
             }
+            .padding(.horizontal, RommSpacing.screenMarginHorizontal)
+            .padding(.vertical, RommSpacing.screenMarginVertical)
         }
         .background(RommColors.background)
-        .navigationTitle(viewModel.platform.displayName)
         .task { await viewModel.load() }
     }
 
