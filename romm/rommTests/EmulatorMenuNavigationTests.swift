@@ -132,19 +132,20 @@ struct EmulatorMenuButtonMappingTests {
         #expect(NativeMenuInput.menuCommand(for: .menu, faceButtonsSwapped: false) == nil)
     }
 
-    /// The button labelled A drives `.b` in both swap states, so it has to
-    /// confirm whichever way round the pad is.
+    /// GameController reports every pad's A as `buttonA`, Nintendo pads by
+    /// label included, so whatever libretro button that drives confirms.
     @Test(arguments: [false, true])
-    func libretroConfirmIsTheButtonLabelledA(swapped: Bool) {
-        let labelledA: LibretroControllerInput.FaceButtonPosition = swapped ? .right : .bottom
-        let button = LibretroControllerInput.faceButton(labelledA, swapped: swapped)
-        #expect(LibretroControllerInput.menuCommand(for: button) == .confirm)
+    func libretroConfirmIsThePadsAButton(swapped: Bool) {
+        let button = LibretroControllerInput.faceButton(.bottom, swapped: swapped)
+        #expect(LibretroControllerInput.menuCommand(for: button, faceButtonsSwapped: swapped) == .confirm)
     }
 
-    @Test func libretroBackAndStartCloseTheMenu() {
-        #expect(LibretroControllerInput.menuCommand(for: .a) == .back)
-        #expect(LibretroControllerInput.menuCommand(for: .start) == .back)
-        #expect(LibretroControllerInput.menuCommand(for: .select) == nil)
-        #expect(LibretroControllerInput.menuCommand(for: .up) == .up)
+    @Test(arguments: [false, true])
+    func libretroBackAndStartCloseTheMenu(swapped: Bool) {
+        let button = LibretroControllerInput.faceButton(.right, swapped: swapped)
+        #expect(LibretroControllerInput.menuCommand(for: button, faceButtonsSwapped: swapped) == .back)
+        #expect(LibretroControllerInput.menuCommand(for: .start, faceButtonsSwapped: swapped) == .back)
+        #expect(LibretroControllerInput.menuCommand(for: .select, faceButtonsSwapped: swapped) == nil)
+        #expect(LibretroControllerInput.menuCommand(for: .up, faceButtonsSwapped: swapped) == .up)
     }
 }

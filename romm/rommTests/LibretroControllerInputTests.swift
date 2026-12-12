@@ -25,22 +25,28 @@ struct LibretroControllerInputTests {
         #expect(LibretroControllerInput.comboButtons(for: .l3r3) == [.l3, .r3])
     }
 
-    /// Confirm sits on the bottom button by default and on the right one once
-    /// swapped, the press tvOS itself would always read as Back.
+    /// Confirm stays on the pad's `buttonA` and Back on `buttonB` whether or
+    /// not the swap is on, matching what tvOS does with them. The swap only
+    /// changes which libretro button carries them to the core.
     @Test(arguments: [
         (LibretroControllerInput.FaceButtonPosition.bottom, false, EmulatorMenuCommand?.some(.confirm)),
         (.right, false, .back),
-        (.bottom, true, .back),
-        (.right, true, .confirm),
+        (.bottom, true, .confirm),
+        (.right, true, .back),
         (.left, false, nil),
         (.top, true, nil),
     ])
-    func faceButtonDrivesTheMenuDependingOnTheSwap(
+    func confirmStaysOnThePadsAButtonWhateverTheSwap(
         position: LibretroControllerInput.FaceButtonPosition,
         swapped: Bool,
         expected: EmulatorMenuCommand?
     ) {
         let button = LibretroControllerInput.faceButton(position, swapped: swapped)
-        #expect(LibretroControllerInput.menuCommand(for: button) == expected)
+        #expect(LibretroControllerInput.menuCommand(for: button, faceButtonsSwapped: swapped) == expected)
+    }
+
+    @Test func startStepsBackInTheMenu() {
+        #expect(LibretroControllerInput.menuCommand(for: .start, faceButtonsSwapped: false) == .back)
+        #expect(LibretroControllerInput.menuCommand(for: .start, faceButtonsSwapped: true) == .back)
     }
 }

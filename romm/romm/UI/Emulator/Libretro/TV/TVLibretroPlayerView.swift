@@ -119,7 +119,10 @@ struct TVLibretroPlayerView: View {
                     onQuit: {
                         isQuitting = true
                         showMenu = false
-                        onQuit()
+                        Task {
+                            await Self.waitUntilPadsAreReleased()
+                            onQuit()
+                        }
                     }
                 )
                 .transition(.opacity)
@@ -127,6 +130,25 @@ struct TVLibretroPlayerView: View {
         }
         .animation(.easeOut(duration: 0.25), value: viewModel.isLoading)
         .animation(.easeOut(duration: 0.2), value: showMenu)
+    }
+
+    /// The pad button that confirmed Quit is still held here. Closing the
+    /// player right away hands its release to the screen below, outside the
+    /// `GCEventViewController`, where tvOS acts on it by itself: B goes back,
+    /// and on the top level that sends the app to the Home screen.
+    private static func waitUntilPadsAreReleased() async {
+        let deadline = ContinuousClock.now + .seconds(1)
+        while anyPadButtonHeld(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        // Lets UIKit finish the release while the player still holds focus.
+        try? await Task.sleep(for: .milliseconds(100))
+    }
+
+    private static func anyPadButtonHeld() -> Bool {
+        GCController.controllers().contains { controller in
+            controller.extendedGamepad?.allButtons.contains { $0.isPressed } == true
+        }
     }
 
     /// The Siri Remote also shows up as a `GCController`, but only with a
