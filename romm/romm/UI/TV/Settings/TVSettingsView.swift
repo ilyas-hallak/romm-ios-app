@@ -46,6 +46,7 @@ struct TVSettingsView: View {
                 Toggle("Swap A/B and X/Y", isOn: $swapFaceButtons)
                     .font(RommTypography.body)
                     .tint(RommColors.accent)
+                    .frame(maxWidth: 700, alignment: .leading)
                     .onChange(of: swapFaceButtons) { _, newValue in
                         faceButtonPreference.isSwapped = newValue
                     }
@@ -57,7 +58,6 @@ struct TVSettingsView: View {
         .padding(.horizontal, RommSpacing.screenMarginHorizontal)
         .padding(.vertical, RommSpacing.screenMarginVertical)
         .background(RommColors.background)
-        .navigationTitle("Settings")
         .confirmationDialog(
             "Sign out of this RomM server?",
             isPresented: $showConfirmation,

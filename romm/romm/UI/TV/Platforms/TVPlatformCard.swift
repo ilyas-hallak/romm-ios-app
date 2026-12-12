@@ -23,7 +23,7 @@ struct TVPlatformCard: View {
                 .opacity(row.hasCore ? 1 : 0.4)
             Text(row.platform.displayName)
                 .font(RommTypography.headline)
-                .lineLimit(1)
+                .lineLimit(2)
         }
     }
 

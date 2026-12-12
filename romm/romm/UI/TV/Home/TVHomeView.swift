@@ -56,7 +56,6 @@ struct TVHomeView: View {
             .padding(.vertical, RommSpacing.screenMarginVertical)
         }
         .background(RommColors.background)
-        .navigationTitle("RomM")
         .task { await viewModel.load() }
         // A game started from a detail screen or another tab moves to the front.
         .onAppear { continuePlaying.reload() }

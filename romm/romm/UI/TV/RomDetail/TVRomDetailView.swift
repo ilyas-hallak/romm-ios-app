@@ -149,7 +149,8 @@ struct TVRomDetailView: View {
             Label("File missing on server", systemImage: "exclamationmark.triangle")
         case nil, .cancelled:
             Button("Download") { viewModel.download() }
-                .buttonStyle(.bordered)
+                .buttonStyle(.borderedProminent)
+                .tint(RommColors.accent)
         case .failed:
             Button("Try Again") { viewModel.download() }
                 .buttonStyle(.bordered)

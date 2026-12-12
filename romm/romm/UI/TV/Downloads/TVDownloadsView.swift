@@ -32,7 +32,6 @@ struct TVDownloadsView: View {
             .padding(.vertical, RommSpacing.screenMarginVertical)
         }
         .background(RommColors.background)
-        .navigationTitle("Downloads")
         .task { await viewModel.load() }
         .fullScreenCover(item: $viewModel.activePlayback) { playback in
             TVLibretroPlayerView(
