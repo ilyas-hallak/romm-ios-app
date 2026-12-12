@@ -56,6 +56,12 @@ struct TVSettingsView: View {
                         .onChange(of: swapFaceButtons) { _, newValue in
                             faceButtonPreference.isSwapped = newValue
                         }
+
+                    // tvOS reads the pad itself outside a game, and there the
+                    // right face button always means Back.
+                    Text("Only affects games, menus use the system layout")
+                        .font(RommTypography.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {

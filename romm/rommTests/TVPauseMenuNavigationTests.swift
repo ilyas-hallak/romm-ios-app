@@ -30,4 +30,14 @@ struct TVPauseMenuNavigationTests {
     func leavesFocusToTheCallerForNonMovementCommands(command: EmulatorMenuCommand) {
         #expect(TVPauseMenuNavigation.move(from: .save, by: command) == nil)
     }
+
+    @Test(arguments: [
+        (TVPauseMenuItem.cancelConfirmation, EmulatorMenuCommand.down, TVPauseMenuItem.acceptConfirmation),
+        (.acceptConfirmation, .down, .acceptConfirmation),
+        (.acceptConfirmation, .up, .cancelConfirmation),
+        (.cancelConfirmation, .up, .cancelConfirmation),
+    ])
+    func keepsFocusInsideTheConfirmation(from: TVPauseMenuItem, command: EmulatorMenuCommand, expected: TVPauseMenuItem) {
+        #expect(TVPauseMenuNavigation.move(from: from, by: command) == expected)
+    }
 }

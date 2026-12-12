@@ -9,6 +9,10 @@ import SwiftUI
 /// `LibretroSession` into `EmulatorMenuCommand`s while the menu is open (the
 /// same mechanism the iOS pause menu uses), so `handle(_:)` moves the same
 /// `focusedItem` from there too.
+///
+/// Restart and Quit ask inside the card instead of a system dialog: a dialog
+/// is its own view controller, where tvOS would read the pad's buttons as
+/// well and answer it with its own layout, ignoring the A/B swap.
 struct TVPauseMenuView: View {
     let session: LibretroSession?
     let romId: Int
@@ -23,8 +27,7 @@ struct TVPauseMenuView: View {
     @State private var selectedSlot: Int
     @State private var statusMessage: String?
     @State private var refreshTick = 0
-    @State private var showQuitConfirmation = false
-    @State private var showResetConfirmation = false
+    @State private var pendingConfirmation: TVPauseMenuConfirmation?
     @State private var lastSync: SyncMetadata?
     @State private var swapFaceButtons = false
     @State private var isFastForwarding = false
@@ -74,17 +77,17 @@ struct TVPauseMenuView: View {
         .onDisappear {
             session?.onMenuCommand = nil
         }
-        .confirmationDialog("Quit Game?", isPresented: $showQuitConfirmation, titleVisibility: .visible) {
-            Button("Quit", role: .destructive, action: onQuit)
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Unsaved progress will be lost.")
-        }
-        .confirmationDialog("Restart Game?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
-            Button("Restart", role: .destructive, action: reset)
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Unsaved progress will be lost.")
+        // The Siri Remote's Menu button. A pad never gets here, its buttons
+        // stay out of UIKit while the player is up.
+        .onExitCommand { handle(.back) }
+        // Runs once the rows of the new state are on screen, so focus has
+        // somewhere to land.
+        .onChange(of: pendingConfirmation) { previous, pending in
+            if pending != nil {
+                focusedItem = .cancelConfirmation
+            } else {
+                focusedItem = previous == .restart ? .reset : .quit
+            }
         }
     }
 
@@ -95,6 +98,22 @@ struct TVPauseMenuView: View {
     /// longer fit a 1080p screen, so the card now has a fixed size and the
     /// focused row is kept on screen by scrolling to its `id` instead.
     private var menuCard: some View {
+        Group {
+            if let pendingConfirmation {
+                confirmationContent(pendingConfirmation)
+                    .padding(48)
+            } else {
+                menuList
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: RommRadii.card)
+                .fill(Color.black.opacity(0.75))
+        )
+        .padding(60)
+    }
+
+    private var menuList: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 28) {
@@ -130,10 +149,10 @@ struct TVPauseMenuView: View {
                         menuButton("Undo Load", item: .undoLoad, disabled: !canUndoLoad, action: undoLoad)
                             .id(TVPauseMenuItem.undoLoad)
                         menuButton("Restart Game", item: .reset, role: .destructive, disabled: !supportsReset) {
-                            showResetConfirmation = true
+                            pendingConfirmation = .restart
                         }
                         .id(TVPauseMenuItem.reset)
-                        menuButton("Quit", item: .quit, role: .destructive) { showQuitConfirmation = true }
+                        menuButton("Quit", item: .quit, role: .destructive) { pendingConfirmation = .quit }
                             .id(TVPauseMenuItem.quit)
                     }
                 }
@@ -144,11 +163,22 @@ struct TVPauseMenuView: View {
                 withAnimation { proxy.scrollTo(item) }
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: RommRadii.card)
-                .fill(Color.black.opacity(0.75))
-        )
-        .padding(60)
+    }
+
+    private func confirmationContent(_ confirmation: TVPauseMenuConfirmation) -> some View {
+        VStack(spacing: 28) {
+            Text(confirmation == .restart ? "Restart Game?" : "Quit Game?")
+                .font(RommTypography.heading)
+            Text("Unsaved progress will be lost.")
+                .font(RommTypography.body)
+                .foregroundStyle(.secondary)
+            VStack(spacing: 18) {
+                menuButton("Cancel", item: .cancelConfirmation) { pendingConfirmation = nil }
+                menuButton(confirmation == .restart ? "Restart" : "Quit", item: .acceptConfirmation, role: .destructive) {
+                    accept(confirmation)
+                }
+            }
+        }
     }
 
     /// Background fill tracks `focusedItem` directly instead of a custom
@@ -297,16 +327,16 @@ struct TVPauseMenuView: View {
     /// handled here directly, mirroring `onMoveCommand` above, since
     /// `TVPauseMenuNavigation` only ever moves focus up/down.
     private func handle(_ command: EmulatorMenuCommand) {
-        if showQuitConfirmation {
-            command.answerQuitConfirmation(quit: onQuit, cancel: { showQuitConfirmation = false })
-            return
-        }
-        if showResetConfirmation {
-            command.answerQuitConfirmation(quit: reset, cancel: { showResetConfirmation = false })
+        if command == .back {
+            if pendingConfirmation != nil {
+                pendingConfirmation = nil
+            } else {
+                onResume()
+            }
             return
         }
         guard let current = focusedItem else {
-            focusedItem = .resume
+            focusedItem = pendingConfirmation == nil ? .resume : .cancelConfirmation
             return
         }
         if current == .slot, command == .left || command == .right {
@@ -315,12 +345,8 @@ struct TVPauseMenuView: View {
         }
         if let next = TVPauseMenuNavigation.move(from: current, by: command) {
             focusedItem = next
-            return
-        }
-        switch command {
-        case .confirm: activate(current)
-        case .back: onResume()
-        case .up, .down, .left, .right: break
+        } else if command == .confirm {
+            activate(current)
         }
     }
 
@@ -335,9 +361,18 @@ struct TVPauseMenuView: View {
         case .undoSave: break
         case .undoLoad where canUndoLoad: undoLoad()
         case .undoLoad: break
-        case .reset where supportsReset: showResetConfirmation = true
+        case .reset where supportsReset: pendingConfirmation = .restart
         case .reset: break
-        case .quit: showQuitConfirmation = true
+        case .quit: pendingConfirmation = .quit
+        case .cancelConfirmation: pendingConfirmation = nil
+        case .acceptConfirmation: pendingConfirmation.map(accept)
+        }
+    }
+
+    private func accept(_ confirmation: TVPauseMenuConfirmation) {
+        switch confirmation {
+        case .restart: reset()
+        case .quit: onQuit()
         }
     }
 
