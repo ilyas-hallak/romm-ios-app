@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Pause menu for the tvOS player: resume, a save-slot picker, load/save and
-/// undo on the selected slot, restart, quit.
+/// Pause menu for the tvOS player: resume, fast forward, a save-slot picker,
+/// load/save and undo on the selected slot, restart, quit.
 ///
 /// Navigation works two ways at once. The Siri Remote drives `focusedItem`
 /// through tvOS's own focus engine for free, since every item below is a
@@ -27,6 +27,7 @@ struct TVPauseMenuView: View {
     @State private var showResetConfirmation = false
     @State private var lastSync: SyncMetadata?
     @State private var swapFaceButtons = false
+    @State private var isFastForwarding = false
 
     /// Same 21-slot layout the iPhone menu offers. 0-based to match the
     /// on-disk files (`slot0.state`…) the save-state storage and cloud sync
@@ -68,6 +69,7 @@ struct TVPauseMenuView: View {
             session?.onMenuCommand = { handle($0) }
             lastSync = getLastSyncUseCase?.execute(romId: romId)
             swapFaceButtons = faceButtonPreference?.isSwapped ?? false
+            isFastForwarding = session?.isFastForwarding ?? false
         }
         .onDisappear {
             session?.onMenuCommand = nil
@@ -88,38 +90,60 @@ struct TVPauseMenuView: View {
 
     /// A rounded, glassy card instead of a bare full-screen overlay, so the
     /// menu reads as part of this app rather than a generic tvOS sheet.
+    ///
+    /// Scrolls rather than growing: nine action rows plus the slot preview no
+    /// longer fit a 1080p screen, so the card now has a fixed size and the
+    /// focused row is kept on screen by scrolling to its `id` instead.
     private var menuCard: some View {
-        VStack(spacing: 28) {
-            Text("Paused")
-                .font(RommTypography.heading)
-            if let statusMessage {
-                Text(statusMessage)
-                    .font(RommTypography.body)
-                    .foregroundStyle(.secondary)
-            }
-            if !sharesStatesWithIPhone {
-                Text("Save states from iPhone can't be loaded here, in-game saves sync")
-                    .font(RommTypography.caption)
-                    .foregroundStyle(.secondary)
-            }
-            syncStatusLine
-            if faceButtonPreference != nil {
-                faceButtonSwapToggle
-            }
-            VStack(spacing: 18) {
-                menuButton("Resume", item: .resume, action: onResume)
-                slotPicker
-                menuButton("Save State", item: .save, action: save)
-                menuButton("Load State", item: .load, disabled: !hasState, action: load)
-                menuButton("Undo Save", item: .undoSave, disabled: !canUndoSave, action: undoSave)
-                menuButton("Undo Load", item: .undoLoad, disabled: !canUndoLoad, action: undoLoad)
-                menuButton("Restart Game", item: .reset, role: .destructive, disabled: !supportsReset) {
-                    showResetConfirmation = true
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 28) {
+                    Text("Paused")
+                        .font(RommTypography.heading)
+                    if let statusMessage {
+                        Text(statusMessage)
+                            .font(RommTypography.body)
+                            .foregroundStyle(.secondary)
+                    }
+                    if !sharesStatesWithIPhone {
+                        Text("Save states from iPhone can't be loaded here, in-game saves sync")
+                            .font(RommTypography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    syncStatusLine
+                    if faceButtonPreference != nil {
+                        faceButtonSwapToggle
+                    }
+                    VStack(spacing: 18) {
+                        menuButton("Resume", item: .resume, action: onResume)
+                            .id(TVPauseMenuItem.resume)
+                        menuButton(isFastForwarding ? "Fast Forward: On" : "Fast Forward: Off", item: .fastForward, action: toggleFastForward)
+                            .id(TVPauseMenuItem.fastForward)
+                        slotPicker
+                            .id(TVPauseMenuItem.slot)
+                        menuButton("Save State", item: .save, action: save)
+                            .id(TVPauseMenuItem.save)
+                        menuButton("Load State", item: .load, disabled: !hasState, action: load)
+                            .id(TVPauseMenuItem.load)
+                        menuButton("Undo Save", item: .undoSave, disabled: !canUndoSave, action: undoSave)
+                            .id(TVPauseMenuItem.undoSave)
+                        menuButton("Undo Load", item: .undoLoad, disabled: !canUndoLoad, action: undoLoad)
+                            .id(TVPauseMenuItem.undoLoad)
+                        menuButton("Restart Game", item: .reset, role: .destructive, disabled: !supportsReset) {
+                            showResetConfirmation = true
+                        }
+                        .id(TVPauseMenuItem.reset)
+                        menuButton("Quit", item: .quit, role: .destructive) { showQuitConfirmation = true }
+                            .id(TVPauseMenuItem.quit)
+                    }
                 }
-                menuButton("Quit", item: .quit, role: .destructive) { showQuitConfirmation = true }
+                .padding(48)
+            }
+            .onChange(of: focusedItem) { _, item in
+                guard let item else { return }
+                withAnimation { proxy.scrollTo(item) }
             }
         }
-        .padding(48)
         .background(
             RoundedRectangle(cornerRadius: RommRadii.card)
                 .fill(Color.black.opacity(0.75))
@@ -204,7 +228,7 @@ struct TVPauseMenuView: View {
             switch direction {
             case .left: adjustSlot(by: -1)
             case .right: adjustSlot(by: 1)
-            case .up: focusedItem = .resume
+            case .up: focusedItem = .fastForward
             case .down: focusedItem = .save
             @unknown default: break
             }
@@ -303,6 +327,7 @@ struct TVPauseMenuView: View {
     private func activate(_ item: TVPauseMenuItem) {
         switch item {
         case .resume: onResume()
+        case .fastForward: toggleFastForward()
         case .slot: break
         case .save: save()
         case .load: load()
@@ -339,6 +364,10 @@ struct TVPauseMenuView: View {
     private func reset() {
         session?.reset()
         onResume()
+    }
+
+    private func toggleFastForward() {
+        isFastForwarding = session?.toggleFastForward() ?? false
     }
 
     private func undoSave() {

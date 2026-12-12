@@ -30,6 +30,11 @@ final class LibretroFrontend {
     /// Carries leftover display time between ticks so a core whose rate differs
     /// from the screen's still runs at its own speed.
     private var frameAccumulator: Double = 0
+    /// Fixed multiplier, not a user-adjustable speed: a core's audio and video
+    /// both assume one rate, so this is the one factor that keeps them in sync
+    /// while skipping ahead.
+    private static let fastForwardFactor = 3.0
+    private(set) var isFastForwarding = false
     var frameCount: UInt64 = 0
     /// Last shape handed to the video sink, so it only hears about changes.
     private var reportedDisplayAspectRatio: CGFloat?
@@ -465,20 +470,24 @@ final class LibretroFrontend {
         let signpost = LibretroSignposts.frame.beginInterval("tick")
         defer { LibretroSignposts.frame.endInterval("tick", signpost) }
         let coreInterval = 1.0 / coreFPS
-        frameAccumulator += displayFrameDuration
+        frameAccumulator += isFastForwarding ? displayFrameDuration * Self.fastForwardFactor : displayFrameDuration
 
         // Capped so that after a stall (a load, a resume) the backlog is not
-        // burned off in one burst, which would fast-forward the game.
+        // burned off in one burst, which would fast-forward the game. Raised
+        // while fast forwarding on purpose, that's the one burst this is for.
         var runs = 0
         var throttled = 0
-        while frameAccumulator >= coreInterval && runs < 4 {
+        let runCap = isFastForwarding ? Int(Self.fastForwardFactor) + 1 : 4
+        while frameAccumulator >= coreInterval && runs < runCap {
             // Debited before the check: a frame we skip is dropped, not owed.
             frameAccumulator -= coreInterval
             // The display clock only paces cores where one `retro_run` is exactly
             // one video frame of emulated time. PPSSPP and Flycast instead run
             // until the game presents, so a 30 Hz title advances two frames per
-            // call and would run at double speed.
-            guard !coreIsAheadOfAudio() else { throttled += 1; break }
+            // call and would run at double speed. Audio is discarded rather than
+            // buffered while fast forwarding (see `enqueueAudio`), so there is
+            // nothing left for this to pace against.
+            guard isFastForwarding || !coreIsAheadOfAudio() else { throttled += 1; break }
             LibretroSignposts.frame.withIntervalSignpost("retro_run") {
                 retro_run?()
             }
@@ -649,6 +658,14 @@ final class LibretroFrontend {
 
     func reset() {
         retro_reset?()
+    }
+
+    // MARK: - Fast forward
+
+    @discardableResult
+    func toggleFastForward() -> Bool {
+        isFastForwarding.toggle()
+        return isFastForwarding
     }
 
     // MARK: - Symbol resolution

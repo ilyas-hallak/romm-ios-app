@@ -3,7 +3,8 @@ import Testing
 
 struct TVPauseMenuNavigationTests {
     @Test(arguments: [
-        (TVPauseMenuItem.resume, EmulatorMenuCommand.down, TVPauseMenuItem.slot),
+        (TVPauseMenuItem.resume, EmulatorMenuCommand.down, TVPauseMenuItem.fastForward),
+        (.fastForward, .down, .slot),
         (.slot, .down, .save),
         (.save, .down, .load),
         (.load, .down, .undoSave),
@@ -17,7 +18,8 @@ struct TVPauseMenuNavigationTests {
         (.undoSave, .up, .load),
         (.load, .up, .save),
         (.save, .up, .slot),
-        (.slot, .up, .resume),
+        (.slot, .up, .fastForward),
+        (.fastForward, .up, .resume),
         (.resume, .up, .resume),
     ])
     func movesBetweenRowsAndClampsAtTheEnds(from: TVPauseMenuItem, command: EmulatorMenuCommand, expected: TVPauseMenuItem) {

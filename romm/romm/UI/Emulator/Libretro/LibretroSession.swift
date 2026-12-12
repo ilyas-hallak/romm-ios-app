@@ -622,6 +622,13 @@ final class LibretroSession: NSObject {
         frontend.flushAudio()
     }
 
+    var isFastForwarding: Bool { frontend.isFastForwarding }
+
+    @discardableResult
+    func toggleFastForward() -> Bool {
+        frontend.toggleFastForward()
+    }
+
     // MARK: - Paths
 
     private func locateCoreDylib() throws -> String {
