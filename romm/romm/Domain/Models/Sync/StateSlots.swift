@@ -9,9 +9,16 @@ enum StateSlots {
 
     /// Parses `slotN.state` (or `slotN.*`) back to slot index `N`.
     static func slot(fromFileName name: String) -> Int? {
-        let stem = (name as NSString).deletingPathExtension
+        let stem = (stripServerTag(name) as NSString).deletingPathExtension
         guard stem.hasPrefix("slot") else { return nil }
         return Int(stem.dropFirst("slot".count))
+    }
+
+    /// RomM 5.5 appends a timestamp tag to stored names, so `slot0.state`
+    /// comes back as `slot0 [2026-12-12_09-30-28-354].state`.
+    /// Works on full names and on stems.
+    static func stripServerTag(_ name: String) -> String {
+        name.replacingOccurrences(of: #" \[[^\[\]]*\](?=(\.[^.]*)?$)"#, with: "", options: .regularExpression)
     }
 
     /// A server state, reduced to what the slot assignment needs.

@@ -220,6 +220,16 @@ private final class OverlapRecordingStateSync: PStateSyncCoordinator, @unchecked
     func statusSummary(romId: Int) async -> StateSyncCoordinator.StateSyncStatus { .inSync }
 }
 
+/// A state sync coordinator that always reports the same fixed outcome.
+private final class FixedOutcomeStateSync: PStateSyncCoordinator, @unchecked Sendable {
+    let outcome: StateSyncCoordinator.SlotOutcome
+    init(outcome: StateSyncCoordinator.SlotOutcome) { self.outcome = outcome }
+
+    func syncStates(romId: Int, mode: StateSyncCoordinator.Mode, emulator: String?) async -> [StateSyncCoordinator.SlotOutcome] { [] }
+    func syncSlot(romId: Int, slot: Int, emulator: String?) async -> StateSyncCoordinator.SlotOutcome { outcome }
+    func statusSummary(romId: Int) async -> StateSyncCoordinator.StateSyncStatus { .inSync }
+}
+
 /// What RomM 5.5 answers for a state a sync channel holds.
 private final class ChannelHeldUpdateStateUseCase: PUpdateStateUseCase, @unchecked Sendable {
     func execute(id: Int, emulator: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> StateSchema {
@@ -659,6 +669,19 @@ struct CloudSaveSyncServiceTests {
         #expect(fakes.recordRun.outcomes.map(\.failureReason) == [StateSyncCoordinator.heldBySyncChannelReason])
         #expect(SaveSyncStatus(run: try #require(fakes.recordRun.outcomes.first))
             == .failed(reason: StateSyncCoordinator.heldBySyncChannelReason))
+    }
+
+    /// A snapshot kept as a branch is not a failure to fix, but the sync
+    /// status still has to say the channel moved on.
+    @Test func statePushKeptAsBranchShowsInTheSyncStatus() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        let stateSync = FixedOutcomeStateSync(outcome: .keptAsBranch)
+        let service = makeService(store: store, fakes: fakes, config: makeConfig(), stateSync: stateSync)
+
+        await service.pushStateAsync(slot: 0)
+
+        #expect(fakes.recordRun.outcomes.map(\.failureReason) == [StateSyncCoordinator.keptAsBranchReason])
     }
 
     /// Any other error on the update is not a channel hold, so no new version.

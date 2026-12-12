@@ -16,10 +16,12 @@ private final class PushSnapshotSpy: PPushSnapshotUseCase, @unchecked Sendable {
     private(set) var manifests: [SnapshotManifest] = []
     private(set) var parts: [[SnapshotStatePart]] = []
     var result: SnapshotPushResult?
+    var error: Error?
 
     func execute(manifest: SnapshotManifest, parts: [SnapshotStatePart], deviceId: String?) async throws -> SnapshotPushResult {
         manifests.append(manifest)
         self.parts.append(parts)
+        if let error { throw error }
         if let result { return result }
         // Echo the push back as the new current, state ids counting from 100.
         var states: [String: [String: SnapshotStateSchema]] = [:]
@@ -134,6 +136,47 @@ struct SnapshotStateSyncCoordinatorTests {
 
         guard case .keptAsBranch = outcome else { Issue.record("expected keptAsBranch, got \(outcome)"); return }
         #expect(try store.readStateBaseline(romId: 1, slot: 0) == nil)
+    }
+
+    @Test func aPushThatThrowsIsReportedAndLeavesTheBaselineAlone() async throws {
+        try store.writeState(romId: 1, slot: 0, data: Data([0x01]))
+        useCurrent([:])
+        push.error = URLError(.badServerResponse)
+
+        let outcome = await makeCoordinator().syncSlot(romId: 1, slot: 0, emulator: "delta-ios")
+
+        guard case .failed = outcome else { Issue.record("expected failed, got \(outcome)"); return }
+        #expect(try store.readStateBaseline(romId: 1, slot: 0) == nil)
+    }
+
+    @Test func aServerEntryWithoutAHashIsResolvedByDownloadingTheBytes() async throws {
+        let remote = Data([0x09, 0x09])
+        useCurrent(["delta-ios": ["slot0": SnapshotStateSchema(id: 6, fileName: "slot0.state", contentHash: nil)]])
+        download.dataById[6] = remote
+
+        let outcomes = await makeCoordinator().syncStates(romId: 1, mode: .pullOnly, emulator: "delta-ios")
+
+        guard case .downloaded = outcomes.first else { Issue.record("expected downloaded, got \(outcomes)"); return }
+        #expect(download.requestedIds == [6])
+        #expect(try store.readState(romId: 1, slot: 0) == remote)
+    }
+
+    @Test func aServerEntryWithoutAHashFailsWhenTheDownloadFails() async throws {
+        useCurrent(["delta-ios": ["slot0": SnapshotStateSchema(id: 6, fileName: "slot0.state", contentHash: nil)]])
+
+        let outcomes = await makeCoordinator().syncStates(romId: 1, mode: .pullOnly, emulator: "delta-ios")
+
+        guard case .failed(let message) = outcomes.first else { Issue.record("expected failed, got \(outcomes)"); return }
+        #expect(message.contains("could not fetch server state"))
+    }
+
+    @Test func downloadFailsWhenTheServerStateCannotBeFetched() async throws {
+        useCurrent(["delta-ios": ["slot0": SnapshotStateSchema(id: 6, fileName: "slot0.state", contentHash: "aaa")]])
+
+        let outcomes = await makeCoordinator().syncStates(romId: 1, mode: .pullOnly, emulator: "delta-ios")
+
+        guard case .failed = outcomes.first else { Issue.record("expected failed, got \(outcomes)"); return }
+        #expect(try store.readState(romId: 1, slot: 0) == nil)
     }
 
     @Test func aSessionPushNeverDownloadsAServerChange() async throws {
