@@ -574,6 +574,15 @@ class MockDependencyFactory: PDependencyFactory {
     lazy var tokenProvider: PTokenProvider = TokenProvider()
     lazy var savesRepository: PSavesRepository = SavesRepository(apiClient: apiClient)
     lazy var statesRepository: PStatesRepository = StatesRepository(apiClient: apiClient)
+    lazy var snapshotsRepository: PSnapshotsRepository = SnapshotsRepository(apiClient: apiClient)
+
+    func makeFindStateChannelUseCase() -> PFindStateChannelUseCase {
+        FindStateChannelUseCase(apiClient: apiClient, snapshotsRepository: snapshotsRepository)
+    }
+
+    func makePushSnapshotUseCase() -> PPushSnapshotUseCase {
+        PushSnapshotUseCase(repository: snapshotsRepository)
+    }
 
     @MainActor func makeCloudSaveSyncService(romId: Int, emulator: String, batteryFileName: String, platformSlug: String?) -> CloudSaveSyncService {
         CloudSaveSyncService(

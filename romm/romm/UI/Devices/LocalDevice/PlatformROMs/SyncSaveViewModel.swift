@@ -43,7 +43,7 @@ final class SyncSaveViewModel {
 
     private let previewUseCase: PSyncPreviewUseCase
     private let syncRunner: PSaveSyncRunner
-    private let stateSyncCoordinator: StateSyncCoordinator
+    private let stateSyncCoordinator: PStateSyncCoordinator
     private let listSavesUseCase: PListServerSavesUseCase
     private let downloadSaveUseCase: PDownloadSaveUseCase
     private let saveStore: PSaveStore
@@ -55,7 +55,7 @@ final class SyncSaveViewModel {
         rom: DownloadedROM,
         previewUseCase: PSyncPreviewUseCase,
         syncRunner: PSaveSyncRunner,
-        stateSyncCoordinator: StateSyncCoordinator,
+        stateSyncCoordinator: PStateSyncCoordinator,
         listSavesUseCase: PListServerSavesUseCase,
         downloadSaveUseCase: PDownloadSaveUseCase,
         saveStore: PSaveStore,

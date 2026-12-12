@@ -114,7 +114,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
     /// Routes every state slot through the same decision logic
     /// `CloudSaveSyncService` uses, so the two never grow different ideas of
     /// "changed".
-    private let stateSyncCoordinator: StateSyncCoordinator
+    private let stateSyncCoordinator: PStateSyncCoordinator
     /// Runs the download/trim/write/confirm chain this runner shares with
     /// `CloudSaveSyncService` and `BatteryConflictResolver` (see issue #212).
     private let batteryDownloadChain: BatteryDownloadChain
@@ -129,6 +129,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         uploadStateUseCase: PUploadStateUseCase,
         updateStateUseCase: PUpdateStateUseCase,
         downloadStateUseCase: PDownloadStateUseCase,
+        stateSyncCoordinator: PStateSyncCoordinator? = nil,
         completeSyncSessionUseCase: PCompleteSyncSessionUseCase,
         externalSaveFolderStore: PExternalSaveFolderStore,
         recordRunUseCase: PRecordSaveSyncRunUseCase,
@@ -141,7 +142,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         self.externalSaveFolderStore = externalSaveFolderStore
         self.recordRunUseCase = recordRunUseCase
         self.getDownloadedROMUseCase = getDownloadedROMUseCase
-        self.stateSyncCoordinator = StateSyncCoordinator(
+        self.stateSyncCoordinator = stateSyncCoordinator ?? StateSyncCoordinator(
             saveStore: saveStore,
             listStatesUseCase: listServerStatesUseCase,
             uploadStateUseCase: uploadStateUseCase,
@@ -363,7 +364,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
     /// on their own, through the same `StateSyncCoordinator` the automatic
     /// pre-launch pull uses.
     private func runStatesSync(romId: Int) async -> [StepOutcome] {
-        await stateSyncCoordinator.syncStates(romId: romId, mode: .bidirectional).map {
+        await stateSyncCoordinator.syncStates(romId: romId, mode: .bidirectional, emulator: nil).map {
             mapSlotOutcome($0, romId: romId)
         }
     }
@@ -374,6 +375,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         case .downloaded: return .downloaded
         case .skipped, .recordedBaseline: return .skipped
         case .heldBySyncChannel: return .failed("ROM \(romId): \(StateSyncCoordinator.heldBySyncChannelReason)")
+        case .keptAsBranch: return .failed("ROM \(romId): \(StateSyncCoordinator.keptAsBranchReason)")
         case .failed(let message): return .failed(message)
         }
     }

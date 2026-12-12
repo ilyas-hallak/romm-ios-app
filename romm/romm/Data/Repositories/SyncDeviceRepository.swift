@@ -16,6 +16,8 @@ final class SyncDeviceRepository: PSyncDeviceRepository {
 
     /// The device + sync negotiate routers are available from RomM 4.9.0.
     private let minSyncVersion = "4.9.0"
+    /// The channels + snapshots routers are available from RomM 5.5.0.
+    private let minSnapshotSyncVersion = "5.5.0"
     private let deviceIdKey = "sync.deviceId"
 
     /// Guards against parallel emulator launches each firing a registration.
@@ -47,6 +49,14 @@ final class SyncDeviceRepository: PSyncDeviceRepository {
         ServerVersion.compare(version, minSyncVersion) >= 0
             ? .available
             : .serverTooOld(version: version)
+    }
+
+    func snapshotSyncAvailable() async -> Bool {
+        if let cached = heartbeat.getLastKnownServerVersion() {
+            return ServerVersion.compare(cached, minSnapshotSyncVersion) >= 0
+        }
+        guard let fetched = try? await heartbeat.getHeartbeat().version else { return false }
+        return ServerVersion.compare(fetched, minSnapshotSyncVersion) >= 0
     }
 
     private var storedDeviceId: String? {

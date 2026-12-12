@@ -133,6 +133,10 @@ protocol PRommAPIClient {
     func negotiateSync(_ body: SyncNegotiateRequest) async throws -> SyncNegotiateResponse
     func completeSyncSession(sessionId: String, operationsCompleted: Int, operationsFailed: Int) async throws
 
+    // Snapshot sync (RomM 5.5+)
+    func getSaveChannels(romFileIds: [Int], deviceId: String?) async throws -> [ChannelSchema]
+    func pushSnapshot(manifest: SnapshotManifest, parts: [SnapshotStatePart], deviceId: String?) async throws -> SnapshotPushResult
+
     // ROM upload (RomM 4.8.0+, chunked)
     func startRomUpload(platformId: Int, fileName: String, fileSize: Int64, totalChunks: Int) async throws -> String
     func uploadRomChunk(uploadId: String, index: Int, fileURL: URL, progressHandler: ((Double) -> Void)?) async throws
