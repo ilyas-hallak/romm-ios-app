@@ -1,4 +1,5 @@
 import GameController
+import os
 
 /// Bridges one connected GCController to one libretro player.
 ///
@@ -72,6 +73,14 @@ final class LibretroControllerInput {
     /// session, while `send` runs up to once a frame. Kept current by
     /// `reloadPreferences(for:)`.
     private var comboButtons: Set<LibretroABI.JoypadButton>
+
+    /// Whether the face buttons are swapped right now, kept with the bindings
+    /// so the menu knows which libretro button the pad's A drives.
+    private var faceButtonsSwapped = false
+
+    /// Read on the device with
+    /// `log stream --level info --predicate 'category == "PadInput"'`.
+    private static let log = os.Logger(subsystem: Bundle.main.bundleIdentifier ?? "romm", category: "PadInput")
 
     init(
         frontend: LibretroFrontend,
@@ -157,16 +166,21 @@ final class LibretroControllerInput {
     }
 
     /// The menu step behind a libretro button, or `nil` when it does nothing in
-    /// the menu. Confirm is `.b` whichever way the face buttons are swapped: the
-    /// swap exists so that `.b` always lands on the button labelled A.
-    nonisolated static func menuCommand(for button: LibretroABI.JoypadButton) -> EmulatorMenuCommand? {
+    /// the menu. Confirm always sits on the pad's `buttonA` and Back on its
+    /// `buttonB`, whichever way the swap routes them to the core. That is the
+    /// button tvOS itself treats as Select, and GameController reports Nintendo
+    /// pads by their labels, so it is the one printed A on every pad.
+    nonisolated static func menuCommand(
+        for button: LibretroABI.JoypadButton,
+        faceButtonsSwapped swapped: Bool
+    ) -> EmulatorMenuCommand? {
         switch button {
         case .up: return .up
         case .down: return .down
         case .left: return .left
         case .right: return .right
-        case .b: return .confirm
-        case .a, .start: return .back
+        case .a, .b: return button == faceButton(.bottom, swapped: swapped) ? .confirm : .back
+        case .start: return .back
         default: return nil
         }
     }
@@ -227,7 +241,13 @@ final class LibretroControllerInput {
     }
 
     private func installButtonHandlers(on pad: GCExtendedGamepad) {
-        buttonBindings = Self.bindings(of: pad, faceButtonsSwapped: faceButtonPreference?.isSwapped ?? false)
+        faceButtonsSwapped = faceButtonPreference?.isSwapped ?? false
+        buttonBindings = Self.bindings(of: pad, faceButtonsSwapped: faceButtonsSwapped)
+        let controller = pad.controller
+        Self.log.info("""
+            player \(self.player + 1): \(controller?.vendorName ?? "unknown", privacy: .public) \
+            [\(controller?.productCategory ?? "?", privacy: .public)], swapped: \(self.faceButtonsSwapped)
+            """)
         for binding in buttonBindings {
             binding.element.valueChangedHandler = handler(for: binding.button)
         }
@@ -278,7 +298,12 @@ final class LibretroControllerInput {
 
     private func send(_ button: LibretroABI.JoypadButton, pressed: Bool) {
         if isNavigatingMenu {
-            if pressed, let command = Self.menuCommand(for: button) {
+            let command = Self.menuCommand(for: button, faceButtonsSwapped: faceButtonsSwapped)
+            Self.log.info("""
+                menu \(pressed ? "press" : "release", privacy: .public) \(String(describing: button), privacy: .public), \
+                swapped: \(self.faceButtonsSwapped), command: \(command.map { String(describing: $0) } ?? "none", privacy: .public)
+                """)
+            if pressed, let command {
                 onMenuCommand?(command)
             }
         } else {
