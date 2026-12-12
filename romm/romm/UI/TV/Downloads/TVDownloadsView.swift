@@ -33,7 +33,9 @@ struct TVDownloadsView: View {
         }
         .background(RommColors.background)
         .task { await viewModel.load() }
-        .fullScreenCover(item: $viewModel.activePlayback) { playback in
+        .fullScreenCover(item: $viewModel.activePlayback, onDismiss: {
+            TVPlayerFocusLog.logFocusAfterDismiss(from: "downloads")
+        }) { playback in
             TVLibretroPlayerView(
                 romFileURL: playback.romFileURL,
                 romId: playback.romId,

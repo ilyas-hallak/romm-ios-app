@@ -95,7 +95,12 @@ struct TVRomDetailView: View {
         .onChange(of: viewModel.canPlay) { _, canPlay in
             if canPlay { isPlayFocused = true }
         }
-        .fullScreenCover(item: $viewModel.activePlayback) { playback in
+        // Back only pops this screen while something on it holds focus, so
+        // put it back on Play rather than trusting the cover to restore it.
+        .fullScreenCover(item: $viewModel.activePlayback, onDismiss: {
+            isPlayFocused = true
+            TVPlayerFocusLog.logFocusAfterDismiss(from: "detail")
+        }) { playback in
             TVLibretroPlayerView(
                 romFileURL: playback.romFileURL,
                 romId: playback.romId,

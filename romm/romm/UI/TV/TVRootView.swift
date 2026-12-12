@@ -48,7 +48,9 @@ struct TVRootView: View {
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase != .inactive, session.isPaired { continuePlaying.reload() }
         }
-        .fullScreenCover(item: $continuePlaying.activePlayback) { playback in
+        .fullScreenCover(item: $continuePlaying.activePlayback, onDismiss: {
+            TVPlayerFocusLog.logFocusAfterDismiss(from: "home")
+        }) { playback in
             TVLibretroPlayerView(
                 romFileURL: playback.romFileURL,
                 romId: playback.romId,
