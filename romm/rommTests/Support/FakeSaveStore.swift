@@ -27,6 +27,8 @@ final class FakeSaveStore: PSaveStore, @unchecked Sendable {
     func deleteState(romId: Int, slot: Int) throws {}
     func stateModifiedAt(romId: Int, slot: Int) -> Date? { nil }
     func setStateModifiedAt(romId: Int, slot: Int, date: Date) throws {}
+    func markStateFromOtherEmulator(romId: Int, slot: Int) throws {}
+    func isStateFromOtherEmulator(romId: Int, slot: Int) -> Bool { false }
 
     func readThumbnail(romId: Int, slot: Int) throws -> Data? { nil }
     func writeThumbnail(romId: Int, slot: Int, data: Data) throws {}

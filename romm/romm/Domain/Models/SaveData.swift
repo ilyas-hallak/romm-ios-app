@@ -22,3 +22,16 @@ enum SaveStateCaptureError: LocalizedError {
         }
     }
 }
+
+enum SaveStateLoadError: LocalizedError {
+    /// This core's save-state parser isn't safe with a layout another
+    /// emulator wrote (see `DeltaGameType.loadsStatesFromOtherEmulators`).
+    case foreignEmulator
+
+    var errorDescription: String? {
+        switch self {
+        case .foreignEmulator:
+            return "This save state was made by another emulator and can't be loaded here."
+        }
+    }
+}

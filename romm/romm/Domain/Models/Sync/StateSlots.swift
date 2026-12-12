@@ -7,6 +7,9 @@ enum StateSlots {
 
     static func fileName(slot: Int) -> String { "slot\(slot).state" }
 
+    /// The `emulator` tag the native (Delta) engine uploads with.
+    static let nativeEmulatorTag = "delta-ios"
+
     /// Parses `slotN.state` (or `slotN.*`) back to slot index `N`.
     static func slot(fromFileName name: String) -> Int? {
         let stem = (name as NSString).deletingPathExtension
@@ -19,6 +22,16 @@ enum StateSlots {
         let id: Int
         let fileName: String
         let updatedAt: Date
+    }
+
+    /// Whether a server row was written by anything but the native engine.
+    /// Libretro states count as foreign too, the Delta cores can't read them.
+    /// Untagged rows are old uploads of this app, recognised by their slot
+    /// name once RomM's " [timestamp]" tag is cut off.
+    static func isFromOtherEmulator(fileName: String, emulator: String?) -> Bool {
+        if let emulator { return emulator != nativeEmulatorTag }
+        let untagged = fileName.components(separatedBy: " [").first ?? fileName
+        return slot(fromFileName: untagged) == nil
     }
 
     /// Maps server states onto local slots: a recognisable `slotN.state` name

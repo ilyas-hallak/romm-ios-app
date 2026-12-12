@@ -12,6 +12,10 @@ protocol PEmulatorSaveStatesUseCase {
     func writeState(romId: Int, slot: Int, data: Data) throws
     func deleteState(romId: Int, slot: Int) throws
     func stateModifiedAt(romId: Int, slot: Int) -> Date?
+    /// Reads a slot for loading into `gameType`'s core. Throws
+    /// `SaveStateLoadError.foreignEmulator` when that core can't load a
+    /// state another emulator wrote and this one did come from elsewhere.
+    func readStateForLoading(romId: Int, slot: Int, gameType: DeltaGameType?) throws -> Data?
 
     // Thumbnail
     func readThumbnail(romId: Int, slot: Int) throws -> Data?
@@ -60,6 +64,14 @@ final class EmulatorSaveStatesUseCase: PEmulatorSaveStatesUseCase {
     }
     func stateModifiedAt(romId: Int, slot: Int) -> Date? {
         saveStore.stateModifiedAt(romId: romId, slot: slot)
+    }
+    func readStateForLoading(romId: Int, slot: Int, gameType: DeltaGameType?) throws -> Data? {
+        guard let data = try saveStore.readState(romId: romId, slot: slot) else { return nil }
+        if let gameType, !gameType.loadsStatesFromOtherEmulators,
+           saveStore.isStateFromOtherEmulator(romId: romId, slot: slot) {
+            throw SaveStateLoadError.foreignEmulator
+        }
+        return data
     }
     func readThumbnail(romId: Int, slot: Int) throws -> Data? {
         try saveStore.readThumbnail(romId: romId, slot: slot)

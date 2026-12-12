@@ -264,6 +264,7 @@
 				Domain/RepositoryProtocols/PRemoteControllerHostService.swift,
 				Domain/UseCases/ControllerSkins/ControllerSkinsUseCase.swift,
 				Domain/UseCases/ControllerSkins/PControllerSkinsUseCase.swift,
+				"Domain/UseCases/Emulator/DeltaGameType+SaveStates.swift",
 				"Domain/UseCases/Emulator/DeltaGameType+Skins.swift",
 				Domain/UseCases/Emulator/EmulatorSaveStatesUseCase.swift,
 				Domain/UseCases/Emulator/FindROMsByFileStemUseCase.swift,
