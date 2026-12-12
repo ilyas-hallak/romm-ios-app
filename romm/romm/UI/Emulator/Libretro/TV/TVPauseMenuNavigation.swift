@@ -1,8 +1,8 @@
 import Foundation
 
-/// The five entries of the tvOS pause menu, in on-screen order.
+/// The six entries of the tvOS pause menu, in on-screen order.
 enum TVPauseMenuItem: CaseIterable, Hashable {
-    case resume, slot, save, load, quit
+    case resume, slot, save, load, reset, quit
 }
 
 /// Pure focus-movement logic for `TVPauseMenuView`, split out so the physical

@@ -641,6 +641,16 @@ final class LibretroFrontend {
         }
     }
 
+    // MARK: - Reset
+
+    /// A few cores don't implement `retro_reset`, in which case there is no
+    /// way to restart without reloading the ROM from scratch.
+    var supportsReset: Bool { retro_reset != nil }
+
+    func reset() {
+        retro_reset?()
+    }
+
     // MARK: - Symbol resolution
 
     private func resolveSymbols() throws {

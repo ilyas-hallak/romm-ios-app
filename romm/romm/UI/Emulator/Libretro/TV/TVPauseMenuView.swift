@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Pause menu for the tvOS player: resume, a save-slot picker, load/save on
-/// the selected slot, quit.
+/// the selected slot, restart, quit.
 ///
 /// Navigation works two ways at once. The Siri Remote drives `focusedItem`
 /// through tvOS's own focus engine for free, since every item below is a
@@ -24,6 +24,7 @@ struct TVPauseMenuView: View {
     @State private var statusMessage: String?
     @State private var refreshTick = 0
     @State private var showQuitConfirmation = false
+    @State private var showResetConfirmation = false
     @State private var lastSync: SyncMetadata?
     @State private var swapFaceButtons = false
 
@@ -77,6 +78,12 @@ struct TVPauseMenuView: View {
         } message: {
             Text("Unsaved progress will be lost.")
         }
+        .confirmationDialog("Restart Game?", isPresented: $showResetConfirmation, titleVisibility: .visible) {
+            Button("Restart", role: .destructive, action: reset)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Unsaved progress will be lost.")
+        }
     }
 
     /// A rounded, glassy card instead of a bare full-screen overlay, so the
@@ -104,6 +111,9 @@ struct TVPauseMenuView: View {
                 slotPicker
                 menuButton("Save State", item: .save, action: save)
                 menuButton("Load State", item: .load, disabled: !hasState, action: load)
+                menuButton("Restart Game", item: .reset, role: .destructive, disabled: !supportsReset) {
+                    showResetConfirmation = true
+                }
                 menuButton("Quit", item: .quit, role: .destructive) { showQuitConfirmation = true }
             }
         }
@@ -220,6 +230,7 @@ struct TVPauseMenuView: View {
     }
 
     private var hasState: Bool { session?.hasState(slot: selectedSlot) == true }
+    private var supportsReset: Bool { session?.supportsReset == true }
 
     private func adjustSlot(by delta: Int) {
         selectedSlot = min(max(selectedSlot + delta, slots.first!), slots.last!)
@@ -262,6 +273,10 @@ struct TVPauseMenuView: View {
             command.answerQuitConfirmation(quit: onQuit, cancel: { showQuitConfirmation = false })
             return
         }
+        if showResetConfirmation {
+            command.answerQuitConfirmation(quit: reset, cancel: { showResetConfirmation = false })
+            return
+        }
         guard let current = focusedItem else {
             focusedItem = .resume
             return
@@ -287,6 +302,8 @@ struct TVPauseMenuView: View {
         case .slot: break
         case .save: save()
         case .load: load()
+        case .reset where supportsReset: showResetConfirmation = true
+        case .reset: break
         case .quit: showQuitConfirmation = true
         }
     }
@@ -309,5 +326,10 @@ struct TVPauseMenuView: View {
         } catch {
             statusMessage = "Error: \(error.localizedDescription)"
         }
+    }
+
+    private func reset() {
+        session?.reset()
+        onResume()
     }
 }
