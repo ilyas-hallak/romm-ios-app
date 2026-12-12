@@ -7,7 +7,7 @@ import Foundation
 ///
 /// Not a UseCase: it composes several of them, and a UseCase may not call
 /// another one. Lives at the same Session/UI-sync layer as the two callers.
-final class StateSyncCoordinator {
+final class StateSyncCoordinator: PStateSyncCoordinator {
     enum Mode {
         /// Before-launch pull: never uploads, only ever brings local state up
         /// to date from the server.
@@ -28,11 +28,18 @@ final class StateSyncCoordinator {
         /// RomM 5.5+ refuses to change a state a sync channel holds (409).
         /// Unlike saves there is no way to add a new version next to it yet.
         case heldBySyncChannel
+        /// RomM 5.5+ stored the push as a branch: the channel moved while it
+        /// was in flight. Nothing was overwritten, the next sync decides again.
+        case keptAsBranch
         case failed(String)
     }
 
     static var heldBySyncChannelReason: String {
         String(localized: "Save state not synced, RomM's save sync holds it, for example after playing in the web player.")
+    }
+
+    static var keptAsBranchReason: String {
+        String(localized: "Save state kept as a separate version on RomM, another device saved this game at the same time.")
     }
 
     /// Read-only summary of where a ROM's states stand, for a status row.
@@ -132,7 +139,7 @@ final class StateSyncCoordinator {
     static func ownRow(in states: [StateSchema], slot: Int, scope: StateCoreScope?) -> StateSchema? {
         let name = fileName(slot: slot, scope: scope)
         return states
-            .filter { $0.fileName == name }
+            .filter { StateSlots.stripServerTag($0.fileName) == name }
             .max { ($0.updatedAt, $0.id) < ($1.updatedAt, $1.id) }
     }
 
@@ -325,7 +332,7 @@ final class StateSyncCoordinator {
             recordBaseline(romId: romId, slot: slot, server: result, contentHash: SaveContentHash.of(data))
         } catch APIClientError.conflict where existing != nil {
             // A new row under the same name gets the same 409, and one under
-            // another name would sit outside the channel, so this waits for #226.
+            // another name would sit outside the channel, so this needs the snapshot path (RomM 5.5+).
             logger.warning("ROM \(romId) slot \(slot): state \(existing?.id ?? 0) is held by a sync channel")
             return .heldBySyncChannel
         } catch {

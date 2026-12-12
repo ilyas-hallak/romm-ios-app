@@ -6,7 +6,9 @@ import Foundation
 
 private final class FakeConflictSyncDeviceRepository: PSyncDeviceRepository, @unchecked Sendable {
     var deviceIdToReturn: String? = "device-1"
+    var snapshotSyncAvailableToReturn = false
     func syncAPIAvailability() async -> SyncAPIAvailability { .available }
+    func snapshotSyncAvailable() async -> Bool { snapshotSyncAvailableToReturn }
     func deviceId() async -> String? { deviceIdToReturn }
     func forgetDevice() { deviceIdToReturn = nil }
     func completeSyncSession(sessionId: String, operationsCompleted: Int, operationsFailed: Int) async throws {}

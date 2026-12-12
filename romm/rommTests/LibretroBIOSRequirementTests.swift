@@ -7,6 +7,7 @@ private final class FakeFileSystem: PFileSystemService {
     private(set) var writtenFileNames: [String] = []
 
     func fileExists(at url: URL) -> Bool { presentFileNames.contains(url.lastPathComponent) }
+    func fileSize(at url: URL) -> Int? { nil }
     func documentsDirectory() -> URL { URL(fileURLWithPath: "/tmp/LibretroBIOSRequirementTests") }
     func cachesDirectory() -> URL { documentsDirectory() }
     func createDirectory(at url: URL, withIntermediateDirectories: Bool) throws {}

@@ -354,6 +354,25 @@ struct StateSyncCoordinatorTests {
         #expect(uploadState.fileNames.isEmpty)
     }
 
+    /// RomM 5.5 hands the row back with a timestamp tag in its name, which
+    /// must still count as this device's own row.
+    @Test func pushUpdatesItsOwnRowWhenTheServerTaggedItsName() async throws {
+        let serverTime = Date(timeIntervalSince1970: 1_700_000_000)
+        try store.writeStateBaseline(romId: 1, slot: 0, baseline: StateSyncBaseline(
+            serverId: 31, serverUpdatedAt: serverTime, contentHash: SaveContentHash.of(Data([0x01]))
+        ))
+        try store.writeState(romId: 1, slot: 0, data: Data([0x02]))
+        listStates.states = [makeState(
+            id: 31, fileName: "slot0.pcsx_rearmed [2026-12-12_09-30-28-354].state", updatedAt: serverTime,
+            emulator: "libretro-pcsx_rearmed_libretro_tvos"
+        )]
+
+        _ = await makeCoordinator().syncSlot(romId: 1, slot: 0, scope: Self.tvPCSX)
+
+        #expect(updateState.emulators == ["libretro-pcsx_rearmed_libretro_tvos"])
+        #expect(uploadState.fileNames.isEmpty)
+    }
+
     @Test func theNewerOfTwoRowsForTheSameSlotWins() async throws {
         let older = Date(timeIntervalSince1970: 1_700_000_000)
         listStates.states = [
