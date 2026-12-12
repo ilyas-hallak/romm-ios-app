@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// Pause menu for the tvOS player: resume, save state, load state, quit.
-///
-/// One save slot, not the 21-slot picker the iOS menu offers: the tvOS MVP
-/// only needs a single, obvious "the" save state per game, not a browser.
+/// Pause menu for the tvOS player: resume, a save-slot picker, load/save on
+/// the selected slot, quit.
 ///
 /// Navigation works two ways at once. The Siri Remote drives `focusedItem`
 /// through tvOS's own focus engine for free, since every item below is a
@@ -22,14 +20,42 @@ struct TVPauseMenuView: View {
     let onQuit: () -> Void
 
     @FocusState private var focusedItem: TVPauseMenuItem?
+    @State private var selectedSlot: Int
     @State private var statusMessage: String?
+    @State private var refreshTick = 0
     @State private var showQuitConfirmation = false
     @State private var lastSync: SyncMetadata?
     @State private var swapFaceButtons = false
 
-    /// The one slot tvOS saves to. 0-based to match the on-disk layout
-    /// (`slot0.state`…) the save-state storage and cloud sync already use.
-    private let saveSlot = 0
+    /// Same 21-slot layout the iPhone menu offers. 0-based to match the
+    /// on-disk files (`slot0.state`…) the save-state storage and cloud sync
+    /// already use.
+    private let slots = Array(0...20)
+
+    init(
+        session: LibretroSession?,
+        romId: Int,
+        getLastSyncUseCase: PGetLastSyncUseCase?,
+        sharesStatesWithIPhone: Bool,
+        faceButtonPreference: PGamepadFaceButtonPreference?,
+        onResume: @escaping () -> Void,
+        onQuit: @escaping () -> Void
+    ) {
+        self.session = session
+        self.romId = romId
+        self.getLastSyncUseCase = getLastSyncUseCase
+        self.sharesStatesWithIPhone = sharesStatesWithIPhone
+        self.faceButtonPreference = faceButtonPreference
+        self.onResume = onResume
+        self.onQuit = onQuit
+        // Pre-select the most recently touched slot, like the iPhone menu does.
+        let slots = Array(0...20)
+        let mostRecent = slots.compactMap { slot -> (slot: Int, date: Date)? in
+            guard let date = session?.stateModifiedAt(slot: slot) else { return nil }
+            return (slot, date)
+        }.max(by: { $0.date < $1.date })?.slot ?? 0
+        self._selectedSlot = State(initialValue: mostRecent)
+    }
 
     var body: some View {
         ZStack {
@@ -75,6 +101,7 @@ struct TVPauseMenuView: View {
             }
             VStack(spacing: 18) {
                 menuButton("Resume", item: .resume, action: onResume)
+                slotPicker
                 menuButton("Save State", item: .save, action: save)
                 menuButton("Load State", item: .load, disabled: !hasState, action: load)
                 menuButton("Quit", item: .quit, role: .destructive) { showQuitConfirmation = true }
@@ -118,7 +145,85 @@ struct TVPauseMenuView: View {
         .focused($focusedItem, equals: item)
     }
 
-    private var hasState: Bool { session?.hasState(slot: saveSlot) == true }
+    /// Preview, timestamp and a left/right stepper for the slot the Save and
+    /// Load buttons below act on. A plain focusable view, not a `Button`: it
+    /// needs `onMoveCommand` to turn the Siri Remote's left/right swipe into a
+    /// value change instead of a focus move, which also means it has to move
+    /// focus up/down itself (see `handle(_:)` for the controller equivalent).
+    private var slotPicker: some View {
+        let isFocused = focusedItem == .slot
+        return VStack(spacing: 14) {
+            slotPreview
+            HStack(spacing: 20) {
+                Image(systemName: "chevron.left")
+                    .opacity(isFocused ? 1 : 0.3)
+                VStack(spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text("Slot \(selectedSlot)")
+                            .font(RommTypography.body.weight(.semibold))
+                        if hasState {
+                            Circle().fill(RommColors.success).frame(width: 8, height: 8)
+                        }
+                    }
+                    if let date = session?.stateModifiedAt(slot: selectedSlot) {
+                        Text(date.formatted(date: .abbreviated, time: .shortened))
+                            .font(RommTypography.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Empty slot")
+                            .font(RommTypography.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Image(systemName: "chevron.right")
+                    .opacity(isFocused ? 1 : 0.3)
+            }
+        }
+        .padding(.vertical, 14)
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: RommRadii.field)
+                .fill(isFocused ? RommColors.accent.opacity(0.9) : Color.white.opacity(0.08))
+        )
+        .focusable()
+        .focused($focusedItem, equals: .slot)
+        .onMoveCommand { direction in
+            switch direction {
+            case .left: adjustSlot(by: -1)
+            case .right: adjustSlot(by: 1)
+            case .up: focusedItem = .resume
+            case .down: focusedItem = .save
+            @unknown default: break
+            }
+        }
+        .id(refreshTick)
+    }
+
+    @ViewBuilder
+    private var slotPreview: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: RommRadii.thumbnail)
+                .fill(Color.white.opacity(0.05))
+            if let image = session?.thumbnail(slot: selectedSlot) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: RommRadii.thumbnail))
+            } else {
+                Image(systemName: "photo.on.rectangle")
+                    .font(.system(size: 32))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(height: 220)
+    }
+
+    private var hasState: Bool { session?.hasState(slot: selectedSlot) == true }
+
+    private func adjustSlot(by delta: Int) {
+        selectedSlot = min(max(selectedSlot + delta, slots.first!), slots.last!)
+    }
 
     /// Toggling swaps the mapping immediately and releases whatever face
     /// button is currently held, the same two things the iPhone's in-game
@@ -149,7 +254,9 @@ struct TVPauseMenuView: View {
     }
 
     /// Moves the same focus a Siri Remote would, so the two input methods
-    /// never disagree about which item is selected.
+    /// never disagree about which item is selected. The slot's left/right is
+    /// handled here directly, mirroring `onMoveCommand` above, since
+    /// `TVPauseMenuNavigation` only ever moves focus up/down.
     private func handle(_ command: EmulatorMenuCommand) {
         if showQuitConfirmation {
             command.answerQuitConfirmation(quit: onQuit, cancel: { showQuitConfirmation = false })
@@ -157,6 +264,10 @@ struct TVPauseMenuView: View {
         }
         guard let current = focusedItem else {
             focusedItem = .resume
+            return
+        }
+        if current == .slot, command == .left || command == .right {
+            adjustSlot(by: command == .left ? -1 : 1)
             return
         }
         if let next = TVPauseMenuNavigation.move(from: current, by: command) {
@@ -173,6 +284,7 @@ struct TVPauseMenuView: View {
     private func activate(_ item: TVPauseMenuItem) {
         switch item {
         case .resume: onResume()
+        case .slot: break
         case .save: save()
         case .load: load()
         case .quit: showQuitConfirmation = true
@@ -181,8 +293,9 @@ struct TVPauseMenuView: View {
 
     private func save() {
         do {
-            try session?.saveState(slot: saveSlot)
-            statusMessage = "Saved"
+            try session?.saveState(slot: selectedSlot)
+            statusMessage = "Slot \(selectedSlot) saved"
+            refreshTick += 1
         } catch {
             statusMessage = "Error: \(error.localizedDescription)"
         }
@@ -191,7 +304,7 @@ struct TVPauseMenuView: View {
     private func load() {
         guard hasState else { return }
         do {
-            try session?.loadState(slot: saveSlot)
+            try session?.loadState(slot: selectedSlot)
             onResume()
         } catch {
             statusMessage = "Error: \(error.localizedDescription)"

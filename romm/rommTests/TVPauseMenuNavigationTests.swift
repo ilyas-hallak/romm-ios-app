@@ -3,13 +3,15 @@ import Testing
 
 struct TVPauseMenuNavigationTests {
     @Test(arguments: [
-        (TVPauseMenuItem.resume, EmulatorMenuCommand.down, TVPauseMenuItem.save),
+        (TVPauseMenuItem.resume, EmulatorMenuCommand.down, TVPauseMenuItem.slot),
+        (.slot, .down, .save),
         (.save, .down, .load),
         (.load, .down, .quit),
         (.quit, .down, .quit),
         (.quit, .up, .load),
         (.load, .up, .save),
-        (.save, .up, .resume),
+        (.save, .up, .slot),
+        (.slot, .up, .resume),
         (.resume, .up, .resume),
     ])
     func movesBetweenRowsAndClampsAtTheEnds(from: TVPauseMenuItem, command: EmulatorMenuCommand, expected: TVPauseMenuItem) {

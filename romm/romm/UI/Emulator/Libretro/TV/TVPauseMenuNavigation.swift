@@ -1,8 +1,8 @@
 import Foundation
 
-/// The four entries of the tvOS pause menu, in on-screen order.
+/// The five entries of the tvOS pause menu, in on-screen order.
 enum TVPauseMenuItem: CaseIterable, Hashable {
-    case resume, save, load, quit
+    case resume, slot, save, load, quit
 }
 
 /// Pure focus-movement logic for `TVPauseMenuView`, split out so the physical
@@ -13,7 +13,8 @@ enum TVPauseMenuItem: CaseIterable, Hashable {
 enum TVPauseMenuNavigation {
     /// The item `command` moves focus to from `current`, or `nil` when the
     /// command does not move focus (confirm/back/left/right are the caller's
-    /// job: activate the current item, dismiss, or do nothing).
+    /// job: activate the current item, dismiss, adjust the slot, or do
+    /// nothing).
     static func move(from current: TVPauseMenuItem, by command: EmulatorMenuCommand) -> TVPauseMenuItem? {
         let items = TVPauseMenuItem.allCases
         guard let index = items.firstIndex(of: current) else { return nil }
