@@ -11,6 +11,11 @@ final class DefaultFileSystemService: PFileSystemService {
         fileManager.fileExists(atPath: url.path)
     }
 
+    func fileSize(at url: URL) -> Int? {
+        guard let attributes = try? fileManager.attributesOfItem(atPath: url.path) else { return nil }
+        return attributes[.size] as? Int
+    }
+
     func documentsDirectory() -> URL {
         fileManager.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }

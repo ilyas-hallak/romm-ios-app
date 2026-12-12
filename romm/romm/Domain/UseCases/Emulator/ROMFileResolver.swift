@@ -18,6 +18,7 @@ enum ROMFileResolverError: Error, LocalizedError {
     case directoryNotFound(path: String)
     case directoryEmpty(path: String, contents: String)
     case unsupportedArchive(fileName: String)
+    case fileTooLarge(gameType: DeltaGameType, maxBytes: Int)
 
     var errorDescription: String? {
         switch self {
@@ -31,6 +32,10 @@ enum ROMFileResolverError: Error, LocalizedError {
             return "No ROM file in directory:\n\(URL(fileURLWithPath: path).lastPathComponent)\nFound: \(contents.isEmpty ? "(empty)" : contents)"
         case .unsupportedArchive(let fileName):
             return "Archive format not supported: \(fileName)\nPlease use .gbc / .gb / .zip format on the server."
+        case .fileTooLarge(let gameType, let maxBytes):
+            let name = gameType.rawValue.uppercased()
+            let maxMB = maxBytes / (1024 * 1024)
+            return "This \(name) file is larger than \(maxMB) MB, so it can't be a valid \(name) game. Check the file on your RomM server."
         }
     }
 }
@@ -55,17 +60,30 @@ final class ROMFileResolver: PROMFileResolver {
         .ds: ["nds", "dsi", "ids", "srl"]
     ]
 
+    // A real GBA ROM is never larger than this; the vendored core memcpy's
+    // straight into a fixed 32 MiB buffer and overflows on anything bigger.
+    private let maxFileSizeBytes: [DeltaGameType: Int] = [
+        .gba: 33_554_432
+    ]
+
     init(fileSystem: PFileSystemService) {
         self.fileSystem = fileSystem
     }
 
     func resolve(rom: DownloadedROM, baseURL: URL, gameType: DeltaGameType) throws -> URL {
         let allowed = extensions[gameType] ?? []
+        let url: URL
         do {
-            return try resolveInternal(rom: rom, baseURL: baseURL, allowed: allowed)
+            url = try resolveInternal(rom: rom, baseURL: baseURL, allowed: allowed)
         } catch ROMFileResolverError.noMatchingExtension {
             throw ROMFileResolverError.noMatchingFile(gameType: gameType)
         }
+        if let maxBytes = maxFileSizeBytes[gameType],
+           let size = fileSystem.fileSize(at: url),
+           size > maxBytes {
+            throw ROMFileResolverError.fileTooLarge(gameType: gameType, maxBytes: maxBytes)
+        }
+        return url
     }
 
     func resolve(rom: DownloadedROM, baseURL: URL, allowedExtensions: Set<String>) throws -> URL {
