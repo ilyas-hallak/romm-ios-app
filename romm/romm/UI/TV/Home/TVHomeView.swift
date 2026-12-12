@@ -13,6 +13,7 @@ struct TVHomeView: View {
     @State private var viewModel: TVHomeViewModel
     let continuePlaying: TVContinuePlayingController
     let dependencies: TVDependencies
+    @FocusState private var isContinueFocused: Bool
 
     /// Wide enough for a 2:3 cover to read clearly at focus distance, narrower
     /// than the platform grid's cards so several fit on one shelf.
@@ -27,6 +28,9 @@ struct TVHomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
+                if let latest = continuePlaying.entries.first {
+                    TVContinuePlayingHero(controller: continuePlaying, entry: latest, isFocused: $isContinueFocused)
+                }
                 TVContinuePlayingRow(controller: continuePlaying, cardWidth: shelfCardWidth)
                 TVHomeRomSection(
                     title: "Recently Added",
@@ -57,8 +61,13 @@ struct TVHomeView: View {
         }
         .background(RommColors.background)
         .task { await viewModel.load() }
-        // A game started from a detail screen or another tab moves to the front.
-        .onAppear { continuePlaying.reload() }
+        .onAppear {
+            // A game started from a detail screen or another tab moves to
+            // the front, so reload before deciding whether the hero's
+            // Continue button gets focus.
+            continuePlaying.reload()
+            isContinueFocused = continuePlaying.entries.first != nil
+        }
     }
 }
 
