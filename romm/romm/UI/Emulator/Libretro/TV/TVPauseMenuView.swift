@@ -11,6 +11,10 @@ import SwiftUI
 /// `LibretroSession` into `EmulatorMenuCommand`s while the menu is open (the
 /// same mechanism the iOS pause menu uses), so `handle(_:)` moves the same
 /// `focusedItem` from there too.
+///
+/// Quitting asks inside the card instead of a system dialog: a dialog is its
+/// own view controller, where tvOS would read the pad's buttons as well and
+/// answer it with whatever its own layout says, ignoring the A/B swap.
 struct TVPauseMenuView: View {
     let session: LibretroSession?
     let romId: Int
@@ -23,7 +27,7 @@ struct TVPauseMenuView: View {
 
     @FocusState private var focusedItem: TVPauseMenuItem?
     @State private var statusMessage: String?
-    @State private var showQuitConfirmation = false
+    @State private var isConfirmingQuit = false
     @State private var lastSync: SyncMetadata?
     @State private var swapFaceButtons = false
 
@@ -45,11 +49,13 @@ struct TVPauseMenuView: View {
         .onDisappear {
             session?.onMenuCommand = nil
         }
-        .confirmationDialog("Quit Game?", isPresented: $showQuitConfirmation, titleVisibility: .visible) {
-            Button("Quit", role: .destructive, action: onQuit)
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Unsaved progress will be lost.")
+        // The Siri Remote's Menu button. A pad never gets here, its buttons
+        // stay out of UIKit while the player is up.
+        .onExitCommand { handle(.back) }
+        // Runs once the rows of the new state are on screen, so focus has
+        // somewhere to land.
+        .onChange(of: isConfirmingQuit) { _, confirming in
+            focusedItem = confirming ? .cancelQuit : .quit
         }
     }
 
@@ -57,27 +63,10 @@ struct TVPauseMenuView: View {
     /// menu reads as part of this app rather than a generic tvOS sheet.
     private var menuCard: some View {
         VStack(spacing: 28) {
-            Text("Paused")
-                .font(RommTypography.heading)
-            if let statusMessage {
-                Text(statusMessage)
-                    .font(RommTypography.body)
-                    .foregroundStyle(.secondary)
-            }
-            if !sharesStatesWithIPhone {
-                Text("Save states from iPhone can't be loaded here, in-game saves sync")
-                    .font(RommTypography.caption)
-                    .foregroundStyle(.secondary)
-            }
-            syncStatusLine
-            if faceButtonPreference != nil {
-                faceButtonSwapToggle
-            }
-            VStack(spacing: 18) {
-                menuButton("Resume", item: .resume, action: onResume)
-                menuButton("Save State", item: .save, action: save)
-                menuButton("Load State", item: .load, disabled: !hasState, action: load)
-                menuButton("Quit", item: .quit, role: .destructive) { showQuitConfirmation = true }
+            if isConfirmingQuit {
+                quitConfirmation
+            } else {
+                menuContent
             }
         }
         .padding(48)
@@ -86,6 +75,45 @@ struct TVPauseMenuView: View {
                 .fill(Color.black.opacity(0.75))
         )
         .padding(60)
+    }
+
+    @ViewBuilder
+    private var menuContent: some View {
+        Text("Paused")
+            .font(RommTypography.heading)
+        if let statusMessage {
+            Text(statusMessage)
+                .font(RommTypography.body)
+                .foregroundStyle(.secondary)
+        }
+        if !sharesStatesWithIPhone {
+            Text("Save states from iPhone can't be loaded here, in-game saves sync")
+                .font(RommTypography.caption)
+                .foregroundStyle(.secondary)
+        }
+        syncStatusLine
+        if faceButtonPreference != nil {
+            faceButtonSwapToggle
+        }
+        VStack(spacing: 18) {
+            menuButton("Resume", item: .resume, action: onResume)
+            menuButton("Save State", item: .save, action: save)
+            menuButton("Load State", item: .load, disabled: !hasState, action: load)
+            menuButton("Quit", item: .quit, role: .destructive) { isConfirmingQuit = true }
+        }
+    }
+
+    @ViewBuilder
+    private var quitConfirmation: some View {
+        Text("Quit Game?")
+            .font(RommTypography.heading)
+        Text("Unsaved progress will be lost.")
+            .font(RommTypography.body)
+            .foregroundStyle(.secondary)
+        VStack(spacing: 18) {
+            menuButton("Cancel", item: .cancelQuit) { isConfirmingQuit = false }
+            menuButton("Quit", item: .confirmQuit, role: .destructive, action: onQuit)
+        }
     }
 
     /// Background fill tracks `focusedItem` directly instead of a custom
@@ -151,22 +179,22 @@ struct TVPauseMenuView: View {
     /// Moves the same focus a Siri Remote would, so the two input methods
     /// never disagree about which item is selected.
     private func handle(_ command: EmulatorMenuCommand) {
-        if showQuitConfirmation {
-            command.answerQuitConfirmation(quit: onQuit, cancel: { showQuitConfirmation = false })
+        if command == .back {
+            if isConfirmingQuit {
+                isConfirmingQuit = false
+            } else {
+                onResume()
+            }
             return
         }
         guard let current = focusedItem else {
-            focusedItem = .resume
+            focusedItem = isConfirmingQuit ? .cancelQuit : .resume
             return
         }
         if let next = TVPauseMenuNavigation.move(from: current, by: command) {
             focusedItem = next
-            return
-        }
-        switch command {
-        case .confirm: activate(current)
-        case .back: onResume()
-        case .up, .down, .left, .right: break
+        } else if command == .confirm {
+            activate(current)
         }
     }
 
@@ -175,7 +203,9 @@ struct TVPauseMenuView: View {
         case .resume: onResume()
         case .save: save()
         case .load: load()
-        case .quit: showQuitConfirmation = true
+        case .quit: isConfirmingQuit = true
+        case .cancelQuit: isConfirmingQuit = false
+        case .confirmQuit: onQuit()
         }
     }
 
