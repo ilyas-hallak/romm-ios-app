@@ -90,7 +90,7 @@ final class LibretroSession: NSObject {
         aspectRatioPreference: PLibretroAspectRatioPreference,
         screenPositionPreference: PEmulatorScreenPositionPreference,
         menuShortcutPreference: PEmulatorMenuShortcutPreference? = nil,
-        faceButtonPreference: PGamepadFaceButtonPreference? = nil,
+        faceButtonSwap: PGamepadFaceButtonSwap? = nil,
         rumblePreference: PRumblePreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
         cloudSync: CloudSaveSyncService? = nil
@@ -134,7 +134,7 @@ final class LibretroSession: NSObject {
                 frontend: LibretroFrontend.shared,
                 player: player,
                 menuShortcutPreference: menuShortcutPreference,
-                faceButtonPreference: faceButtonPreference
+                faceButtonSwap: faceButtonSwap
             )
         }
         self.attachedControllers = Array(repeating: nil, count: LibretroFrontend.maxPlayers)
@@ -476,6 +476,12 @@ final class LibretroSession: NSObject {
     /// Picks up the face-button swap and the menu shortcut changed in the
     /// in-game menu, live. Both only affect how the input bridge reads the pad,
     /// so nothing about the running core has to be touched.
+    /// The family of player one's pad, `nil` when none is attached or it
+    /// cannot be told.
+    var playerOneControllerLayout: ControllerLayout? {
+        attachedControllers.first?.flatMap(ControllerLayout.detect)
+    }
+
     func reloadControllerPreferences() {
         for (player, input) in controllerInputs.enumerated() {
             input.reloadPreferences(for: attachedControllers[player])

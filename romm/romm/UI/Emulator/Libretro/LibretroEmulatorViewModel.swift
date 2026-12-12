@@ -109,7 +109,7 @@ final class LibretroEmulatorViewModel {
                 aspectRatioPreference: aspectRatioPreference,
                 screenPositionPreference: screenPositionPreference,
                 menuShortcutPreference: menuShortcutPreference,
-                faceButtonPreference: factory.gamepadFaceButtonPreference,
+                faceButtonSwap: factory.gamepadFaceButtonPreference,
                 rumblePreference: factory.rumblePreference,
                 analogSticksPreference: factory.analogSticksPreference,
                 cloudSync: cloudSync
