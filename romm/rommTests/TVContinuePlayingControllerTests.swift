@@ -75,7 +75,40 @@ struct TVContinuePlayingControllerTests {
         await controller.play(entry(1))
 
         #expect(controller.activePlayback == nil)
-        #expect(controller.errorMessage == "No connection")
+        // Surfaced through the redownload overlay, not the generic alert.
+        #expect(controller.errorMessage == nil)
+        #expect(controller.redownloadFailureMessage == "No connection")
+        #expect(controller.activeEntry?.id == 1)
+
+        controller.dismissRedownloadFailure()
+
+        #expect(controller.redownloadFailureMessage == nil)
+        #expect(controller.activeEntry == nil)
+    }
+
+    @Test func cancellingARedownloadStopsTheQueueEntryAndClearsTheOverlay() async {
+        playbackHandler.canPlayResult = false
+        let controller = makeController()
+
+        let task = Task { await controller.play(entry(1)) }
+        _ = await waitUntil(timeout: .seconds(2)) { controller.isRedownloading(romId: 1) }
+
+        controller.cancelRedownload()
+        queueHandling.statusByRomId[1] = .cancelled
+
+        await task.value
+
+        #expect(queueHandling.cancelledRomIds == [1])
+        #expect(controller.redownloadFailureMessage?.contains("cancelled") == true)
+    }
+
+    private func waitUntil(timeout: Duration, condition: () -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
     }
 
     @Test func reloadCapsTheList() {

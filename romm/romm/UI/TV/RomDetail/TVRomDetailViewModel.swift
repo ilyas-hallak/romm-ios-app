@@ -47,6 +47,22 @@ final class TVRomDetailViewModel {
         gameReadyCoordinator.isRedownloading(romId: rom.id)
     }
 
+    var redownloadStatus: DownloadTask.Status? {
+        gameReadyCoordinator.downloadStatus(forRomId: rom.id)
+    }
+
+    var redownloadFailureMessage: String? {
+        gameReadyCoordinator.redownloadFailure(forRomId: rom.id)
+    }
+
+    func cancelRedownload() {
+        gameReadyCoordinator.cancelRedownload(romId: rom.id)
+    }
+
+    func dismissRedownloadFailure() {
+        gameReadyCoordinator.dismissRedownloadFailure(romId: rom.id)
+    }
+
     var downloadStatus: DownloadTask.Status? {
         downloadQueueManager.status(forRomId: rom.id)
     }
@@ -103,8 +119,10 @@ final class TVRomDetailViewModel {
                 } catch {
                     self.errorMessage = error.localizedDescription
                 }
-            case .failed(let message):
-                self.errorMessage = message
+            case .failed:
+                // Shown and dismissed through the overlay, via
+                // `redownloadFailureMessage` and `dismissRedownloadFailure()`.
+                break
             case .cancelled:
                 break
             }

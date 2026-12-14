@@ -47,6 +47,14 @@ struct TVDownloadsView: View {
                 onQuit: { viewModel.endPlayback() }
             )
         }
+        .redownloadOverlay(
+            isPresented: viewModel.redownloadingROM != nil,
+            romName: viewModel.redownloadingROM?.name ?? "",
+            status: viewModel.redownloadStatus,
+            failureMessage: viewModel.redownloadFailureMessage,
+            onCancel: { viewModel.cancelRedownload() },
+            onDismissFailure: { viewModel.dismissRedownloadFailure() }
+        )
     }
 
     private var header: some View {
@@ -126,23 +134,12 @@ struct TVDownloadsView: View {
             Button {
                 viewModel.play(rom)
             } label: {
-                ZStack(alignment: .bottom) {
-                    TVGameCard(
-                        title: rom.name,
-                        coverURL: rom.urlCover.flatMap(URL.init),
-                        platformSlug: rom.platformSlug,
-                        isOnThisAppleTV: true
-                    )
-
-                    if viewModel.isRedownloading(romId: rom.id) {
-                        Label("Downloading again…", systemImage: "arrow.down.circle")
-                            .font(RommTypography.caption)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .padding(.bottom, 8)
-                    }
-                }
+                TVGameCard(
+                    title: rom.name,
+                    coverURL: rom.urlCover.flatMap(URL.init),
+                    platformSlug: rom.platformSlug,
+                    isOnThisAppleTV: true
+                )
             }
             .buttonStyle(.plain)
 

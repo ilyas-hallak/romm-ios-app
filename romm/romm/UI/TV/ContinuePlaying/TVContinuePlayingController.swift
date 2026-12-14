@@ -27,6 +27,9 @@ final class TVContinuePlayingController {
     var errorMessage: String?
     /// Set while the BIOS sync runs, so a second click can't start a second game.
     private var isStarting = false
+    /// The entry `play(_:)` is currently making ready, so the screen can show
+    /// the shared redownload overlay for it.
+    private(set) var activeEntry: ContinuePlayingEntry?
 
     let getLastSyncUseCase: PGetLastSyncUseCase
 
@@ -53,6 +56,27 @@ final class TVContinuePlayingController {
         gameReadyCoordinator.isRedownloading(romId: romId)
     }
 
+    var redownloadStatus: DownloadTask.Status? {
+        guard let id = activeEntry?.id else { return nil }
+        return gameReadyCoordinator.downloadStatus(forRomId: id)
+    }
+
+    var redownloadFailureMessage: String? {
+        guard let id = activeEntry?.id else { return nil }
+        return gameReadyCoordinator.redownloadFailure(forRomId: id)
+    }
+
+    func cancelRedownload() {
+        guard let id = activeEntry?.id else { return }
+        gameReadyCoordinator.cancelRedownload(romId: id)
+    }
+
+    func dismissRedownloadFailure() {
+        guard let id = activeEntry?.id else { return }
+        gameReadyCoordinator.dismissRedownloadFailure(romId: id)
+        activeEntry = nil
+    }
+
     func reload() {
         let played = (try? getContinuePlaying.execute()) ?? []
         // A game tvOS purged from the cache stays here too, its cover and
@@ -68,19 +92,23 @@ final class TVContinuePlayingController {
         isStarting = true
         defer { isStarting = false }
         errorMessage = nil
+        activeEntry = entry
         let rom = entry.rom.toRom()
 
         switch await gameReadyCoordinator.makeReady(rom: rom) {
         case .ready:
+            activeEntry = nil
             do {
                 activePlayback = try await playbackHandler.makePlayback(rom: rom, resumeSlot: entry.resumeSlot)
             } catch {
                 errorMessage = error.localizedDescription
             }
-        case .failed(let message):
-            errorMessage = message
-        case .cancelled:
+        case .failed:
+            // Shown and dismissed through the overlay, via
+            // `redownloadFailureMessage` and `dismissRedownloadFailure()`.
             break
+        case .cancelled:
+            activeEntry = nil
         }
     }
 

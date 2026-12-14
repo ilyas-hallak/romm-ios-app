@@ -118,10 +118,36 @@ struct TVDownloadsViewModelTests {
 
         viewModel.play(rom)
 
-        let gotError = await waitUntil(timeout: .seconds(2)) { viewModel.errorMessage != nil }
-        #expect(gotError)
+        // Surfaced through the redownload overlay, not the generic error text.
+        let gotFailure = await waitUntil(timeout: .seconds(2)) { viewModel.redownloadFailureMessage != nil }
+        #expect(gotFailure)
         #expect(viewModel.activePlayback == nil)
         #expect(queueHandling.enqueuedRomIds.isEmpty)
+
+        viewModel.dismissRedownloadFailure()
+        #expect(viewModel.redownloadFailureMessage == nil)
+        #expect(viewModel.redownloadingROM == nil)
+    }
+
+    @Test func cancellingARedownloadStopsTheQueueEntry() async {
+        let repository = FakeLocalROMRepositoryWithContent()
+        let rom = makeDownloadedROM(id: 1, name: "Chrono Trigger")
+        repository.roms = [rom]
+
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+
+        let queueHandling = FakeTVDownloadQueueHandling()
+        let viewModel = makeViewModel(repository: repository, queueHandling: queueHandling, playbackHandler: playbackHandler)
+        await viewModel.load()
+
+        viewModel.play(rom)
+        _ = await waitUntil(timeout: .seconds(2)) { viewModel.isRedownloading(romId: 1) }
+
+        viewModel.cancelRedownload()
+        queueHandling.statusByRomId[1] = .cancelled
+
+        #expect(await waitUntil(timeout: .seconds(2)) { queueHandling.cancelledRomIds == [1] })
     }
 
     // MARK: - Helpers

@@ -99,8 +99,11 @@ private final class FakeDetailDownloadQueue: TVDownloadQueueHandling {
     var statusByRomId: [Int: DownloadTask.Status] = [:]
     private(set) var enqueuedRomIds: [Int] = []
 
+    private(set) var cancelledRomIds: [Int] = []
+
     func status(forRomId id: Int) -> DownloadTask.Status? { statusByRomId[id] }
     func enqueue(rom: Rom) { enqueuedRomIds.append(rom.id) }
+    func cancel(id: Int) { cancelledRomIds.append(id) }
 }
 
 private final class FakeDetailPlaybackHandler: TVRomPlaybackHandling {

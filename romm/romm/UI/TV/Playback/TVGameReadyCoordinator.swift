@@ -30,6 +30,13 @@ final class TVGameReadyCoordinator {
     /// on different ROMs at the same time.
     private(set) var redownloadingRomIds: Set<Int> = []
 
+    /// The message of the most recent redownload attempt that ended in
+    /// `.failed`, kept per ROM until the screen showing it dismisses it.
+    /// Outliving `redownloadingRomIds` is the point: that set empties the
+    /// moment the attempt ends, but the overlay showing the failure needs to
+    /// stay up until the user acknowledges it.
+    private(set) var redownloadFailures: [Int: String] = [:]
+
     private let downloadQueueManager: TVDownloadQueueHandling
     private let playbackHandler: TVRomPlaybackHandling
 
@@ -48,21 +55,50 @@ final class TVGameReadyCoordinator {
         redownloadingRomIds.contains(romId)
     }
 
+    /// Live status of a redownload in progress, for a screen to show a
+    /// percentage rather than just a spinner.
+    func downloadStatus(forRomId romId: Int) -> DownloadTask.Status? {
+        downloadQueueManager.status(forRomId: romId)
+    }
+
+    func redownloadFailure(forRomId romId: Int) -> String? {
+        redownloadFailures[romId]
+    }
+
+    /// Acknowledges a shown failure, so the overlay for that ROM goes away.
+    func dismissRedownloadFailure(romId: Int) {
+        redownloadFailures.removeValue(forKey: romId)
+    }
+
+    /// Stops a redownload a screen is waiting on. The waiting `makeReady`
+    /// call picks the cancellation up on its next poll and ends as `.failed`.
+    func cancelRedownload(romId: Int) {
+        guard isRedownloading(romId: romId) else { return }
+        downloadQueueManager.cancel(id: romId)
+    }
+
     /// Makes `rom` playable, enqueuing a redownload first if its files are
     /// gone, and returns once it can be played or the attempt ends.
     func makeReady(rom: Rom) async -> GameReadyOutcome {
         if playbackHandler.canPlay(rom: rom) { return .ready }
 
+        redownloadFailures.removeValue(forKey: rom.id)
+
         guard playbackHandler.hasCore(rom: rom) else {
             // No core ships for this platform, queuing a download would
             // never fix that.
-            return .failed(TVPlaybackError.noCore.errorDescription ?? "This platform can't be played on Apple TV yet.")
+            let message = TVPlaybackError.noCore.errorDescription ?? "This platform can't be played on Apple TV yet."
+            redownloadFailures[rom.id] = message
+            return .failed(message)
         }
 
         redownloadingRomIds.insert(rom.id)
         downloadQueueManager.enqueue(rom: rom)
         let outcome = await waitForRedownload(of: rom)
         redownloadingRomIds.remove(rom.id)
+        if case .failed(let message) = outcome {
+            redownloadFailures[rom.id] = message
+        }
         return outcome
     }
 

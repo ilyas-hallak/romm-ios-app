@@ -25,8 +25,7 @@ struct TVContinuePlayingRow: View {
                                 TVGameCard(
                                     title: entry.rom.name,
                                     coverURL: entry.rom.urlCover.flatMap(URL.init),
-                                    platformSlug: entry.rom.platformSlug,
-                                    isRedownloading: controller.isRedownloading(romId: entry.id)
+                                    platformSlug: entry.rom.platformSlug
                                 )
                                 .frame(width: cardWidth)
                             }

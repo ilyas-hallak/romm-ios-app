@@ -18,6 +18,7 @@ protocol TVDownloadQueueHandling {
     var tasks: [DownloadTask] { get }
     func status(forRomId id: Int) -> DownloadTask.Status?
     func enqueue(rom: Rom)
+    func cancel(id: Int)
 }
 
 extension DownloadQueueManager: TVDownloadQueueHandling {}
@@ -29,6 +30,10 @@ final class TVDownloadsViewModel {
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     var activePlayback: TVPlayback?
+    /// The ROM `play(_:)` is currently making ready, so the screen can show
+    /// the shared redownload overlay for it. Only one at a time: a second
+    /// tap cancels the wait for the first.
+    private(set) var redownloadingROM: DownloadedROM?
 
     let getLastSyncUseCase: PGetLastSyncUseCase
 
@@ -58,6 +63,27 @@ final class TVDownloadsViewModel {
 
     func isRedownloading(romId: Int) -> Bool {
         gameReadyCoordinator.isRedownloading(romId: romId)
+    }
+
+    var redownloadStatus: DownloadTask.Status? {
+        guard let id = redownloadingROM?.id else { return nil }
+        return gameReadyCoordinator.downloadStatus(forRomId: id)
+    }
+
+    var redownloadFailureMessage: String? {
+        guard let id = redownloadingROM?.id else { return nil }
+        return gameReadyCoordinator.redownloadFailure(forRomId: id)
+    }
+
+    func cancelRedownload() {
+        guard let id = redownloadingROM?.id else { return }
+        gameReadyCoordinator.cancelRedownload(romId: id)
+    }
+
+    func dismissRedownloadFailure() {
+        guard let id = redownloadingROM?.id else { return }
+        gameReadyCoordinator.dismissRedownloadFailure(romId: id)
+        redownloadingROM = nil
     }
 
     var totalSizeFormatted: String {
@@ -93,6 +119,7 @@ final class TVDownloadsViewModel {
 
     func play(_ downloadedROM: DownloadedROM) {
         errorMessage = nil
+        redownloadingROM = downloadedROM
         let rom = downloadedROM.toRom()
 
         playTask?.cancel()
@@ -100,13 +127,16 @@ final class TVDownloadsViewModel {
             guard let self else { return }
             switch await self.gameReadyCoordinator.makeReady(rom: rom) {
             case .ready:
+                self.redownloadingROM = nil
                 await self.startPlayback(rom: rom)
                 // The redownload may have changed the ROM's files on disk.
                 await self.load()
-            case .failed(let message):
-                self.errorMessage = message
-            case .cancelled:
+            case .failed:
+                // Shown and dismissed through the overlay, via
+                // `redownloadFailureMessage` and `dismissRedownloadFailure()`.
                 break
+            case .cancelled:
+                self.redownloadingROM = nil
             }
         }
     }
