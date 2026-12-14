@@ -25,7 +25,8 @@ struct TVHomeViewModelTests {
             getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: roms),
             getRecommendationsUseCase: GetRecommendationsUseCase(romsRepository: roms),
             platformCores: TVPlatformCores(availability: FakeLibretroCoreAvailability()),
-            localROMRepository: localROMRepository
+            localROMRepository: localROMRepository,
+            platformVisibilityPreference: FakeHomePlatformVisibilityPreference(showOnlyPlayablePlatforms: false)
         )
     }
 
@@ -155,4 +156,12 @@ private final class FakeHomeLocalROMRepository: PLocalROMRepository, @unchecked 
 
 private struct FakeLibretroCoreAvailability: PLibretroCoreAvailability {
     func isAvailable(_ core: LibretroCore) -> Bool { false }
+}
+
+private final class FakeHomePlatformVisibilityPreference: PTVPlatformVisibilityPreference {
+    var showOnlyPlayablePlatforms: Bool
+
+    init(showOnlyPlayablePlatforms: Bool) {
+        self.showOnlyPlayablePlatforms = showOnlyPlayablePlatforms
+    }
 }

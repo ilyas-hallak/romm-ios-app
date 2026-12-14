@@ -27,7 +27,8 @@ struct TVTabView: View {
                             getRomsWithFiltersUseCase: dependencies.makeGetRomsWithFiltersUseCase(),
                             getRecommendationsUseCase: dependencies.makeGetRecommendationsUseCase(),
                             platformCores: dependencies.platformCores,
-                            localROMRepository: dependencies.localROMRepository
+                            localROMRepository: dependencies.localROMRepository,
+                            platformVisibilityPreference: dependencies.platformVisibilityPreference
                         ),
                         continuePlaying: continuePlaying,
                         dependencies: dependencies
@@ -40,7 +41,8 @@ struct TVTabView: View {
                     TVPlatformsView(
                         viewModel: TVPlatformsViewModel(
                             getPlatformsUseCase: dependencies.makeGetPlatformsUseCase(),
-                            platformCores: dependencies.platformCores
+                            platformCores: dependencies.platformCores,
+                            platformVisibilityPreference: dependencies.platformVisibilityPreference
                         ),
                         dependencies: dependencies
                     )
@@ -67,6 +69,7 @@ struct TVTabView: View {
                     TVSettingsView(
                         accountLabel: accountLabel,
                         controllerProfilePreference: dependencies.controllerProfilePreference,
+                        platformVisibilityPreference: dependencies.platformVisibilityPreference,
                         dependencies: dependencies,
                         onLogOut: onLogOut
                     )

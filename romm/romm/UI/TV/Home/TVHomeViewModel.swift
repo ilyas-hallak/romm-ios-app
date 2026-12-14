@@ -32,19 +32,22 @@ final class TVHomeViewModel {
     private let getRecommendationsUseCase: GetRecommendationsUseCase
     private let platformCores: TVPlatformCores
     private let localROMRepository: PLocalROMRepository
+    private let platformVisibilityPreference: PTVPlatformVisibilityPreference
 
     init(
         getPlatformsUseCase: GetPlatformsUseCase,
         getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase,
         getRecommendationsUseCase: GetRecommendationsUseCase,
         platformCores: TVPlatformCores,
-        localROMRepository: PLocalROMRepository
+        localROMRepository: PLocalROMRepository,
+        platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
     ) {
         self.getPlatformsUseCase = getPlatformsUseCase
         self.getRomsWithFiltersUseCase = getRomsWithFiltersUseCase
         self.getRecommendationsUseCase = getRecommendationsUseCase
         self.platformCores = platformCores
         self.localROMRepository = localROMRepository
+        self.platformVisibilityPreference = platformVisibilityPreference
     }
 
     func load() async {
@@ -99,10 +102,11 @@ final class TVHomeViewModel {
     private func fetchPlatforms() async {
         do {
             let platforms = try await getPlatformsUseCase.execute()
-            platformRows = platforms
-                .filter { $0.romCount > 0 }
-                .map { TVPlatformRow(platform: $0, hasCore: platformCores.core(forPlatformSlug: $0.slug) != nil) }
-                .sorted { $0.hasCore && !$1.hasCore }
+            platformRows = TVPlatformRow.visibleRows(
+                from: platforms,
+                platformCores: platformCores,
+                showOnlyPlayable: platformVisibilityPreference.showOnlyPlayablePlatforms
+            )
         } catch {
             platformRows = []
             errorMessage = error.localizedDescription

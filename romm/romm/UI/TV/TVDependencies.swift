@@ -33,6 +33,7 @@ final class TVDependencies {
     let localDeviceManager = LocalDeviceManager.shared
     let getLastSyncUseCase: PGetLastSyncUseCase
     let controllerProfilePreference: PControllerProfilePreference = UserDefaultsControllerProfilePreferenceStore()
+    let platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
 
     init(
         apiClient: PRommAPIClient? = nil,

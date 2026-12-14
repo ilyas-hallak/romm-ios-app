@@ -12,4 +12,25 @@ struct TVPlatformRow: Identifiable, Equatable {
     let platform: Platform
     let hasCore: Bool
     var id: Int { platform.id }
+
+    /// Platforms with at least one ROM, annotated with core availability and
+    /// ordered or filtered the same way everywhere this row type is used:
+    /// the Home platform shelf and the Platforms tab.
+    static func visibleRows(
+        from platforms: [Platform],
+        platformCores: TVPlatformCores,
+        showOnlyPlayable: Bool
+    ) -> [TVPlatformRow] {
+        var rows = platforms
+            .filter { $0.romCount > 0 }
+            .map { TVPlatformRow(platform: $0, hasCore: platformCores.core(forPlatformSlug: $0.slug) != nil) }
+
+        if showOnlyPlayable {
+            rows = rows.filter(\.hasCore)
+        } else {
+            rows.sort { $0.hasCore && !$1.hasCore }
+        }
+
+        return rows
+    }
 }
