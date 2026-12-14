@@ -20,6 +20,8 @@ struct TVGameCard: View {
     var rating: Double? = nil
     var isFavourite: Bool = false
     var isOnThisAppleTV: Bool = false
+    /// tvOS purged this game's files and a click is redownloading them again.
+    var isRedownloading: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 3) {
@@ -48,6 +50,17 @@ struct TVGameCard: View {
                         .foregroundStyle(.white, RommColors.success)
                         .padding(10)
                         .accessibilityLabel("On this Apple TV")
+                }
+            }
+            .overlay {
+                if isRedownloading {
+                    ZStack {
+                        Color.black.opacity(0.45)
+                        ProgressView()
+                            .tint(.white)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: RommRadii.card))
+                    .accessibilityLabel("Downloading again")
                 }
             }
             .shadow(

@@ -7,12 +7,17 @@ struct TVContinuePlayingControllerTests {
     private let getContinuePlaying = FakeGetContinuePlaying()
     private let playbackHandler = FakeTVRomPlaybackHandling()
     private let publisher = RecordingContinuePlayingPublisher()
+    private let queueHandling = FakeTVDownloadQueueHandling()
 
     private func makeController() -> TVContinuePlayingController {
         TVContinuePlayingController(
             getContinuePlaying: getContinuePlaying,
             playbackHandler: playbackHandler,
             publisher: publisher,
+            gameReadyCoordinator: TVGameReadyCoordinator(
+                downloadQueueManager: queueHandling,
+                playbackHandler: playbackHandler
+            ),
             getLastSyncUseCase: NoLastSync()
         )
     }
@@ -35,14 +40,42 @@ struct TVContinuePlayingControllerTests {
         #expect(publisher.published.last?.map(\.id) == [3, 1, 2])
     }
 
-    @Test func reloadDropsGamesThatCanNoLongerStart() {
+    @Test func reloadKeepsGamesWhoseFilesWereRemoved() {
         getContinuePlaying.entries = [entry(1), entry(2)]
         playbackHandler.unplayableRomIds = [1]
         let controller = makeController()
 
         controller.reload()
 
-        #expect(controller.entries.map(\.id) == [2])
+        #expect(controller.entries.map(\.id) == [1, 2])
+    }
+
+    @Test func playingAGameWhoseFilesWereRemovedRedownloadsThenStarts() async {
+        playbackHandler.canPlayResult = false
+        playbackHandler.makePlaybackResult = .success(makePlayback(romId: 1, resumeSlot: nil))
+        queueHandling.onEnqueue = { [weak playbackHandler] _ in
+            playbackHandler?.canPlayResult = true
+        }
+        let controller = makeController()
+
+        await controller.play(entry(1))
+
+        #expect(queueHandling.enqueuedRomIds == [1])
+        #expect(controller.activePlayback?.romId == 1)
+        #expect(controller.isRedownloading(romId: 1) == false)
+    }
+
+    @Test func playingAGameWhoseRedownloadFailsShowsAnErrorAndStaysPut() async {
+        playbackHandler.canPlayResult = false
+        queueHandling.onEnqueue = { [queueHandling] rom in
+            queueHandling.statusByRomId[rom.id] = .failed("No connection")
+        }
+        let controller = makeController()
+
+        await controller.play(entry(1))
+
+        #expect(controller.activePlayback == nil)
+        #expect(controller.errorMessage == "No connection")
     }
 
     @Test func reloadCapsTheList() {

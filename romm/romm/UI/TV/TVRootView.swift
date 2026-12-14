@@ -24,6 +24,7 @@ struct TVRootView: View {
             getContinuePlaying: dependencies.makeGetContinuePlayingUseCase(),
             playbackHandler: dependencies.playbackHandler,
             publisher: TVTopShelfPublisher(),
+            gameReadyCoordinator: dependencies.gameReadyCoordinator,
             getLastSyncUseCase: dependencies.getLastSyncUseCase
         ))
     }
