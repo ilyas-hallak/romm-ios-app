@@ -33,24 +33,31 @@ final class TVContinuePlayingController {
     private let getContinuePlaying: PGetContinuePlayingUseCase
     private let playbackHandler: TVRomPlaybackHandling
     private let publisher: TVContinuePlayingPublishing
+    private let gameReadyCoordinator: TVGameReadyCoordinator
 
     init(
         getContinuePlaying: PGetContinuePlayingUseCase,
         playbackHandler: TVRomPlaybackHandling,
         publisher: TVContinuePlayingPublishing,
+        gameReadyCoordinator: TVGameReadyCoordinator,
         getLastSyncUseCase: PGetLastSyncUseCase
     ) {
         self.getContinuePlaying = getContinuePlaying
         self.playbackHandler = playbackHandler
         self.publisher = publisher
+        self.gameReadyCoordinator = gameReadyCoordinator
         self.getLastSyncUseCase = getLastSyncUseCase
+    }
+
+    func isRedownloading(romId: Int) -> Bool {
+        gameReadyCoordinator.isRedownloading(romId: romId)
     }
 
     func reload() {
         let played = (try? getContinuePlaying.execute()) ?? []
-        // tvOS can purge a game's file from the cache, such a game would only
-        // fail to start from here.
-        entries = Array(played.filter { playbackHandler.canPlay(rom: $0.rom.toRom()) }.prefix(Self.limit))
+        // A game tvOS purged from the cache stays here too, its cover and
+        // title are still known, and a click redownloads it before starting.
+        entries = Array(played.prefix(Self.limit))
         publisher.publish(entries)
     }
 
@@ -61,10 +68,19 @@ final class TVContinuePlayingController {
         isStarting = true
         defer { isStarting = false }
         errorMessage = nil
-        do {
-            activePlayback = try await playbackHandler.makePlayback(rom: entry.rom.toRom(), resumeSlot: entry.resumeSlot)
-        } catch {
-            errorMessage = error.localizedDescription
+        let rom = entry.rom.toRom()
+
+        switch await gameReadyCoordinator.makeReady(rom: rom) {
+        case .ready:
+            do {
+                activePlayback = try await playbackHandler.makePlayback(rom: rom, resumeSlot: entry.resumeSlot)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        case .failed(let message):
+            errorMessage = message
+        case .cancelled:
+            break
         }
     }
 
