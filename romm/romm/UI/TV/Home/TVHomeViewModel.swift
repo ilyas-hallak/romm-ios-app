@@ -20,6 +20,8 @@ final class TVHomeViewModel {
     private(set) var platformRows: [TVPlatformRow] = []
     /// ROM ids already on this Apple TV, so shelves can show the "On this Apple TV" badge.
     private(set) var downloadedRomIds: Set<Int> = []
+    /// Downloaded ROM count per platform slug, for each platform card's "M on this Apple TV" count.
+    private(set) var downloadedCountsBySlug: [String: Int] = [:]
 
     private(set) var isLoadingRecentlyAdded = true
     private(set) var isLoadingRecommendations = true
@@ -67,9 +69,12 @@ final class TVHomeViewModel {
 
     private func loadDownloadedRomIds() {
         do {
-            downloadedRomIds = Set(try localROMRepository.getAllDownloadedROMs().map(\.id))
+            let downloadedROMs = try localROMRepository.getAllDownloadedROMs()
+            downloadedRomIds = Set(downloadedROMs.map(\.id))
+            downloadedCountsBySlug = Dictionary(grouping: downloadedROMs, by: \.platformSlug).mapValues(\.count)
         } catch {
             downloadedRomIds = []
+            downloadedCountsBySlug = [:]
         }
     }
 
@@ -105,7 +110,8 @@ final class TVHomeViewModel {
             platformRows = TVPlatformRow.visibleRows(
                 from: platforms,
                 platformCores: platformCores,
-                showOnlyPlayable: platformVisibilityPreference.showOnlyPlayablePlatforms
+                showOnlyPlayable: platformVisibilityPreference.showOnlyPlayablePlatforms,
+                downloadedCounts: downloadedCountsBySlug
             )
         } catch {
             platformRows = []

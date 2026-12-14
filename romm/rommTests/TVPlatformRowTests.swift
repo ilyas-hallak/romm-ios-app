@@ -55,6 +55,18 @@ struct TVPlatformRowTests {
 
         #expect(!rows.contains { $0.platform.id == 2 })
     }
+
+    @Test func downloadedCountsAreLookedUpBySlug() {
+        let rows = TVPlatformRow.visibleRows(
+            from: platforms,
+            platformCores: makePlatformCores(),
+            showOnlyPlayable: false,
+            downloadedCounts: ["gb": 3]
+        )
+
+        #expect(rows.first { $0.platform.id == 1 }?.downloadedCount == 3)
+        #expect(rows.first { $0.platform.id == 3 }?.downloadedCount == 0)
+    }
 }
 
 private final class FakeRowCoreAvailability: PLibretroCoreAvailability, @unchecked Sendable {

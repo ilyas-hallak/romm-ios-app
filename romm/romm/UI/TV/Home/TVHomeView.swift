@@ -212,24 +212,15 @@ private struct TVHomePlatformSection: View {
                 TVHomeSectionHeader(title: "Platforms")
                 LazyVGrid(columns: columns, spacing: RommSpacing.cardSpacing) {
                     if isLoading {
-                        ForEach(0..<6, id: \.self) { _ in
+                        // Negative ids: both branches sit in the same LazyVGrid, and a
+                        // placeholder id colliding with a real platform id (always >= 0)
+                        // left that platform's card stuck showing the skeleton forever.
+                        ForEach(-6 ..< 0, id: \.self) { _ in
                             TVPlatformCardSkeleton()
                         }
                     } else {
                         ForEach(rows) { row in
-                            NavigationLink {
-                                TVPlatformLibraryView(
-                                    viewModel: TVPlatformLibraryViewModel(
-                                        platform: row.platform,
-                                        getRomsWithFiltersUseCase: dependencies.makeGetRomsWithFiltersUseCase(),
-                                        localROMRepository: dependencies.localROMRepository
-                                    ),
-                                    dependencies: dependencies
-                                )
-                            } label: {
-                                TVPlatformCard(row: row)
-                            }
-                            .buttonStyle(.plain)
+                            TVPlatformCard(row: row, dependencies: dependencies)
                         }
                     }
                 }
