@@ -41,6 +41,10 @@ protocol TVRomPlaybackHandling {
     func isDownloaded(rom: Rom) -> Bool
     /// Downloaded, and a core for its platform ships with this build.
     func canPlay(rom: Rom) -> Bool
+    /// A core for this ROM's platform ships with this build, regardless of
+    /// whether the ROM itself is downloaded. Tells a redownload attempt apart
+    /// from a platform that can never be played here.
+    func hasCore(rom: Rom) -> Bool
     /// Syncs missing BIOS from the server before building the playback, then
     /// fails with `.biosMissing` if the platform still can't boot.
     func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback

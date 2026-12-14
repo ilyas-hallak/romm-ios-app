@@ -52,6 +52,7 @@ struct TVTabView: View {
                             downloadQueueManager: dependencies.downloadQueueManager,
                             localDeviceManager: dependencies.localDeviceManager,
                             playbackHandler: dependencies.playbackHandler,
+                            gameReadyCoordinator: dependencies.gameReadyCoordinator,
                             getLastSyncUseCase: dependencies.getLastSyncUseCase
                         )
                     )

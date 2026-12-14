@@ -1,0 +1,136 @@
+//
+//  TVGameReadyCoordinatorTests.swift
+//  rommTests
+//
+//  Making a ROM playable: the shared redownload-and-wait flow every tvOS
+//  entry point that can start a game goes through.
+//
+
+import Testing
+import Foundation
+@testable import romm
+
+@MainActor
+struct TVGameReadyCoordinatorTests {
+
+    @Test func alreadyPlayableReturnsReadyWithoutEnqueuing() async {
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = true
+        let queueHandling = FakeTVDownloadQueueHandling()
+        let coordinator = makeCoordinator(queueHandling: queueHandling, playbackHandler: playbackHandler)
+
+        let outcome = await coordinator.makeReady(rom: makeRom(id: 1))
+
+        #expect(outcome == .ready)
+        #expect(queueHandling.enqueuedRomIds.isEmpty)
+        #expect(coordinator.isRedownloading(romId: 1) == false)
+    }
+
+    @Test func missingFileRedownloadsAndBecomesReady() async {
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+        let queueHandling = FakeTVDownloadQueueHandling()
+        // Simulates the download finishing a little after the coordinator
+        // starts waiting, so there is a real window where it is still
+        // waiting, instead of the file already being there on the first poll.
+        queueHandling.onEnqueue = { [weak playbackHandler] _ in
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(50))
+                playbackHandler?.canPlayResult = true
+            }
+        }
+        let coordinator = makeCoordinator(queueHandling: queueHandling, playbackHandler: playbackHandler)
+
+        async let outcome = coordinator.makeReady(rom: makeRom(id: 1))
+
+        let wasRedownloading = await waitUntil(timeout: .seconds(2)) { coordinator.isRedownloading(romId: 1) }
+        #expect(wasRedownloading)
+
+        #expect(await outcome == .ready)
+        #expect(queueHandling.enqueuedRomIds == [1])
+        #expect(coordinator.isRedownloading(romId: 1) == false)
+    }
+
+    @Test func noCoreFailsWithoutEnqueuing() async {
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+        playbackHandler.hasCoreResult = false
+        let queueHandling = FakeTVDownloadQueueHandling()
+        let coordinator = makeCoordinator(queueHandling: queueHandling, playbackHandler: playbackHandler)
+
+        let outcome = await coordinator.makeReady(rom: makeRom(id: 1))
+
+        guard case .failed = outcome else {
+            Issue.record("Expected .failed, got \(outcome)")
+            return
+        }
+        #expect(queueHandling.enqueuedRomIds.isEmpty)
+    }
+
+    @Test func downloadFailureIsSurfacedWithTheQueuesMessage() async {
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+        let queueHandling = FakeTVDownloadQueueHandling()
+        queueHandling.onEnqueue = { rom in
+            queueHandling.statusByRomId[rom.id] = .failed("Server unreachable")
+        }
+        let coordinator = makeCoordinator(queueHandling: queueHandling, playbackHandler: playbackHandler)
+
+        let outcome = await coordinator.makeReady(rom: makeRom(id: 1))
+
+        #expect(outcome == .failed("Server unreachable"))
+        #expect(coordinator.isRedownloading(romId: 1) == false)
+    }
+
+    @Test func userCancelledDownloadIsSurfacedAsFailed() async {
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+        let queueHandling = FakeTVDownloadQueueHandling()
+        queueHandling.onEnqueue = { rom in
+            queueHandling.statusByRomId[rom.id] = .cancelled
+        }
+        let coordinator = makeCoordinator(queueHandling: queueHandling, playbackHandler: playbackHandler)
+
+        let outcome = await coordinator.makeReady(rom: makeRom(id: 1, name: "Chrono Trigger"))
+
+        #expect(outcome == .failed("Downloading Chrono Trigger was cancelled."))
+    }
+
+    @Test func callerCancellingItsOwnWaitReportsCancelledWithoutStoppingTheDownload() async {
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+        let queueHandling = FakeTVDownloadQueueHandling()
+        let coordinator = makeCoordinator(queueHandling: queueHandling, playbackHandler: playbackHandler)
+
+        let task = Task { await coordinator.makeReady(rom: makeRom(id: 1)) }
+        _ = await waitUntil(timeout: .seconds(2)) { queueHandling.enqueuedRomIds.contains(1) }
+        task.cancel()
+
+        let outcome = await task.value
+        #expect(outcome == .cancelled)
+        // The queue was never told to stop, only this caller stopped waiting.
+        #expect(queueHandling.enqueuedRomIds == [1])
+    }
+
+    // MARK: - Helpers
+
+    private func makeCoordinator(
+        queueHandling: TVDownloadQueueHandling,
+        playbackHandler: TVRomPlaybackHandling
+    ) -> TVGameReadyCoordinator {
+        TVGameReadyCoordinator(downloadQueueManager: queueHandling, playbackHandler: playbackHandler)
+    }
+
+    private func makeRom(id: Int, name: String = "Chrono Trigger") -> Rom {
+        Rom(id: id, name: name, platformId: 0, platformSlug: "snes")
+    }
+
+    private func waitUntil(timeout: Duration, condition: () -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
+}

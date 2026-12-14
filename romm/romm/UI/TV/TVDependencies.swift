@@ -28,6 +28,7 @@ final class TVDependencies {
     let platformCores = TVPlatformCores(availability: BundledLibretroCoreAvailability())
     let biosSync: PBIOSSyncUseCase
     let playbackHandler: TVRomPlaybackHandling
+    let gameReadyCoordinator: TVGameReadyCoordinator
     let localROMRepository: PLocalROMRepository
     let localDeviceManager = LocalDeviceManager.shared
     let getLastSyncUseCase: PGetLastSyncUseCase
@@ -68,6 +69,10 @@ final class TVDependencies {
             makeCloudSync: cloudSync.make,
             recordLastPlayed: RecordLocalLastPlayedUseCase(localROMRepository: self.localROMRepository),
             controllerProfilePreference: controllerProfilePreference
+        )
+        self.gameReadyCoordinator = TVGameReadyCoordinator(
+            downloadQueueManager: self.downloadQueueManager,
+            playbackHandler: self.playbackHandler
         )
     }
 

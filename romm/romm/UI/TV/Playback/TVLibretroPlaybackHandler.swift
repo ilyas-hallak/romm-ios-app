@@ -53,7 +53,11 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
     }
 
     func canPlay(rom: Rom) -> Bool {
-        platformCores.core(forPlatformSlug: rom.platformSlug) != nil && isDownloaded(rom: rom)
+        hasCore(rom: rom) && isDownloaded(rom: rom)
+    }
+
+    func hasCore(rom: Rom) -> Bool {
+        platformCores.core(forPlatformSlug: rom.platformSlug) != nil
     }
 
     func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback {
