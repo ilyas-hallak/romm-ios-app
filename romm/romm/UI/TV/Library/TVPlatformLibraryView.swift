@@ -10,6 +10,8 @@ import SwiftUI
 struct TVPlatformLibraryView: View {
     @State private var viewModel: TVPlatformLibraryViewModel
     let dependencies: TVDependencies
+    @State private var headerCovers: [String] = []
+    @State private var backgroundCoverURL: String?
 
     private let columns = [GridItem(.adaptive(minimum: 220), spacing: RommSpacing.cardSpacing)]
 
@@ -21,7 +23,7 @@ struct TVPlatformLibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {
-                TVHomeSectionHeader(title: viewModel.platform.displayName)
+                header
 
                 if viewModel.isLoading && viewModel.roms.isEmpty {
                     ProgressView().padding(.top, 60)
@@ -54,7 +56,10 @@ struct TVPlatformLibraryView: View {
                                     rating: rom.rating,
                                     isFavourite: dependencies.favoriteStatusStore.isFavourite(rom.id, serverValue: rom.isFavourite),
                                     isOnThisAppleTV: viewModel.downloadedRomIds.contains(rom.id)
-                                )
+                                ) { focused in
+                                    guard focused, let coverURL = rom.listCoverURL else { return }
+                                    backgroundCoverURL = coverURL
+                                }
                             }
                             .buttonStyle(.plain)
                             .onAppear {
@@ -71,8 +76,66 @@ struct TVPlatformLibraryView: View {
             .padding(.horizontal, RommSpacing.screenMarginHorizontal)
             .padding(.vertical, RommSpacing.screenMarginVertical)
         }
-        .background(RommColors.background)
+        .background(TVFocusedCoverBackdrop(coverURL: backgroundCoverURL))
         .task { await viewModel.load() }
+        .task(id: viewModel.platform.id) {
+            headerCovers = await dependencies.platformCoverStore.covers(forPlatformId: viewModel.platform.id)
+        }
+    }
+
+    /// Mosaic backdrop, logo and count, in place of a plain title. Room is left for the
+    /// sort/filter control from #336, not built yet.
+    ///
+    /// The mosaic and its dimming sit in `.background()`, with the caption as the primary
+    /// content: a Kingfisher image view placed as a `ZStack`/`.overlay()` *base*, with other
+    /// content layered after it, left that content invisible; backgrounding it instead does not.
+    private var header: some View {
+        HStack(alignment: .center, spacing: 24) {
+            platformIcon
+                .frame(width: 64, height: 64)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(viewModel.platform.displayName)
+                    .font(RommTypography.title)
+                    .foregroundStyle(.white)
+                Text(countLine)
+                    .font(RommTypography.body)
+                    .foregroundStyle(.white.opacity(0.7))
+            }
+
+            Spacer()
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .bottomLeading)
+        .frame(height: 280, alignment: .bottomLeading)
+        .background(
+            GeometryReader { _ in
+                ZStack {
+                    TVCoverMosaic(covers: headerCovers)
+                    Color.black.opacity(0.55)
+                }
+            }
+        )
+        .clipShape(RoundedRectangle(cornerRadius: RommRadii.card, style: .continuous))
+    }
+
+    private var countLine: String {
+        let games = "\(viewModel.platform.romCount) game\(viewModel.platform.romCount == 1 ? "" : "s")"
+        guard !viewModel.downloadedRomIds.isEmpty else { return games }
+        return "\(games) \u{00B7} \(viewModel.downloadedRomIds.count) on this Apple TV"
+    }
+
+    @ViewBuilder
+    private var platformIcon: some View {
+        if PlatformIcon.hasIcon(for: viewModel.platform.slug) {
+            Image(PlatformIcon.assetName(for: viewModel.platform.slug))
+                .resizable()
+                .scaledToFit()
+        } else {
+            Image(systemName: "gamecontroller.fill")
+                .font(.system(size: 40))
+                .foregroundStyle(.white.opacity(0.8))
+        }
     }
 
     private var emptyState: some View {

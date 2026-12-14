@@ -11,6 +11,7 @@ import SwiftUI
 struct TVPlatformsView: View {
     @State private var viewModel: TVPlatformsViewModel
     let dependencies: TVDependencies
+    @State private var backgroundCoverURL: String?
 
     private let columns = [GridItem(.adaptive(minimum: 260), spacing: RommSpacing.cardSpacing)]
 
@@ -38,14 +39,17 @@ struct TVPlatformsView: View {
             } else {
                 LazyVGrid(columns: columns, spacing: RommSpacing.cardSpacing) {
                     ForEach(viewModel.rows) { row in
-                        TVPlatformCard(row: row, dependencies: dependencies)
+                        TVPlatformCard(row: row, dependencies: dependencies) { focused in
+                            guard focused else { return }
+                            Task { backgroundCoverURL = await dependencies.platformCoverStore.covers(forPlatformId: row.platform.id).first }
+                        }
                     }
                 }
                 .padding(.horizontal, RommSpacing.screenMarginHorizontal)
                 .padding(.vertical, RommSpacing.screenMarginVertical)
             }
         }
-        .background(RommColors.background)
+        .background(TVFocusedCoverBackdrop(coverURL: backgroundCoverURL))
         .task { await viewModel.load() }
     }
 
