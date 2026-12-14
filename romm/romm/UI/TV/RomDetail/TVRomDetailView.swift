@@ -11,6 +11,7 @@ import SwiftUI
 struct TVRomDetailView: View {
     @State private var viewModel: TVRomDetailViewModel
     @FocusState private var isPlayFocused: Bool
+    @State private var showDeleteConfirmation = false
 
     init(viewModel: TVRomDetailViewModel) {
         _viewModel = State(wrappedValue: viewModel)
@@ -64,6 +65,7 @@ struct TVRomDetailView: View {
 
                     HStack(spacing: 24) {
                         playButton
+                        moreMenu
                     }
                     .padding(.top, 12)
 
@@ -114,6 +116,14 @@ struct TVRomDetailView: View {
             onCancel: { viewModel.cancelRedownload() },
             onDismissFailure: { viewModel.dismissRedownloadFailure() }
         )
+        .confirmationDialog(
+            "Delete \(viewModel.rom.name) from this Apple TV?",
+            isPresented: $showDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) { viewModel.deleteFromThisAppleTV() }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 
     private var backdrop: some View {
@@ -169,5 +179,18 @@ struct TVRomDetailView: View {
                     .focused($isPlayFocused)
             }
         }
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            TVGameActionButtons(
+                actions: viewModel.actions,
+                onToggleFavourite: { viewModel.toggleFavourite() },
+                onRequestDelete: { showDeleteConfirmation = true }
+            )
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .buttonStyle(.bordered)
     }
 }

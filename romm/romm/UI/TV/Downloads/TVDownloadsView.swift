@@ -10,6 +10,7 @@ import SwiftUI
 
 struct TVDownloadsView: View {
     @State private var viewModel: TVDownloadsViewModel
+    @State private var pendingDeleteRom: DownloadedROM?
 
     private let columns = [GridItem(.adaptive(minimum: 220), spacing: RommSpacing.cardSpacing)]
 
@@ -55,6 +56,20 @@ struct TVDownloadsView: View {
             onCancel: { viewModel.cancelRedownload() },
             onDismissFailure: { viewModel.dismissRedownloadFailure() }
         )
+        .confirmationDialog(
+            "Delete \(pendingDeleteRom?.name ?? "") from this Apple TV?",
+            isPresented: Binding(
+                get: { pendingDeleteRom != nil },
+                set: { if !$0 { pendingDeleteRom = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let rom = pendingDeleteRom { viewModel.delete(rom) }
+                pendingDeleteRom = nil
+            }
+            Button("Cancel", role: .cancel) { pendingDeleteRom = nil }
+        }
     }
 
     private var header: some View {
@@ -130,26 +145,24 @@ struct TVDownloadsView: View {
     }
 
     private func gridCell(for rom: DownloadedROM) -> some View {
-        VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 4) {
-            Button {
-                viewModel.play(rom)
-            } label: {
-                TVGameCard(
-                    title: rom.name,
-                    coverURL: rom.urlCover.flatMap(URL.init),
-                    platformSlug: rom.platformSlug,
-                    isOnThisAppleTV: true
-                )
-            }
-            .buttonStyle(.plain)
-
-            Button(role: .destructive) {
-                viewModel.delete(rom)
-            } label: {
-                Label("Delete", systemImage: "trash")
-                    .font(RommTypography.caption)
-            }
-            .buttonStyle(.card)
+        Button {
+            viewModel.play(rom)
+        } label: {
+            TVGameCard(
+                title: rom.name,
+                coverURL: rom.urlCover.flatMap(URL.init),
+                platformSlug: rom.platformSlug,
+                isFavourite: viewModel.isFavourite(rom),
+                isOnThisAppleTV: true
+            )
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            TVGameActionButtons(
+                actions: viewModel.actions(for: rom),
+                onToggleFavourite: { viewModel.toggleFavourite(for: rom) },
+                onRequestDelete: { pendingDeleteRom = rom }
+            )
         }
     }
 

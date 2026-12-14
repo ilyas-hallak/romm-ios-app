@@ -33,6 +33,7 @@ final class TVDependencies {
     let localDeviceManager = LocalDeviceManager.shared
     let getLastSyncUseCase: PGetLastSyncUseCase
     let controllerProfilePreference: PControllerProfilePreference = UserDefaultsControllerProfilePreferenceStore()
+    let favoriteStatusStore = TVFavoriteStatusStore()
 
     init(
         apiClient: PRommAPIClient? = nil,
@@ -94,5 +95,9 @@ final class TVDependencies {
 
     func makeGetRecommendationsUseCase() -> GetRecommendationsUseCase {
         GetRecommendationsUseCase(romsRepository: romsRepository)
+    }
+
+    func makeToggleRomFavoriteUseCase() -> ToggleRomFavoriteUseCase {
+        ToggleRomFavoriteUseCase(romsRepository: romsRepository)
     }
 }

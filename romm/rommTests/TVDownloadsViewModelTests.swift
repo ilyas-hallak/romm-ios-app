@@ -150,14 +150,37 @@ struct TVDownloadsViewModelTests {
         #expect(await waitUntil(timeout: .seconds(2)) { queueHandling.cancelledRomIds == [1] })
     }
 
+    @Test func toggleFavouriteCallsTheUseCaseAndUpdatesTheBadge() async {
+        let repository = FakeLocalROMRepositoryWithContent()
+        let rom = makeDownloadedROM(id: 1, name: "Chrono Trigger")
+        repository.roms = [rom]
+        let romsRepository = FakeDownloadsFavoriteRomsRepository()
+        let viewModel = makeViewModel(
+            repository: repository,
+            queueHandling: FakeTVDownloadQueueHandling(),
+            playbackHandler: FakeTVRomPlaybackHandling(),
+            romsRepository: romsRepository
+        )
+        await viewModel.load()
+        #expect(viewModel.isFavourite(rom) == false)
+
+        viewModel.toggleFavourite(for: rom)
+
+        let becameFavourite = await waitUntil(timeout: .seconds(2)) { viewModel.isFavourite(rom) }
+        #expect(becameFavourite)
+        #expect(romsRepository.toggledRomIds == [1])
+    }
+
     // MARK: - Helpers
 
     private func makeViewModel(
         repository: PLocalROMRepository,
         queueHandling: TVDownloadQueueHandling,
-        playbackHandler: TVRomPlaybackHandling
+        playbackHandler: TVRomPlaybackHandling,
+        romsRepository: PRomsRepository? = nil
     ) -> TVDownloadsViewModel {
-        TVDownloadsViewModel(
+        let romsRepository = romsRepository ?? FakeDownloadsFavoriteRomsRepository()
+        return TVDownloadsViewModel(
             localROMRepository: repository,
             downloadQueueManager: queueHandling,
             localDeviceManager: LocalDeviceManager.shared,
@@ -166,6 +189,8 @@ struct TVDownloadsViewModelTests {
                 downloadQueueManager: queueHandling,
                 playbackHandler: playbackHandler
             ),
+            toggleRomFavoriteUseCase: ToggleRomFavoriteUseCase(romsRepository: romsRepository),
+            favoriteStatusStore: TVFavoriteStatusStore(),
             getLastSyncUseCase: FakeGetLastSyncUseCase()
         )
     }
@@ -244,4 +269,34 @@ private final class FakeLocalROMRepositoryWithContent: PLocalROMRepository, @unc
 
 private final class FakeGetLastSyncUseCase: PGetLastSyncUseCase {
     func execute(romId: Int) -> SyncMetadata? { nil }
+}
+
+private final class FakeDownloadsFavoriteRomsRepository: PRomsRepository, @unchecked Sendable {
+    private(set) var toggledRomIds: [Int] = []
+
+    func toggleRomFavorite(romId: Int, isFavorite: Bool) async throws { toggledRomIds.append(romId) }
+    func isRomFavorite(romId: Int) async throws -> Bool { false }
+
+    func getRomsWithFilters(
+        platformId: Int?,
+        searchTerm: String?,
+        limit: Int,
+        offset: Int,
+        char: String?,
+        orderBy: String?,
+        orderDir: String?,
+        collectionId: Int?,
+        filters: RomFilters
+    ) async throws -> PaginatedRomsResponse {
+        fatalError("not used in these tests")
+    }
+    func getRoms(platformId: Int?, searchTerm: String?, limit: Int, offset: Int, char: String?, orderBy: String?, orderDir: String?, collectionId: Int?) async throws -> PaginatedRomsResponse {
+        fatalError("not used in these tests")
+    }
+    func getRomDetails(id: Int) async throws -> RomDetails { fatalError("not used in these tests") }
+    func getRoms(byIds romIds: [Int]) async throws -> [Rom] { fatalError("not used in these tests") }
+    func updateLastPlayed(romId: Int) async throws { fatalError("not used in these tests") }
+    func searchRoms(query: String) async throws -> [Rom] { fatalError("not used in these tests") }
+    func searchRomsLegacy(query: String) async throws -> [Rom] { fatalError("not used in these tests") }
+    func getRecommendations(limit: Int) async throws -> [Recommendation] { fatalError("not used in these tests") }
 }
