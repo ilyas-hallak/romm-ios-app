@@ -16,11 +16,13 @@ struct TVPlatformsViewModelTests {
 
     private func makeViewModel(
         platforms: FakePlatformsRepository = FakePlatformsRepository(),
-        availability: FakePlatformsCoreAvailability = FakePlatformsCoreAvailability()
+        availability: FakePlatformsCoreAvailability = FakePlatformsCoreAvailability(),
+        platformVisibilityPreference: FakePlatformVisibilityPreference = FakePlatformVisibilityPreference(showOnlyPlayablePlatforms: false)
     ) -> TVPlatformsViewModel {
         TVPlatformsViewModel(
             getPlatformsUseCase: GetPlatformsUseCase(platformsRepository: platforms),
-            platformCores: TVPlatformCores(availability: availability)
+            platformCores: TVPlatformCores(availability: availability),
+            platformVisibilityPreference: platformVisibilityPreference
         )
     }
 
@@ -42,6 +44,25 @@ struct TVPlatformsViewModelTests {
         #expect(viewModel.rows.last?.hasCore == false)
         #expect(viewModel.isLoading == false)
         #expect(viewModel.errorMessage == nil)
+    }
+
+    @Test func loadHidesPlatformsWithoutACoreWhenShowOnlyPlayableIsOn() async {
+        let platforms = FakePlatformsRepository()
+        platforms.platforms = [
+            Platform(id: 1, name: "Game Boy", slug: "gb", romCount: 12),
+            Platform(id: 3, name: "No Core", slug: "no-core-slug", romCount: 3)
+        ]
+        let availability = FakePlatformsCoreAvailability()
+        availability.availableCores = [.gambatte]
+        let viewModel = makeViewModel(
+            platforms: platforms,
+            availability: availability,
+            platformVisibilityPreference: FakePlatformVisibilityPreference(showOnlyPlayablePlatforms: true)
+        )
+
+        await viewModel.load()
+
+        #expect(viewModel.rows.map(\.platform.id) == [1])
     }
 
     @Test func loadClearsRowsAndSetsAnErrorWhenTheRequestFails() async {
@@ -80,4 +101,12 @@ private final class FakePlatformsCoreAvailability: PLibretroCoreAvailability, @u
     var availableCores: Set<LibretroCore> = []
 
     func isAvailable(_ core: LibretroCore) -> Bool { availableCores.contains(core) }
+}
+
+private final class FakePlatformVisibilityPreference: PTVPlatformVisibilityPreference {
+    var showOnlyPlayablePlatforms: Bool
+
+    init(showOnlyPlayablePlatforms: Bool) {
+        self.showOnlyPlayablePlatforms = showOnlyPlayablePlatforms
+    }
 }

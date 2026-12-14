@@ -8,25 +8,30 @@ import SwiftUI
 struct TVSettingsView: View {
     let accountLabel: String?
     let controllerProfilePreference: PControllerProfilePreference
+    let platformVisibilityPreference: PTVPlatformVisibilityPreference
     let dependencies: TVDependencies
     let onLogOut: () -> Void
     @StateObject private var cloudSyncSettings = CloudSaveSyncSettings.shared
     @State private var showConfirmation = false
     @State private var controllerProfile: ControllerProfile
     @State private var swapFaceButtons: Bool
+    @State private var showOnlyPlayablePlatforms: Bool
 
     init(
         accountLabel: String?,
         controllerProfilePreference: PControllerProfilePreference,
+        platformVisibilityPreference: PTVPlatformVisibilityPreference,
         dependencies: TVDependencies,
         onLogOut: @escaping () -> Void
     ) {
         self.accountLabel = accountLabel
         self.controllerProfilePreference = controllerProfilePreference
+        self.platformVisibilityPreference = platformVisibilityPreference
         self.dependencies = dependencies
         self.onLogOut = onLogOut
         self._controllerProfile = State(initialValue: controllerProfilePreference.profile)
         self._swapFaceButtons = State(initialValue: controllerProfilePreference.isSwapped)
+        self._showOnlyPlayablePlatforms = State(initialValue: platformVisibilityPreference.showOnlyPlayablePlatforms)
     }
 
     var body: some View {
@@ -96,6 +101,20 @@ struct TVSettingsView: View {
                         .font(RommTypography.body)
                         .tint(RommColors.accent)
                         .frame(maxWidth: 700, alignment: .leading)
+                }
+
+                VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {
+                    Text("Library")
+                        .font(RommTypography.caption)
+                        .foregroundStyle(.secondary)
+
+                    Toggle("Show only platforms that play on Apple TV", isOn: $showOnlyPlayablePlatforms)
+                        .font(RommTypography.body)
+                        .tint(RommColors.accent)
+                        .frame(maxWidth: 700, alignment: .leading)
+                        .onChange(of: showOnlyPlayablePlatforms) { _, newValue in
+                            platformVisibilityPreference.showOnlyPlayablePlatforms = newValue
+                        }
                 }
 
                 VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {

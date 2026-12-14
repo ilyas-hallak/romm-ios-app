@@ -18,10 +18,16 @@ final class TVPlatformsViewModel {
 
     private let getPlatformsUseCase: GetPlatformsUseCase
     private let platformCores: TVPlatformCores
+    private let platformVisibilityPreference: PTVPlatformVisibilityPreference
 
-    init(getPlatformsUseCase: GetPlatformsUseCase, platformCores: TVPlatformCores) {
+    init(
+        getPlatformsUseCase: GetPlatformsUseCase,
+        platformCores: TVPlatformCores,
+        platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
+    ) {
         self.getPlatformsUseCase = getPlatformsUseCase
         self.platformCores = platformCores
+        self.platformVisibilityPreference = platformVisibilityPreference
     }
 
     func load() async {
@@ -29,10 +35,11 @@ final class TVPlatformsViewModel {
         errorMessage = nil
         do {
             let platforms = try await getPlatformsUseCase.execute()
-            rows = platforms
-                .filter { $0.romCount > 0 }
-                .map { TVPlatformRow(platform: $0, hasCore: platformCores.core(forPlatformSlug: $0.slug) != nil) }
-                .sorted { $0.hasCore && !$1.hasCore }
+            rows = TVPlatformRow.visibleRows(
+                from: platforms,
+                platformCores: platformCores,
+                showOnlyPlayable: platformVisibilityPreference.showOnlyPlayablePlatforms
+            )
         } catch {
             rows = []
             errorMessage = error.localizedDescription
