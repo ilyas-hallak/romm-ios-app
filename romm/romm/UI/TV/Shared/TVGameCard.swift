@@ -20,6 +20,8 @@ struct TVGameCard: View {
     var rating: Double? = nil
     var isFavourite: Bool = false
     var isOnThisAppleTV: Bool = false
+    /// Reports this card's focus to a parent that shows a cover-backed screen background.
+    var onFocusChange: (Bool) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 3) {
@@ -27,6 +29,9 @@ struct TVGameCard: View {
             metadata
         }
         .zIndex(isFocused ? 1 : 0)
+        .onChange(of: isFocused) { _, focused in
+            onFocusChange(focused)
+        }
     }
 
     private var cover: some View {

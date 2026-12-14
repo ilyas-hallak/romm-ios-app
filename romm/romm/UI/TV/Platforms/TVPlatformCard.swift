@@ -10,11 +10,12 @@
 //
 
 import SwiftUI
-import Kingfisher
 
 struct TVPlatformCard: View {
     let row: TVPlatformRow
     let dependencies: TVDependencies
+    /// Reports this card's focus to a parent that shows a cover-backed screen background.
+    var onFocusChange: (Bool) -> Void = { _ in }
 
     @FocusState private var isFocused: Bool
     @State private var covers: [String] = []
@@ -51,6 +52,9 @@ struct TVPlatformCard: View {
         .task(id: row.platform.id) {
             covers = await dependencies.platformCoverStore.covers(forPlatformId: row.platform.id)
         }
+        .onChange(of: isFocused) { _, focused in
+            onFocusChange(focused)
+        }
     }
 
     private var countLine: String {
@@ -66,7 +70,7 @@ struct TVPlatformCard: View {
     private var tile: some View {
         GeometryReader { _ in
             ZStack {
-                mosaic
+                TVCoverMosaic(covers: covers)
                 Color.black.opacity(0.45)
                 platformIcon
                     .padding(28)
@@ -78,28 +82,6 @@ struct TVPlatformCard: View {
         }
         .aspectRatio(16.0 / 9.0, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: RommRadii.card, style: .continuous))
-    }
-
-    @ViewBuilder
-    private var mosaic: some View {
-        if covers.isEmpty {
-            LinearGradient(
-                colors: [RommColors.accent.opacity(0.5), RommColors.accent.opacity(0.2)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        } else {
-            HStack(spacing: 0) {
-                ForEach(covers.indices, id: \.self) { index in
-                    KFImage(URL(string: covers[index]))
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipped()
-                }
-            }
-            .background(RommColors.accent.opacity(0.3))
-        }
     }
 
     @ViewBuilder
