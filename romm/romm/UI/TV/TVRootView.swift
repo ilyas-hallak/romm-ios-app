@@ -75,6 +75,14 @@ struct TVRootView: View {
         } message: {
             Text(continuePlaying.errorMessage ?? "")
         }
+        .redownloadOverlay(
+            isPresented: continuePlaying.activeEntry != nil,
+            romName: continuePlaying.activeEntry?.rom.name ?? "",
+            status: continuePlaying.redownloadStatus,
+            failureMessage: continuePlaying.redownloadFailureMessage,
+            onCancel: { continuePlaying.cancelRedownload() },
+            onDismissFailure: { continuePlaying.dismissRedownloadFailure() }
+        )
     }
 
     private func logOut() {

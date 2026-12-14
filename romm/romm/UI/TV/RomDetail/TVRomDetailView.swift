@@ -106,6 +106,14 @@ struct TVRomDetailView: View {
                 onQuit: { viewModel.endPlayback() }
             )
         }
+        .redownloadOverlay(
+            isPresented: viewModel.isRedownloading || viewModel.redownloadFailureMessage != nil,
+            romName: viewModel.rom.name,
+            status: viewModel.redownloadStatus,
+            failureMessage: viewModel.redownloadFailureMessage,
+            onCancel: { viewModel.cancelRedownload() },
+            onDismissFailure: { viewModel.dismissRedownloadFailure() }
+        )
     }
 
     private var backdrop: some View {
