@@ -15,10 +15,8 @@ nonisolated final class IncomingRomFileRepository: PIncomingRomFileRepository {
             let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             return base.appendingPathComponent("PendingUploads", isDirectory: true)
         }(),
-        inboxDirectory: URL = {
-            let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-            return base.appendingPathComponent("Inbox", isDirectory: true)
-        }()
+        inboxDirectory: URL = DefaultFileSystemService.documentsDirectory()
+            .appendingPathComponent("Inbox", isDirectory: true)
     ) {
         self.rootDirectory = rootDirectory
         self.inboxDirectory = inboxDirectory

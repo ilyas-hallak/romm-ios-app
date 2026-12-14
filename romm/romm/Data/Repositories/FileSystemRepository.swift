@@ -43,7 +43,7 @@ class FileSystemRepository: PFileSystemRepository {
     }
     
     func documentsDirectory() -> String {
-        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.path ?? ""
+        return DefaultFileSystemService.documentsDirectory().path
     }
     
     func cachesDirectory() -> String {
