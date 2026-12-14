@@ -42,6 +42,8 @@ final class TVDownloadsViewModel {
     private let localDeviceManager: LocalDeviceManager
     private let playbackHandler: TVRomPlaybackHandling
     private let gameReadyCoordinator: TVGameReadyCoordinator
+    private let toggleRomFavoriteUseCase: ToggleRomFavoriteUseCase
+    private let favoriteStatusStore: TVFavoriteStatusStore
 
     @ObservationIgnored private var playTask: Task<Void, Never>?
 
@@ -51,6 +53,8 @@ final class TVDownloadsViewModel {
         localDeviceManager: LocalDeviceManager,
         playbackHandler: TVRomPlaybackHandling,
         gameReadyCoordinator: TVGameReadyCoordinator,
+        toggleRomFavoriteUseCase: ToggleRomFavoriteUseCase,
+        favoriteStatusStore: TVFavoriteStatusStore,
         getLastSyncUseCase: PGetLastSyncUseCase
     ) {
         self.localROMRepository = localROMRepository
@@ -58,7 +62,30 @@ final class TVDownloadsViewModel {
         self.localDeviceManager = localDeviceManager
         self.playbackHandler = playbackHandler
         self.gameReadyCoordinator = gameReadyCoordinator
+        self.toggleRomFavoriteUseCase = toggleRomFavoriteUseCase
+        self.favoriteStatusStore = favoriteStatusStore
         self.getLastSyncUseCase = getLastSyncUseCase
+    }
+
+    func isFavourite(_ rom: DownloadedROM) -> Bool {
+        favoriteStatusStore.isFavourite(rom.id, serverValue: false)
+    }
+
+    func actions(for rom: DownloadedROM) -> [TVGameAction] {
+        TVGameAction.available(isFavourite: isFavourite(rom), canDelete: true)
+    }
+
+    func toggleFavourite(for rom: DownloadedROM) {
+        let newValue = !isFavourite(rom)
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.toggleRomFavoriteUseCase.execute(romId: rom.id, isFavorite: newValue)
+                self.favoriteStatusStore.setFavourite(rom.id, isFavourite: newValue)
+            } catch {
+                self.errorMessage = error.localizedDescription
+            }
+        }
     }
 
     func isRedownloading(romId: Int) -> Bool {

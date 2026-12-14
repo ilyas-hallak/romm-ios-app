@@ -23,7 +23,16 @@ final class TVRomDetailViewModel {
     private let downloadQueueManager: TVDownloadQueueHandling
     private let playbackHandler: TVRomPlaybackHandling
     private let gameReadyCoordinator: TVGameReadyCoordinator
+    private let toggleRomFavoriteUseCase: ToggleRomFavoriteUseCase
+    private let localROMRepository: PLocalROMRepository
+    private let favoriteStatusStore: TVFavoriteStatusStore
     let getLastSyncUseCase: PGetLastSyncUseCase
+
+    /// Set once `deleteFromThisAppleTV()` runs, so the badge and the menu
+    /// update right away instead of waiting for `downloadStatus` to change.
+    /// `play()` clears it again, since that is the only way to make the ROM
+    /// downloaded once more.
+    private var isDeleted = false
 
     @ObservationIgnored private var playTask: Task<Void, Never>?
 
@@ -33,6 +42,9 @@ final class TVRomDetailViewModel {
         downloadQueueManager: TVDownloadQueueHandling,
         playbackHandler: TVRomPlaybackHandling,
         gameReadyCoordinator: TVGameReadyCoordinator,
+        toggleRomFavoriteUseCase: ToggleRomFavoriteUseCase,
+        localROMRepository: PLocalROMRepository,
+        favoriteStatusStore: TVFavoriteStatusStore,
         getLastSyncUseCase: PGetLastSyncUseCase
     ) {
         self.rom = rom
@@ -40,7 +52,37 @@ final class TVRomDetailViewModel {
         self.downloadQueueManager = downloadQueueManager
         self.playbackHandler = playbackHandler
         self.gameReadyCoordinator = gameReadyCoordinator
+        self.toggleRomFavoriteUseCase = toggleRomFavoriteUseCase
+        self.localROMRepository = localROMRepository
+        self.favoriteStatusStore = favoriteStatusStore
         self.getLastSyncUseCase = getLastSyncUseCase
+    }
+
+    var isFavourite: Bool {
+        favoriteStatusStore.isFavourite(rom.id, serverValue: details?.isFavourite ?? rom.isFavourite)
+    }
+
+    var actions: [TVGameAction] {
+        TVGameAction.available(isFavourite: isFavourite, canDelete: isDownloaded)
+    }
+
+    func toggleFavourite() {
+        let newValue = !isFavourite
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.toggleRomFavoriteUseCase.execute(romId: self.rom.id, isFavorite: newValue)
+                self.favoriteStatusStore.setFavourite(self.rom.id, isFavourite: newValue)
+            } catch {
+                self.errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func deleteFromThisAppleTV() {
+        guard let downloaded = try? localROMRepository.getDownloadedROM(byId: rom.id) else { return }
+        try? localROMRepository.deleteDownloadedROM(downloaded)
+        isDeleted = true
     }
 
     var isRedownloading: Bool {
@@ -71,12 +113,12 @@ final class TVRomDetailViewModel {
     /// redrawn the moment a download finishes.
     var isDownloaded: Bool {
         _ = downloadStatus
-        return playbackHandler.isDownloaded(rom: rom)
+        return !isDeleted && playbackHandler.isDownloaded(rom: rom)
     }
 
     var canPlay: Bool {
         _ = downloadStatus
-        return playbackHandler.canPlay(rom: rom)
+        return !isDeleted && playbackHandler.canPlay(rom: rom)
     }
 
     /// The server lists the ROM but has no file for it, so a download could
@@ -109,6 +151,7 @@ final class TVRomDetailViewModel {
     func play() {
         guard !isMissingFromServer else { return }
         errorMessage = nil
+        isDeleted = false
         playTask?.cancel()
         playTask = Task { [weak self] in
             guard let self else { return }

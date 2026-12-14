@@ -40,6 +40,9 @@ struct TVPlatformLibraryView: View {
                                         downloadQueueManager: dependencies.downloadQueueManager,
                                         playbackHandler: dependencies.playbackHandler,
                                         gameReadyCoordinator: dependencies.gameReadyCoordinator,
+                                        toggleRomFavoriteUseCase: dependencies.makeToggleRomFavoriteUseCase(),
+                                        localROMRepository: dependencies.localROMRepository,
+                                        favoriteStatusStore: dependencies.favoriteStatusStore,
                                         getLastSyncUseCase: dependencies.getLastSyncUseCase
                                     )
                                 )
@@ -49,7 +52,7 @@ struct TVPlatformLibraryView: View {
                                     coverURL: rom.listCoverURL.flatMap(URL.init),
                                     releaseYear: rom.releaseYear,
                                     rating: rom.rating,
-                                    isFavourite: rom.isFavourite,
+                                    isFavourite: dependencies.favoriteStatusStore.isFavourite(rom.id, serverValue: rom.isFavourite),
                                     isOnThisAppleTV: viewModel.downloadedRomIds.contains(rom.id)
                                 )
                             }

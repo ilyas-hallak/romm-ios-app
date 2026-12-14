@@ -130,6 +130,9 @@ private struct TVHomeRomSection<Item: Identifiable>: View {
                     downloadQueueManager: dependencies.downloadQueueManager,
                     playbackHandler: dependencies.playbackHandler,
                     gameReadyCoordinator: dependencies.gameReadyCoordinator,
+                    toggleRomFavoriteUseCase: dependencies.makeToggleRomFavoriteUseCase(),
+                    localROMRepository: dependencies.localROMRepository,
+                    favoriteStatusStore: dependencies.favoriteStatusStore,
                     getLastSyncUseCase: dependencies.getLastSyncUseCase
                 )
             )
@@ -141,7 +144,7 @@ private struct TVHomeRomSection<Item: Identifiable>: View {
                     platformSlug: currentRom.platformSlug,
                     releaseYear: currentRom.releaseYear,
                     rating: currentRom.rating,
-                    isFavourite: currentRom.isFavourite,
+                    isFavourite: dependencies.favoriteStatusStore.isFavourite(currentRom.id, serverValue: currentRom.isFavourite),
                     isOnThisAppleTV: downloadedRomIds.contains(currentRom.id)
                 )
                 if let text = caption?(item) {

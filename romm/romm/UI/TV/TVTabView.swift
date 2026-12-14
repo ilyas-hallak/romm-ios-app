@@ -58,6 +58,8 @@ struct TVTabView: View {
                             localDeviceManager: dependencies.localDeviceManager,
                             playbackHandler: dependencies.playbackHandler,
                             gameReadyCoordinator: dependencies.gameReadyCoordinator,
+                            toggleRomFavoriteUseCase: dependencies.makeToggleRomFavoriteUseCase(),
+                            favoriteStatusStore: dependencies.favoriteStatusStore,
                             getLastSyncUseCase: dependencies.getLastSyncUseCase
                         )
                     )

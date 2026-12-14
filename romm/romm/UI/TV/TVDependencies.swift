@@ -34,6 +34,7 @@ final class TVDependencies {
     let getLastSyncUseCase: PGetLastSyncUseCase
     let controllerProfilePreference: PControllerProfilePreference = UserDefaultsControllerProfilePreferenceStore()
     let platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
+    let favoriteStatusStore = TVFavoriteStatusStore()
 
     init(
         apiClient: PRommAPIClient? = nil,
@@ -95,5 +96,9 @@ final class TVDependencies {
 
     func makeGetRecommendationsUseCase() -> GetRecommendationsUseCase {
         GetRecommendationsUseCase(romsRepository: romsRepository)
+    }
+
+    func makeToggleRomFavoriteUseCase() -> ToggleRomFavoriteUseCase {
+        ToggleRomFavoriteUseCase(romsRepository: romsRepository)
     }
 }
