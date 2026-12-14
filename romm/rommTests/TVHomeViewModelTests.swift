@@ -75,6 +75,18 @@ struct TVHomeViewModelTests {
 
         #expect(viewModel.downloadedRomIds == [1, 7])
     }
+
+    @Test func loadAnnotatesPlatformRowsWithTheDownloadedCountForTheirSlug() async {
+        let platforms = FakeHomePlatformsRepository()
+        platforms.platforms = [Platform(id: 1, name: "Game Boy", slug: "gb", romCount: 12)]
+        let localROMRepository = FakeHomeLocalROMRepository()
+        localROMRepository.downloadedROMs = [makeDownloadedROM(id: 1), makeDownloadedROM(id: 2)]
+        let viewModel = makeViewModel(platforms: platforms, localROMRepository: localROMRepository)
+
+        await viewModel.load()
+
+        #expect(viewModel.platformRows.first?.downloadedCount == 2)
+    }
 }
 
 // MARK: - Test doubles

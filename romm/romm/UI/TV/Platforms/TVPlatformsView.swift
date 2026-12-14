@@ -23,7 +23,9 @@ struct TVPlatformsView: View {
         ScrollView {
             if viewModel.isLoading && viewModel.rows.isEmpty {
                 LazyVGrid(columns: columns, spacing: RommSpacing.cardSpacing) {
-                    ForEach(0..<6, id: \.self) { _ in
+                    // Negative ids so a placeholder never collides with a real platform id,
+                    // see the same fix in TVHomeView's platform section.
+                    ForEach(-6 ..< 0, id: \.self) { _ in
                         TVPlatformCardSkeleton()
                     }
                 }
@@ -36,19 +38,7 @@ struct TVPlatformsView: View {
             } else {
                 LazyVGrid(columns: columns, spacing: RommSpacing.cardSpacing) {
                     ForEach(viewModel.rows) { row in
-                        NavigationLink {
-                            TVPlatformLibraryView(
-                                viewModel: TVPlatformLibraryViewModel(
-                                    platform: row.platform,
-                                    getRomsWithFiltersUseCase: dependencies.makeGetRomsWithFiltersUseCase(),
-                                    localROMRepository: dependencies.localROMRepository
-                                ),
-                                dependencies: dependencies
-                            )
-                        } label: {
-                            TVPlatformCard(row: row)
-                        }
-                        .buttonStyle(.plain)
+                        TVPlatformCard(row: row, dependencies: dependencies)
                     }
                 }
                 .padding(.horizontal, RommSpacing.screenMarginHorizontal)

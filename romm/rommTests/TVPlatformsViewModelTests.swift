@@ -17,11 +17,13 @@ struct TVPlatformsViewModelTests {
     private func makeViewModel(
         platforms: FakePlatformsRepository = FakePlatformsRepository(),
         availability: FakePlatformsCoreAvailability = FakePlatformsCoreAvailability(),
+        localROMRepository: RecordingLocalROMRepository = RecordingLocalROMRepository(),
         platformVisibilityPreference: FakePlatformVisibilityPreference = FakePlatformVisibilityPreference(showOnlyPlayablePlatforms: false)
     ) -> TVPlatformsViewModel {
         TVPlatformsViewModel(
             getPlatformsUseCase: GetPlatformsUseCase(platformsRepository: platforms),
             platformCores: TVPlatformCores(availability: availability),
+            localROMRepository: localROMRepository,
             platformVisibilityPreference: platformVisibilityPreference
         )
     }
@@ -63,6 +65,23 @@ struct TVPlatformsViewModelTests {
         await viewModel.load()
 
         #expect(viewModel.rows.map(\.platform.id) == [1])
+    }
+
+    @Test func loadAnnotatesRowsWithTheDownloadedCountForTheirPlatform() async {
+        let platforms = FakePlatformsRepository()
+        platforms.platforms = [
+            Platform(id: 1, name: "Game Boy", slug: "gb", romCount: 12)
+        ]
+        let localROMRepository = RecordingLocalROMRepository()
+        localROMRepository.downloadedROMs = [
+            DownloadedROM(id: 1, name: "Rom A", platformName: "Game Boy", platformSlug: "gb", downloadedAt: .now, totalSizeBytes: 0, localDirectory: "", files: [], urlCover: nil),
+            DownloadedROM(id: 2, name: "Rom B", platformName: "Game Boy", platformSlug: "gb", downloadedAt: .now, totalSizeBytes: 0, localDirectory: "", files: [], urlCover: nil)
+        ]
+        let viewModel = makeViewModel(platforms: platforms, localROMRepository: localROMRepository)
+
+        await viewModel.load()
+
+        #expect(viewModel.rows.first?.downloadedCount == 2)
     }
 
     @Test func loadClearsRowsAndSetsAnErrorWhenTheRequestFails() async {

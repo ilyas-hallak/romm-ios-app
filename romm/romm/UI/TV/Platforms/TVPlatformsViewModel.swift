@@ -19,14 +19,17 @@ final class TVPlatformsViewModel {
     private let getPlatformsUseCase: GetPlatformsUseCase
     private let platformCores: TVPlatformCores
     private let platformVisibilityPreference: PTVPlatformVisibilityPreference
+    private let localROMRepository: PLocalROMRepository
 
     init(
         getPlatformsUseCase: GetPlatformsUseCase,
         platformCores: TVPlatformCores,
+        localROMRepository: PLocalROMRepository,
         platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
     ) {
         self.getPlatformsUseCase = getPlatformsUseCase
         self.platformCores = platformCores
+        self.localROMRepository = localROMRepository
         self.platformVisibilityPreference = platformVisibilityPreference
     }
 
@@ -38,12 +41,18 @@ final class TVPlatformsViewModel {
             rows = TVPlatformRow.visibleRows(
                 from: platforms,
                 platformCores: platformCores,
-                showOnlyPlayable: platformVisibilityPreference.showOnlyPlayablePlatforms
+                showOnlyPlayable: platformVisibilityPreference.showOnlyPlayablePlatforms,
+                downloadedCounts: downloadedCountsBySlug()
             )
         } catch {
             rows = []
             errorMessage = error.localizedDescription
         }
         isLoading = false
+    }
+
+    private func downloadedCountsBySlug() -> [String: Int] {
+        let downloadedROMs = (try? localROMRepository.getAllDownloadedROMs()) ?? []
+        return Dictionary(grouping: downloadedROMs, by: \.platformSlug).mapValues(\.count)
     }
 }

@@ -42,6 +42,7 @@ struct TVTabView: View {
                         viewModel: TVPlatformsViewModel(
                             getPlatformsUseCase: dependencies.makeGetPlatformsUseCase(),
                             platformCores: dependencies.platformCores,
+                            localROMRepository: dependencies.localROMRepository,
                             platformVisibilityPreference: dependencies.platformVisibilityPreference
                         ),
                         dependencies: dependencies

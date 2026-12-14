@@ -35,6 +35,7 @@ final class TVDependencies {
     let controllerProfilePreference: PControllerProfilePreference = UserDefaultsControllerProfilePreferenceStore()
     let platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
     let favoriteStatusStore = TVFavoriteStatusStore()
+    lazy var platformCoverStore = TVPlatformCoverStore(getRomsWithFiltersUseCase: makeGetRomsWithFiltersUseCase())
 
     init(
         apiClient: PRommAPIClient? = nil,
