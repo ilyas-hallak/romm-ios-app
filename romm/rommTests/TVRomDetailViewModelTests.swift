@@ -14,26 +14,27 @@ import Foundation
 @MainActor
 struct TVRomDetailViewModelTests {
 
-    @Test func doesNotDownloadARomWhoseFileIsMissingFromTheServer() async {
+    @Test func doesNotPlayARomWhoseFileIsMissingFromTheServer() async {
         let queue = FakeDetailDownloadQueue()
         let viewModel = makeViewModel(details: makeDetails(isMissingFromServer: true), queue: queue)
         await viewModel.load()
 
-        viewModel.download()
+        viewModel.play()
 
         #expect(viewModel.isMissingFromServer)
         #expect(queue.enqueuedRomIds.isEmpty)
     }
 
-    @Test func downloadsARomWhoseFileIsOnTheServer() async {
+    @Test func playingARomWhoseFileIsOnTheServerRedownloadsIt() async {
         let queue = FakeDetailDownloadQueue()
         let viewModel = makeViewModel(details: makeDetails(isMissingFromServer: false), queue: queue)
         await viewModel.load()
 
-        viewModel.download()
+        viewModel.play()
 
+        let enqueued = await waitUntil(timeout: .seconds(2)) { queue.enqueuedRomIds == [Self.romId] }
+        #expect(enqueued)
         #expect(!viewModel.isMissingFromServer)
-        #expect(queue.enqueuedRomIds == [Self.romId])
     }
 
     @Test func reportsWhyTheDownloadFailed() {
@@ -57,13 +58,26 @@ struct TVRomDetailViewModelTests {
     private static let romId = 6684
 
     private func makeViewModel(details: RomDetails, queue: FakeDetailDownloadQueue) -> TVRomDetailViewModel {
-        TVRomDetailViewModel(
+        let playbackHandler = FakeDetailPlaybackHandler()
+        return TVRomDetailViewModel(
             rom: Rom(id: Self.romId, name: "Crash Team Racing", platformId: 14),
             getRomDetailsUseCase: GetRomDetailsUseCase(romsRepository: FakeDetailRomsRepository(details: details)),
             downloadQueueManager: queue,
-            playbackHandler: FakeDetailPlaybackHandler(),
+            playbackHandler: playbackHandler,
+            gameReadyCoordinator: TVGameReadyCoordinator(downloadQueueManager: queue, playbackHandler: playbackHandler),
             getLastSyncUseCase: FakeDetailGetLastSyncUseCase()
         )
+    }
+
+    /// Polls `condition` until it is true or `timeout` elapses, used to wait
+    /// on `play()`'s background redownload task.
+    private func waitUntil(timeout: Duration, condition: () -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
     }
 
     private func makeDetails(isMissingFromServer: Bool) -> RomDetails {
@@ -92,6 +106,7 @@ private final class FakeDetailDownloadQueue: TVDownloadQueueHandling {
 private final class FakeDetailPlaybackHandler: TVRomPlaybackHandling {
     func isDownloaded(rom: Rom) -> Bool { false }
     func canPlay(rom: Rom) -> Bool { false }
+    func hasCore(rom: Rom) -> Bool { true }
     func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback { throw CancellationError() }
 }
 

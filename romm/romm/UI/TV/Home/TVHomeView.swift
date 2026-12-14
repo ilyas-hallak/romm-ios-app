@@ -129,6 +129,7 @@ private struct TVHomeRomSection<Item: Identifiable>: View {
                     getRomDetailsUseCase: dependencies.makeGetRomDetailsUseCase(),
                     downloadQueueManager: dependencies.downloadQueueManager,
                     playbackHandler: dependencies.playbackHandler,
+                    gameReadyCoordinator: dependencies.gameReadyCoordinator,
                     getLastSyncUseCase: dependencies.getLastSyncUseCase
                 )
             )
