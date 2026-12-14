@@ -2,7 +2,7 @@
 //  TVRomDetailViewModel.swift
 //  romm
 //
-//  Cover, metadata and the Download / Play actions for one ROM.
+//  Cover, metadata and the Play action for one ROM.
 //
 
 import Foundation
@@ -22,20 +22,29 @@ final class TVRomDetailViewModel {
     private let getRomDetailsUseCase: GetRomDetailsUseCase
     private let downloadQueueManager: TVDownloadQueueHandling
     private let playbackHandler: TVRomPlaybackHandling
+    private let gameReadyCoordinator: TVGameReadyCoordinator
     let getLastSyncUseCase: PGetLastSyncUseCase
+
+    @ObservationIgnored private var playTask: Task<Void, Never>?
 
     init(
         rom: Rom,
         getRomDetailsUseCase: GetRomDetailsUseCase,
         downloadQueueManager: TVDownloadQueueHandling,
         playbackHandler: TVRomPlaybackHandling,
+        gameReadyCoordinator: TVGameReadyCoordinator,
         getLastSyncUseCase: PGetLastSyncUseCase
     ) {
         self.rom = rom
         self.getRomDetailsUseCase = getRomDetailsUseCase
         self.downloadQueueManager = downloadQueueManager
         self.playbackHandler = playbackHandler
+        self.gameReadyCoordinator = gameReadyCoordinator
         self.getLastSyncUseCase = getLastSyncUseCase
+    }
+
+    var isRedownloading: Bool {
+        gameReadyCoordinator.isRedownloading(romId: rom.id)
     }
 
     var downloadStatus: DownloadTask.Status? {
@@ -78,17 +87,26 @@ final class TVRomDetailViewModel {
         isLoading = false
     }
 
-    func download() {
-        guard !isMissingFromServer else { return }
-        downloadQueueManager.enqueue(rom: rom)
-    }
-
+    /// Plays this ROM, redownloading it first if its files are gone. The
+    /// single action behind every button the screen shows: a core but no
+    /// file yet enqueues and waits, a missing server file does nothing.
     func play() {
-        Task {
-            do {
-                activePlayback = try await playbackHandler.makePlayback(rom: rom)
-            } catch {
-                errorMessage = error.localizedDescription
+        guard !isMissingFromServer else { return }
+        errorMessage = nil
+        playTask?.cancel()
+        playTask = Task { [weak self] in
+            guard let self else { return }
+            switch await self.gameReadyCoordinator.makeReady(rom: self.rom) {
+            case .ready:
+                do {
+                    self.activePlayback = try await self.playbackHandler.makePlayback(rom: self.rom)
+                } catch {
+                    self.errorMessage = error.localizedDescription
+                }
+            case .failed(let message):
+                self.errorMessage = message
+            case .cancelled:
+                break
             }
         }
     }

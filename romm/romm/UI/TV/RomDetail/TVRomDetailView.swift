@@ -2,8 +2,8 @@
 //  TVRomDetailView.swift
 //  romm-tv
 //
-//  Cover, metadata and the Download / Play actions for one ROM, over a
-//  blurred full-screen backdrop of the cover itself.
+//  Cover, metadata and the Play action for one ROM, over a blurred
+//  full-screen backdrop of the cover itself.
 //
 
 import SwiftUI
@@ -63,13 +63,7 @@ struct TVRomDetailView: View {
                     }
 
                     HStack(spacing: 24) {
-                        downloadButton
-                        if viewModel.canPlay {
-                            Button("Play") { viewModel.play() }
-                                .buttonStyle(.borderedProminent)
-                                .tint(RommColors.accent)
-                                .focused($isPlayFocused)
-                        }
+                        playButton
                     }
                     .padding(.top, 12)
 
@@ -127,33 +121,40 @@ struct TVRomDetailView: View {
         }
     }
 
+    /// The screen's one action: play right away if the ROM is on this Apple
+    /// TV, otherwise redownload it first and play once it lands. Whichever
+    /// state that redownload is in reuses the same button slot.
     @ViewBuilder
-    private var downloadButton: some View {
-        switch viewModel.downloadStatus {
-        case nil where viewModel.isDownloaded:
-            Label("Downloaded", systemImage: "checkmark.circle")
-        case .queued:
-            Label("Queued", systemImage: "clock")
-        case .downloading(let progress, _):
-            if let progress {
-                Label("Downloading \(Int((progress * 100).rounded()))%", systemImage: "arrow.down.circle")
-            } else {
-                Label("Downloading…", systemImage: "arrow.down.circle")
-            }
-        case .finalizing:
-            Label("Finishing…", systemImage: "arrow.down.circle")
-        case .finished:
-            Label("Downloaded", systemImage: "checkmark.circle")
-        // Only once nothing is in flight, so a stale flag never hides progress.
-        case _ where viewModel.isMissingFromServer:
-            Label("File missing on server", systemImage: "exclamationmark.triangle")
-        case nil, .cancelled:
-            Button("Download") { viewModel.download() }
+    private var playButton: some View {
+        if viewModel.canPlay {
+            Button("Play") { viewModel.play() }
                 .buttonStyle(.borderedProminent)
                 .tint(RommColors.accent)
-        case .failed:
-            Button("Try Again") { viewModel.download() }
-                .buttonStyle(.bordered)
+                .focused($isPlayFocused)
+        } else {
+            switch viewModel.downloadStatus {
+            case .queued:
+                Label("Queued", systemImage: "clock")
+            case .downloading(let progress, _):
+                if let progress {
+                    Label("Downloading \(Int((progress * 100).rounded()))%", systemImage: "arrow.down.circle")
+                } else {
+                    Label("Downloading…", systemImage: "arrow.down.circle")
+                }
+            case .finalizing:
+                Label("Finishing…", systemImage: "arrow.down.circle")
+            // Only once nothing is in flight, so a stale flag never hides progress.
+            case _ where viewModel.isMissingFromServer:
+                Label("File missing on server", systemImage: "exclamationmark.triangle")
+            case .failed:
+                Button("Try Again") { viewModel.play() }
+                    .buttonStyle(.bordered)
+            case nil, .cancelled, .finished:
+                Button("Play") { viewModel.play() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(RommColors.accent)
+                    .focused($isPlayFocused)
+            }
         }
     }
 }
