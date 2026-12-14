@@ -29,9 +29,6 @@ final class TVDownloadsViewModel {
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     var activePlayback: TVPlayback?
-    /// Id of the ROM being fetched again because its files were removed from
-    /// disk, so the grid can show "Downloading again…" on that one card.
-    private(set) var reDownloadingRomId: Int?
 
     let getLastSyncUseCase: PGetLastSyncUseCase
 
@@ -39,27 +36,28 @@ final class TVDownloadsViewModel {
     private let downloadQueueManager: TVDownloadQueueHandling
     private let localDeviceManager: LocalDeviceManager
     private let playbackHandler: TVRomPlaybackHandling
+    private let gameReadyCoordinator: TVGameReadyCoordinator
 
-    @ObservationIgnored private var reDownloadTask: Task<Void, Never>?
-
-    /// Poll cadence while waiting for a re-download to land.
-    private static let redownloadPollInterval: Duration = .milliseconds(500)
-    /// Gives up waiting after this long, rather than polling forever if the
-    /// queue never reaches a final state.
-    private static let redownloadTimeout: Duration = .seconds(180)
+    @ObservationIgnored private var playTask: Task<Void, Never>?
 
     init(
         localROMRepository: PLocalROMRepository,
         downloadQueueManager: TVDownloadQueueHandling,
         localDeviceManager: LocalDeviceManager,
         playbackHandler: TVRomPlaybackHandling,
+        gameReadyCoordinator: TVGameReadyCoordinator,
         getLastSyncUseCase: PGetLastSyncUseCase
     ) {
         self.localROMRepository = localROMRepository
         self.downloadQueueManager = downloadQueueManager
         self.localDeviceManager = localDeviceManager
         self.playbackHandler = playbackHandler
+        self.gameReadyCoordinator = gameReadyCoordinator
         self.getLastSyncUseCase = getLastSyncUseCase
+    }
+
+    func isRedownloading(romId: Int) -> Bool {
+        gameReadyCoordinator.isRedownloading(romId: romId)
     }
 
     var totalSizeFormatted: String {
@@ -97,71 +95,31 @@ final class TVDownloadsViewModel {
         errorMessage = nil
         let rom = downloadedROM.toRom()
 
-        if playbackHandler.canPlay(rom: rom) {
-            startPlayback(rom: rom)
-            return
+        playTask?.cancel()
+        playTask = Task { [weak self] in
+            guard let self else { return }
+            switch await self.gameReadyCoordinator.makeReady(rom: rom) {
+            case .ready:
+                await self.startPlayback(rom: rom)
+                // The redownload may have changed the ROM's files on disk.
+                await self.load()
+            case .failed(let message):
+                self.errorMessage = message
+            case .cancelled:
+                break
+            }
         }
-
-        guard !playbackHandler.isDownloaded(rom: rom) else {
-            // Still on disk, just no core ships for this platform. Queuing
-            // another download would never fix that.
-            errorMessage = "This platform can't be played on Apple TV yet."
-            return
-        }
-
-        reDownloadingRomId = downloadedROM.id
-        downloadQueueManager.enqueue(rom: rom)
-        waitForRedownload(of: rom)
     }
 
     func endPlayback() {
         activePlayback = nil
     }
 
-    private func startPlayback(rom: Rom) {
-        Task {
-            do {
-                activePlayback = try await playbackHandler.makePlayback(rom: rom)
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        }
-    }
-
-    private func waitForRedownload(of rom: Rom) {
-        reDownloadTask?.cancel()
-        reDownloadTask = Task { [weak self] in
-            guard let self else { return }
-            let deadline = ContinuousClock.now + Self.redownloadTimeout
-
-            while ContinuousClock.now < deadline {
-                if Task.isCancelled { return }
-
-                if self.playbackHandler.canPlay(rom: rom) {
-                    self.reDownloadingRomId = nil
-                    self.startPlayback(rom: rom)
-                    await self.load()
-                    return
-                }
-
-                switch self.downloadQueueManager.status(forRomId: rom.id) {
-                case .failed(let message):
-                    self.reDownloadingRomId = nil
-                    self.errorMessage = message
-                    return
-                case .cancelled:
-                    self.reDownloadingRomId = nil
-                    self.errorMessage = "Downloading \(rom.name) was cancelled."
-                    return
-                default:
-                    break
-                }
-
-                try? await Task.sleep(for: Self.redownloadPollInterval)
-            }
-
-            self.reDownloadingRomId = nil
-            self.errorMessage = "Downloading \(rom.name) is taking longer than expected. Try again."
+    private func startPlayback(rom: Rom) async {
+        do {
+            activePlayback = try await playbackHandler.makePlayback(rom: rom)
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 }

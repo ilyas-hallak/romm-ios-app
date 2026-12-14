@@ -134,7 +134,7 @@ struct TVDownloadsView: View {
                         isOnThisAppleTV: true
                     )
 
-                    if viewModel.reDownloadingRomId == rom.id {
+                    if viewModel.isRedownloading(romId: rom.id) {
                         Label("Downloading again…", systemImage: "arrow.down.circle")
                             .font(RommTypography.caption)
                             .padding(.horizontal, 10)

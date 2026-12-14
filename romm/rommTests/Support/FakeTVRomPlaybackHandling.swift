@@ -5,6 +5,7 @@ import Foundation
 final class FakeTVRomPlaybackHandling: TVRomPlaybackHandling {
     var isDownloadedResult = true
     var canPlayResult = true
+    var hasCoreResult = true
     /// ROM ids that can't be played, on top of `canPlayResult`.
     var unplayableRomIds: Set<Int> = []
     var makePlaybackResult: Result<TVPlayback, Error> = .failure(FakePlaybackError())
@@ -13,6 +14,7 @@ final class FakeTVRomPlaybackHandling: TVRomPlaybackHandling {
 
     func isDownloaded(rom: Rom) -> Bool { isDownloadedResult }
     func canPlay(rom: Rom) -> Bool { canPlayResult && !unplayableRomIds.contains(rom.id) }
+    func hasCore(rom: Rom) -> Bool { hasCoreResult }
 
     func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback {
         makePlaybackCallCount += 1

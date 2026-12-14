@@ -92,16 +92,14 @@ struct TVDownloadsViewModelTests {
 
         viewModel.play(rom)
 
-        #expect(queueHandling.enqueuedRomIds == [1])
-        #expect(viewModel.reDownloadingRomId == 1)
-
         let becamePlayable = await waitUntil(timeout: .seconds(3)) {
             viewModel.activePlayback != nil
         }
 
         #expect(becamePlayable)
+        #expect(queueHandling.enqueuedRomIds == [1])
         #expect(viewModel.activePlayback?.romId == 1)
-        #expect(viewModel.reDownloadingRomId == nil)
+        #expect(viewModel.isRedownloading(romId: 1) == false)
     }
 
     @Test func playWhenNoCoreExistsSetsAnErrorAndDoesNotEnqueue() async {
@@ -112,6 +110,7 @@ struct TVDownloadsViewModelTests {
         let playbackHandler = FakeTVRomPlaybackHandling()
         playbackHandler.canPlayResult = false
         playbackHandler.isDownloadedResult = true
+        playbackHandler.hasCoreResult = false
 
         let queueHandling = FakeTVDownloadQueueHandling()
         let viewModel = makeViewModel(repository: repository, queueHandling: queueHandling, playbackHandler: playbackHandler)
@@ -119,7 +118,8 @@ struct TVDownloadsViewModelTests {
 
         viewModel.play(rom)
 
-        #expect(viewModel.errorMessage != nil)
+        let gotError = await waitUntil(timeout: .seconds(2)) { viewModel.errorMessage != nil }
+        #expect(gotError)
         #expect(viewModel.activePlayback == nil)
         #expect(queueHandling.enqueuedRomIds.isEmpty)
     }
@@ -136,6 +136,10 @@ struct TVDownloadsViewModelTests {
             downloadQueueManager: queueHandling,
             localDeviceManager: LocalDeviceManager.shared,
             playbackHandler: playbackHandler,
+            gameReadyCoordinator: TVGameReadyCoordinator(
+                downloadQueueManager: queueHandling,
+                playbackHandler: playbackHandler
+            ),
             getLastSyncUseCase: FakeGetLastSyncUseCase()
         )
     }
@@ -210,23 +214,6 @@ private final class FakeLocalROMRepositoryWithContent: PLocalROMRepository, @unc
     }
 
     func getDownloadedROMsCount() throws -> Int { roms.count }
-}
-
-@MainActor
-private final class FakeTVDownloadQueueHandling: TVDownloadQueueHandling {
-    var tasks: [DownloadTask] = []
-    var statusByRomId: [Int: DownloadTask.Status] = [:]
-    private(set) var enqueuedRomIds: [Int] = []
-    var onEnqueue: ((Rom) -> Void)?
-
-    func status(forRomId id: Int) -> DownloadTask.Status? {
-        statusByRomId[id]
-    }
-
-    func enqueue(rom: Rom) {
-        enqueuedRomIds.append(rom.id)
-        onEnqueue?(rom)
-    }
 }
 
 private final class FakeGetLastSyncUseCase: PGetLastSyncUseCase {
