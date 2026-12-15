@@ -134,6 +134,7 @@ final class SnapshotStateSyncCoordinator: PStateSyncCoordinator {
             case .recordBaselineOnly:
                 guard let entry, let server else { continue }
                 recordBaseline(romId: romId, slot: slot, stateId: entry.stateId, bank: context.bank, contentHash: server.contentHash)
+                markIfFromOtherEmulator(romId: romId, slot: slot, entry: entry)
                 outcomes[slot] = .recordedBaseline
             case .download:
                 guard mode != .pushOnly, let entry else {
@@ -234,6 +235,7 @@ final class SnapshotStateSyncCoordinator: PStateSyncCoordinator {
             // do not have, so the stale local one goes rather than misleads.
             try? saveStore.deleteThumbnail(romId: romId, slot: slot)
             recordBaseline(romId: romId, slot: slot, stateId: entry.stateId, bank: bank, contentHash: SaveContentHash.of(data))
+            markIfFromOtherEmulator(romId: romId, slot: slot, entry: entry)
             return .downloaded
         } catch {
             return failed(romId, slot, "state download failed (\(error.localizedDescription))")
@@ -256,6 +258,13 @@ final class SnapshotStateSyncCoordinator: PStateSyncCoordinator {
         entry.contentHash.map {
             SnapshotStateDecision.Server(contentHash: $0.lowercased(), snapshotCreatedAt: bank.createdAt ?? .distantPast)
         }
+    }
+
+    /// A bank without a session's emulator also holds libretro cores, whose
+    /// states the native engine can't read.
+    private func markIfFromOtherEmulator(romId: Int, slot: Int, entry: SnapshotStateBank.Entry) {
+        guard entry.core != StateSlots.nativeEmulatorTag else { return }
+        try? saveStore.markStateFromOtherEmulator(romId: romId, slot: slot)
     }
 
     private func recordBaseline(romId: Int, slot: Int, stateId: Int, bank: SnapshotStateBank, contentHash: String) {

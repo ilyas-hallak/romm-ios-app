@@ -284,6 +284,28 @@ struct SnapshotStateSyncCoordinatorTests {
         #expect(push.manifests.isEmpty)
     }
 
+    /// A manual sync also pulls libretro states, the native Genesis core
+    /// must not get them as its own (issue #296).
+    @Test func pullingALibretroStateMarksItAsFromAnotherEmulator() async throws {
+        useCurrent(["libretro-genesis_plus_gx_libretro_tvos": ["slot0": SnapshotStateSchema(id: 6, fileName: "slot0.state", contentHash: "aaa")]])
+        download.dataById[6] = Data([0x09])
+
+        _ = await makeCoordinator().syncStates(romId: 1, mode: .pullOnly, emulator: nil)
+
+        #expect(try store.readState(romId: 1, slot: 0) == Data([0x09]))
+        #expect(store.isStateFromOtherEmulator(romId: 1, slot: 0) == true)
+    }
+
+    @Test func pullingANativeStateLeavesItUnmarked() async throws {
+        useCurrent(["delta-ios": ["slot0": SnapshotStateSchema(id: 6, fileName: "slot0.state", contentHash: "aaa")]])
+        download.dataById[6] = Data([0x09])
+
+        _ = await makeCoordinator().syncStates(romId: 1, mode: .pullOnly, emulator: nil)
+
+        #expect(try store.readState(romId: 1, slot: 0) == Data([0x09]))
+        #expect(store.isStateFromOtherEmulator(romId: 1, slot: 0) == false)
+    }
+
     @Test func theWebPlayersStatesAreLeftAlone() async throws {
         useCurrent(["mgba": ["slot0": SnapshotStateSchema(id: 6, fileName: "slot0.state", contentHash: "aaa")]])
 
