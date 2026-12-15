@@ -12,6 +12,7 @@ struct TVRomDetailView: View {
     @State private var viewModel: TVRomDetailViewModel
     @FocusState private var isPlayFocused: Bool
     @State private var showDeleteConfirmation = false
+    @State private var isSummaryExpanded = false
 
     init(viewModel: TVRomDetailViewModel) {
         _viewModel = State(wrappedValue: viewModel)
@@ -51,11 +52,19 @@ struct TVRomDetailView: View {
                     .foregroundStyle(.secondary)
 
                     if let summary = viewModel.details?.summary, !summary.isEmpty {
-                        Text(summary)
-                            .font(RommTypography.body)
-                            .lineLimit(10)
-                            .frame(maxWidth: 900, alignment: .leading)
+                        Button {
+                            isSummaryExpanded.toggle()
+                        } label: {
+                            Text(summary)
+                                .font(RommTypography.body)
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(isSummaryExpanded ? nil : 4)
+                                .frame(maxWidth: 900, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
                     }
+
+                    TVRomMetadataSection(rom: viewModel.rom, details: viewModel.details)
 
                     if let errorMessage = viewModel.errorMessage {
                         Text(errorMessage)
