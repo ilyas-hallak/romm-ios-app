@@ -290,7 +290,7 @@ struct SnapshotStateSyncCoordinatorTests {
         useCurrent(["libretro-genesis_plus_gx_libretro_tvos": ["slot0": SnapshotStateSchema(id: 6, fileName: "slot0.state", contentHash: "aaa")]])
         download.dataById[6] = Data([0x09])
 
-        _ = await makeCoordinator().syncStates(romId: 1, mode: .pullOnly, emulator: nil)
+        _ = await makeCoordinator().syncStates(romId: 1, mode: .pullOnly, scope: nil)
 
         #expect(try store.readState(romId: 1, slot: 0) == Data([0x09]))
         #expect(store.isStateFromOtherEmulator(romId: 1, slot: 0) == true)
@@ -300,7 +300,7 @@ struct SnapshotStateSyncCoordinatorTests {
         useCurrent(["delta-ios": ["slot0": SnapshotStateSchema(id: 6, fileName: "slot0.state", contentHash: "aaa")]])
         download.dataById[6] = Data([0x09])
 
-        _ = await makeCoordinator().syncStates(romId: 1, mode: .pullOnly, emulator: nil)
+        _ = await makeCoordinator().syncStates(romId: 1, mode: .pullOnly, scope: nil)
 
         #expect(try store.readState(romId: 1, slot: 0) == Data([0x09]))
         #expect(store.isStateFromOtherEmulator(romId: 1, slot: 0) == false)
