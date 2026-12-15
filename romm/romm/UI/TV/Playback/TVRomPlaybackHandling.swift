@@ -48,6 +48,9 @@ protocol TVRomPlaybackHandling {
     /// Syncs missing BIOS from the server before building the playback, then
     /// fails with `.biosMissing` if the platform still can't boot.
     func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback
+    /// The core this device would play `rom` with, as a save-state scope for
+    /// `TVGameDataLoader`. `nil` when no core ships for its platform.
+    func stateScope(for rom: Rom) -> StateCoreScope?
 }
 
 extension TVRomPlaybackHandling {

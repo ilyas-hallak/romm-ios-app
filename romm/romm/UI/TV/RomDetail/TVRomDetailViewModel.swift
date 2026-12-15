@@ -19,6 +19,20 @@ final class TVRomDetailViewModel {
     /// The running game, presented full screen while set.
     var activePlayback: TVPlayback?
 
+    /// Save states and saves for the Game Data section, newest first.
+    private(set) var stateEntries: [TVStateEntry] = []
+    private(set) var saveEntries: [TVSaveEntry] = []
+    private(set) var isLoadingGameData = false
+    /// Set once the server listing itself failed (e.g. offline), so the
+    /// screen can say the list above is local-only.
+    private(set) var isGameDataOffline = false
+    /// Set while a chosen state that isn't local yet is being pulled down,
+    /// so the screen can show a loading state on just that one entry.
+    private(set) var resolvingStateId: Int?
+
+    /// Last two or three states, for the strip shown before Play.
+    var stateStrip: [TVStateEntry] { Array(stateEntries.prefix(3)) }
+
     private let getRomDetailsUseCase: GetRomDetailsUseCase
     private let downloadQueueManager: TVDownloadQueueHandling
     private let playbackHandler: TVRomPlaybackHandling
@@ -26,6 +40,7 @@ final class TVRomDetailViewModel {
     private let toggleRomFavoriteUseCase: ToggleRomFavoriteUseCase
     private let localROMRepository: PLocalROMRepository
     private let favoriteStatusStore: TVFavoriteStatusStore
+    private let gameDataLoader: TVGameDataLoader
     let getLastSyncUseCase: PGetLastSyncUseCase
 
     /// Set once `deleteFromThisAppleTV()` runs, so the badge and the menu
@@ -45,6 +60,7 @@ final class TVRomDetailViewModel {
         toggleRomFavoriteUseCase: ToggleRomFavoriteUseCase,
         localROMRepository: PLocalROMRepository,
         favoriteStatusStore: TVFavoriteStatusStore,
+        gameDataLoader: TVGameDataLoader,
         getLastSyncUseCase: PGetLastSyncUseCase
     ) {
         self.rom = rom
@@ -55,6 +71,7 @@ final class TVRomDetailViewModel {
         self.toggleRomFavoriteUseCase = toggleRomFavoriteUseCase
         self.localROMRepository = localROMRepository
         self.favoriteStatusStore = favoriteStatusStore
+        self.gameDataLoader = gameDataLoader
         self.getLastSyncUseCase = getLastSyncUseCase
     }
 
@@ -174,5 +191,55 @@ final class TVRomDetailViewModel {
 
     func endPlayback() {
         activePlayback = nil
+    }
+
+    /// Loads the Game Data section: the server's save states and saves for
+    /// this ROM, mixed with this device's local slots. Call again (e.g. on
+    /// pull-to-refresh or returning to the screen) to pick up anything a
+    /// session on another device just wrote.
+    func loadGameData() async {
+        isLoadingGameData = true
+        let scope = playbackHandler.stateScope(for: rom)
+        do {
+            stateEntries = try await gameDataLoader.loadStates(romId: rom.id, scope: scope)
+            isGameDataOffline = false
+        } catch {
+            stateEntries = gameDataLoader.localStatesOnly(romId: rom.id)
+            isGameDataOffline = true
+        }
+        saveEntries = (try? await gameDataLoader.loadSaves(romId: rom.id)) ?? []
+        isLoadingGameData = false
+    }
+
+    /// Starts this ROM from `entry`, pulling its save state down from the
+    /// server first if this device doesn't have it locally yet. Ignored for
+    /// an entry no core on this device can load.
+    func playFromState(_ entry: TVStateEntry) {
+        guard !isMissingFromServer, entry.isSelectable, let scope = playbackHandler.stateScope(for: rom) else { return }
+        errorMessage = nil
+        isDeleted = false
+        playTask?.cancel()
+        playTask = Task { [weak self] in
+            guard let self else { return }
+            self.resolvingStateId = entry.id
+            let slot = await self.gameDataLoader.resolveSlotForLaunch(romId: self.rom.id, entry: entry, scope: scope)
+            self.resolvingStateId = nil
+            guard let slot else {
+                self.errorMessage = String(localized: "Could not fetch this save state from the server.")
+                return
+            }
+            switch await self.gameReadyCoordinator.makeReady(rom: self.rom) {
+            case .ready:
+                do {
+                    self.activePlayback = try await self.playbackHandler.makePlayback(rom: self.rom, resumeSlot: slot)
+                } catch {
+                    self.errorMessage = error.localizedDescription
+                }
+            case .failed:
+                break
+            case .cancelled:
+                break
+            }
+        }
     }
 }
