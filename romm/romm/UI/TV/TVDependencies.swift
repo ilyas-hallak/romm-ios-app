@@ -99,6 +99,26 @@ final class TVDependencies {
         GetRecommendationsUseCase(romsRepository: romsRepository)
     }
 
+    /// Fresh each call: cheap, and the detail screen never keeps one across
+    /// ROMs.
+    func makeTVGameDataLoader() -> TVGameDataLoader {
+        let saveStore = LocalSaveStoreRepository()
+        let statesRepository = StatesRepository(apiClient: apiClient)
+        let savesRepository = SavesRepository(apiClient: apiClient)
+        return TVGameDataLoader(
+            listStatesUseCase: ListServerStatesUseCase(repository: statesRepository),
+            listSavesUseCase: ListServerSavesUseCase(repository: savesRepository),
+            stateSyncCoordinator: StateSyncCoordinator(
+                saveStore: saveStore,
+                listStatesUseCase: ListServerStatesUseCase(repository: statesRepository),
+                uploadStateUseCase: UploadStateUseCase(repository: statesRepository),
+                updateStateUseCase: UpdateStateUseCase(repository: statesRepository),
+                downloadStateUseCase: DownloadStateUseCase(repository: statesRepository)
+            ),
+            saveStore: saveStore
+        )
+    }
+
     func makeToggleRomFavoriteUseCase() -> ToggleRomFavoriteUseCase {
         ToggleRomFavoriteUseCase(romsRepository: romsRepository)
     }

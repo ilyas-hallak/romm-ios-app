@@ -133,6 +133,7 @@ private struct TVHomeRomSection<Item: Identifiable>: View {
                     toggleRomFavoriteUseCase: dependencies.makeToggleRomFavoriteUseCase(),
                     localROMRepository: dependencies.localROMRepository,
                     favoriteStatusStore: dependencies.favoriteStatusStore,
+                    gameDataLoader: dependencies.makeTVGameDataLoader(),
                     getLastSyncUseCase: dependencies.getLastSyncUseCase
                 )
             )

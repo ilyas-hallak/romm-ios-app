@@ -88,6 +88,56 @@ struct TVRomDetailViewModelTests {
         #expect(viewModel.actions.contains { if case .delete = $0 { true } else { false } })
     }
 
+    @Test func loadGameDataPopulatesStatesAndSaves() async {
+        let queue = FakeDetailDownloadQueue()
+        let statesRepository = FakeDetailStatesRepository()
+        statesRepository.states = [makeStateSchema(id: 1, fileName: "slot0.state", updatedAt: Date())]
+        let savesRepository = FakeDetailSavesRepository()
+        savesRepository.saves = [makeSaveSchema(id: 1, updatedAt: Date())]
+        let viewModel = makeViewModel(
+            details: makeDetails(isMissingFromServer: false),
+            queue: queue,
+            statesRepository: statesRepository,
+            savesRepository: savesRepository
+        )
+
+        await viewModel.loadGameData()
+
+        #expect(viewModel.stateEntries.count == 1)
+        #expect(viewModel.saveEntries.count == 1)
+        #expect(!viewModel.isGameDataOffline)
+    }
+
+    @Test func playFromStateIgnoresAnEntryNoCoreOnThisDeviceCanLoad() async {
+        let queue = FakeDetailDownloadQueue()
+        let playbackHandler = FakeDetailPlaybackHandler()
+        playbackHandler.stateScopeResult = .deltaCore
+        let viewModel = makeViewModel(details: makeDetails(isMissingFromServer: false), queue: queue, playbackHandler: playbackHandler)
+        let unselectable = TVStateEntry(id: 1, slot: nil, updatedAt: Date(), screenshotURLString: nil, isLocal: false)
+
+        viewModel.playFromState(unselectable)
+
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(viewModel.activePlayback == nil)
+    }
+
+    @Test func playFromStateResumesFromTheEntrysLocalSlot() async {
+        let queue = FakeDetailDownloadQueue()
+        let playbackHandler = FakeDetailPlaybackHandler()
+        playbackHandler.canPlayResult = true
+        playbackHandler.stateScopeResult = .deltaCore
+        playbackHandler.makePlaybackResult = .success(makeTVPlayback(romId: Self.romId))
+        let viewModel = makeViewModel(details: makeDetails(isMissingFromServer: false), queue: queue, playbackHandler: playbackHandler)
+        let localEntry = TVStateEntry(id: 1, slot: 3, updatedAt: Date(), screenshotURLString: nil, isLocal: true)
+
+        viewModel.playFromState(localEntry)
+
+        let started = await waitUntil(timeout: .seconds(2)) { playbackHandler.lastResumeSlot != nil }
+        #expect(started)
+        #expect(playbackHandler.lastResumeSlot == 3)
+        #expect(viewModel.activePlayback != nil)
+    }
+
     @Test func deleteFromThisAppleTVRemovesTheRomAndClearsTheDownloadedBadge() {
         let queue = FakeDetailDownloadQueue()
         let localROMRepository = FakeDetailLocalROMRepository()
@@ -125,7 +175,9 @@ struct TVRomDetailViewModelTests {
         queue: FakeDetailDownloadQueue,
         romsRepository: FakeDetailRomsRepository? = nil,
         localROMRepository: PLocalROMRepository? = nil,
-        playbackHandler: FakeDetailPlaybackHandler? = nil
+        playbackHandler: FakeDetailPlaybackHandler? = nil,
+        statesRepository: FakeDetailStatesRepository? = nil,
+        savesRepository: FakeDetailSavesRepository? = nil
     ) -> TVRomDetailViewModel {
         let romsRepository = romsRepository ?? FakeDetailRomsRepository(details: details)
         let localROMRepository = localROMRepository ?? FakeDetailLocalROMRepository()
@@ -139,7 +191,30 @@ struct TVRomDetailViewModelTests {
             toggleRomFavoriteUseCase: ToggleRomFavoriteUseCase(romsRepository: romsRepository),
             localROMRepository: localROMRepository,
             favoriteStatusStore: TVFavoriteStatusStore(),
+            gameDataLoader: Self.makeGameDataLoader(
+                statesRepository: statesRepository ?? FakeDetailStatesRepository(),
+                savesRepository: savesRepository ?? FakeDetailSavesRepository()
+            ),
             getLastSyncUseCase: FakeDetailGetLastSyncUseCase()
+        )
+    }
+
+    private static func makeGameDataLoader(
+        statesRepository: FakeDetailStatesRepository,
+        savesRepository: FakeDetailSavesRepository
+    ) -> TVGameDataLoader {
+        let saveStore = FakeSaveStore()
+        return TVGameDataLoader(
+            listStatesUseCase: ListServerStatesUseCase(repository: statesRepository),
+            listSavesUseCase: ListServerSavesUseCase(repository: savesRepository),
+            stateSyncCoordinator: StateSyncCoordinator(
+                saveStore: saveStore,
+                listStatesUseCase: ListServerStatesUseCase(repository: statesRepository),
+                uploadStateUseCase: UploadStateUseCase(repository: statesRepository),
+                updateStateUseCase: UpdateStateUseCase(repository: statesRepository),
+                downloadStateUseCase: DownloadStateUseCase(repository: statesRepository)
+            ),
+            saveStore: saveStore
         )
     }
 
@@ -163,6 +238,36 @@ struct TVRomDetailViewModelTests {
             isMissingFromServer: isMissingFromServer
         )
     }
+
+    private func makeStateSchema(id: Int, fileName: String, updatedAt: Date) -> StateSchema {
+        StateSchema(
+            id: id, romId: Self.romId, userId: 1, fileName: fileName, fileNameNoTags: fileName,
+            fileNameNoExt: fileName, fileExtension: "state", filePath: "", fileSizeBytes: 0,
+            fullPath: "", downloadPath: "", missingFromFs: false, createdAt: updatedAt,
+            updatedAt: updatedAt, emulator: nil, screenshot: nil
+        )
+    }
+
+    private func makeSaveSchema(id: Int, updatedAt: Date) -> SaveSchema {
+        SaveSchema(
+            id: id, romId: Self.romId, userId: 1, fileName: "sram.srm", fileNameNoTags: "sram",
+            fileNameNoExt: "sram", fileExtension: "srm", filePath: "", fileSizeBytes: 0,
+            fullPath: "", downloadPath: "", missingFromFs: false, createdAt: updatedAt,
+            updatedAt: updatedAt, emulator: nil, screenshot: nil
+        )
+    }
+
+    private func makeTVPlayback(romId: Int) -> TVPlayback {
+        TVPlayback(
+            romFileURL: FileManager.default.temporaryDirectory.appendingPathComponent("rom-\(romId)"),
+            romId: romId,
+            core: .snes9x,
+            resumeSlot: nil,
+            cloudSync: nil,
+            sharesStatesWithIPhone: false,
+            controllerProfilePreference: nil
+        )
+    }
 }
 
 // MARK: - Test doubles
@@ -182,10 +287,46 @@ private final class FakeDetailDownloadQueue: TVDownloadQueueHandling {
 
 private final class FakeDetailPlaybackHandler: TVRomPlaybackHandling {
     var isDownloadedResult = false
+    var canPlayResult = false
+    var stateScopeResult: StateCoreScope?
+    var makePlaybackResult: Result<TVPlayback, Error> = .failure(CancellationError())
+    private(set) var lastResumeSlot: Int?
+
     func isDownloaded(rom: Rom) -> Bool { isDownloadedResult }
-    func canPlay(rom: Rom) -> Bool { false }
+    func canPlay(rom: Rom) -> Bool { canPlayResult }
     func hasCore(rom: Rom) -> Bool { true }
-    func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback { throw CancellationError() }
+    func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback {
+        lastResumeSlot = resumeSlot
+        return try makePlaybackResult.get()
+    }
+    func stateScope(for rom: Rom) -> StateCoreScope? { stateScopeResult }
+}
+
+private final class FakeDetailStatesRepository: PStatesRepository, @unchecked Sendable {
+    var states: [StateSchema] = []
+    func listServerStates(romId: Int) async throws -> [StateSchema] { states }
+    func uploadState(romId: Int, emulator: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> StateSchema {
+        fatalError("not used in these tests")
+    }
+    func updateState(id: Int, emulator: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> StateSchema {
+        fatalError("not used in these tests")
+    }
+    func downloadState(id: Int) async throws -> Data { fatalError("not used in these tests") }
+    func deleteStates(ids: [Int]) async throws {}
+}
+
+private final class FakeDetailSavesRepository: PSavesRepository, @unchecked Sendable {
+    var saves: [SaveSchema] = []
+    func listServerSaves(romId: Int) async throws -> [SaveSchema] { saves }
+    func uploadSave(romId: Int, emulator: String?, slot: String?, deviceId: String?, sessionId: String?, autocleanup: Bool?, overwrite: Bool?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> SaveSchema {
+        fatalError("not used in these tests")
+    }
+    func updateSave(id: Int, emulator: String?, deviceId: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> SaveSchema {
+        fatalError("not used in these tests")
+    }
+    func downloadSave(id: Int, deviceId: String?, sessionId: String?) async throws -> Data { fatalError("not used in these tests") }
+    func deleteSaves(ids: [Int]) async throws {}
+    func confirmDownload(id: Int, deviceId: String) async throws -> SaveSchema { fatalError("not used in these tests") }
 }
 
 private final class FakeDetailGetLastSyncUseCase: PGetLastSyncUseCase {

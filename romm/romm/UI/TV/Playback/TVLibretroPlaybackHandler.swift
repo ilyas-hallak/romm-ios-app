@@ -60,6 +60,12 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         platformCores.core(forPlatformSlug: rom.platformSlug) != nil
     }
 
+    func stateScope(for rom: Rom) -> StateCoreScope? {
+        guard let platformSlug = rom.platformSlug,
+              let core = platformCores.core(forPlatformSlug: platformSlug) else { return nil }
+        return .libretro(core)
+    }
+
     func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback {
         guard let platformSlug = rom.platformSlug,
               let core = platformCores.core(forPlatformSlug: platformSlug) else {
