@@ -36,58 +36,66 @@ struct TVRomDetailView: View {
                         }
                     }
 
-                VStack(alignment: .leading, spacing: 20) {
-                    Text(viewModel.rom.name)
-                        .font(RommTypography.title)
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 20) {
+                        Text(viewModel.rom.name)
+                            .font(RommTypography.title)
 
-                    HStack(spacing: 16) {
-                        if let platformName = viewModel.details?.platformDisplayName {
-                            Text(platformName)
+                        HStack(spacing: 16) {
+                            if let platformName = viewModel.details?.platformDisplayName {
+                                Text(platformName)
+                            }
+                            if let sizeBytes = viewModel.details?.sizeBytes {
+                                Text(ByteCountFormatter.string(fromByteCount: Int64(sizeBytes), countStyle: .file))
+                            }
                         }
-                        if let sizeBytes = viewModel.details?.sizeBytes {
-                            Text(ByteCountFormatter.string(fromByteCount: Int64(sizeBytes), countStyle: .file))
-                        }
-                    }
-                    .font(RommTypography.body)
-                    .foregroundStyle(.secondary)
+                        .font(RommTypography.body)
+                        .foregroundStyle(.secondary)
 
-                    if let summary = viewModel.details?.summary, !summary.isEmpty {
-                        Button {
-                            isSummaryExpanded.toggle()
-                        } label: {
-                            Text(summary)
-                                .font(RommTypography.body)
-                                .multilineTextAlignment(.leading)
-                                .lineLimit(isSummaryExpanded ? nil : 4)
+                        if let summary = viewModel.details?.summary, !summary.isEmpty {
+                            Button {
+                                isSummaryExpanded.toggle()
+                            } label: {
+                                Text(summary)
+                                    .font(RommTypography.body)
+                                    .multilineTextAlignment(.leading)
+                                    .lineLimit(isSummaryExpanded ? nil : 4)
+                                    .frame(maxWidth: 900, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        TVRomMetadataSection(rom: viewModel.rom, details: viewModel.details)
+
+                        if let errorMessage = viewModel.errorMessage {
+                            Text(errorMessage)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        TVStateStrip(viewModel: viewModel)
+
+                        HStack(spacing: 24) {
+                            playButton
+                            moreMenu
+                        }
+                        .padding(.top, 12)
+
+                        if let failure = viewModel.downloadFailureMessage {
+                            Label(failure, systemImage: "exclamationmark.triangle")
+                                .font(RommTypography.caption)
+                                .foregroundStyle(.secondary)
                                 .frame(maxWidth: 900, alignment: .leading)
                         }
-                        .buttonStyle(.plain)
-                    }
 
-                    TVRomMetadataSection(rom: viewModel.rom, details: viewModel.details)
+                        if viewModel.canPlay {
+                            syncStatusLine
+                        }
 
-                    if let errorMessage = viewModel.errorMessage {
-                        Text(errorMessage)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                        TVGameDataSection(viewModel: viewModel)
+                            .padding(.top, RommSpacing.sectionSpacing)
                     }
-
-                    HStack(spacing: 24) {
-                        playButton
-                        moreMenu
-                    }
-                    .padding(.top, 12)
-
-                    if let failure = viewModel.downloadFailureMessage {
-                        Label(failure, systemImage: "exclamationmark.triangle")
-                            .font(RommTypography.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: 900, alignment: .leading)
-                    }
-
-                    if viewModel.canPlay {
-                        syncStatusLine
-                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 Spacer()
@@ -96,6 +104,7 @@ struct TVRomDetailView: View {
             .padding(.vertical, RommSpacing.screenMarginVertical)
         }
         .task { await viewModel.load() }
+        .task { await viewModel.loadGameData() }
         // The Download button that held focus is gone once the download ends.
         .onChange(of: viewModel.canPlay) { _, canPlay in
             if canPlay { isPlayFocused = true }
