@@ -4,6 +4,13 @@ All builds of the RomM iOS app, newest first.
 
 ## Version 1.0
 
+### Build 60 (2026-12-15)
+
+**Fixed**
+- Loading a save state made by another emulator (the RomM web player, RetroArch, or a different core) no longer crashes the Genesis core. The app now refuses it with a message instead.
+- Save states sync correctly again on RomM 5.5 once a game's saves are already syncing through a save channel.
+- Opening a GBA file larger than 32 MB no longer crashes the app on start, the player now shows an error instead.
+
 ### Build 59 (2026-12-10)
 
 **New**
