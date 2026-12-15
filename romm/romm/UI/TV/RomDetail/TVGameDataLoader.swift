@@ -53,7 +53,9 @@ final class TVGameDataLoader {
             .map { entry in
                 TVStateEntry(
                     id: entry.slot, slot: entry.slot, updatedAt: entry.modifiedAt,
-                    screenshotURLString: nil, isLocal: true
+                    screenshotURLString: nil,
+                    localThumbnailData: (try? saveStore.readThumbnail(romId: romId, slot: entry.slot)) ?? nil,
+                    isLocal: true
                 )
             }
             .sorted { $0.updatedAt > $1.updatedAt }

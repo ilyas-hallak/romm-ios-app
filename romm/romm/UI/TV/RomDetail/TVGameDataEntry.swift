@@ -16,6 +16,9 @@ struct TVStateEntry: Identifiable, Equatable {
     let slot: Int?
     let updatedAt: Date
     let screenshotURLString: String?
+    /// Set only when the server couldn't be listed, so the screen still has
+    /// a picture to show for a state it already holds locally.
+    var localThumbnailData: Data? = nil
     /// This slot already holds a local file, so starting from it needs no
     /// download.
     let isLocal: Bool
