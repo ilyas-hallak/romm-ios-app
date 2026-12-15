@@ -155,6 +155,7 @@ final class StateSyncCoordinator: PStateSyncCoordinator {
 
     private func syncSlot(romId: Int, slot: Int, server: StateSchema?, mode: Mode, emulator: String?) async -> SlotOutcome {
         let inputs = slotInputs(romId: romId, slot: slot, server: server)
+        backfillProvenanceIfNeeded(romId: romId, slot: slot, server: server, inputs: inputs)
 
         switch StateSyncDecision.decideFirstStep(local: inputs.local, server: inputs.serverInfo, baseline: inputs.baseline) {
         case .nothing:
@@ -247,6 +248,7 @@ final class StateSyncCoordinator: PStateSyncCoordinator {
             return .skipped
         case .recordBaselineOnly:
             recordBaseline(romId: romId, slot: slot, server: server, contentHash: serverHash)
+            markIfFromOtherEmulator(romId: romId, slot: slot, server: server)
             return .recordedBaseline
         case .upload:
             guard mode != .pullOnly else { return .skipped }
@@ -317,6 +319,7 @@ final class StateSyncCoordinator: PStateSyncCoordinator {
             // rather than left showing the wrong picture.
             try? saveStore.deleteThumbnail(romId: romId, slot: slot)
             recordBaseline(romId: romId, slot: slot, server: server, contentHash: SaveContentHash.of(data))
+            markIfFromOtherEmulator(romId: romId, slot: slot, server: server)
         } catch {
             return failed(romId, slot, "could not write downloaded state (\(error.localizedDescription))")
         }
@@ -330,5 +333,20 @@ final class StateSyncCoordinator: PStateSyncCoordinator {
     private func recordBaseline(romId: Int, slot: Int, server: StateSchema, contentHash: String) {
         let baseline = StateSyncBaseline(serverId: server.id, serverUpdatedAt: server.updatedAt, contentHash: contentHash)
         try? saveStore.writeStateBaseline(romId: romId, slot: slot, baseline: baseline)
+    }
+
+    /// Call right after the slot's bytes were taken from `server`.
+    private func markIfFromOtherEmulator(romId: Int, slot: Int, server: StateSchema) {
+        guard StateSlots.isFromOtherEmulator(fileName: server.fileName, emulator: server.emulator) else { return }
+        try? saveStore.markStateFromOtherEmulator(romId: romId, slot: slot)
+    }
+
+    /// Slots pulled before the mark existed carry none. While the local bytes
+    /// still match what was taken from this server row, they are that row's.
+    private func backfillProvenanceIfNeeded(romId: Int, slot: Int, server: StateSchema?, inputs: SlotInputs) {
+        guard let server, let baseline = inputs.baseline, baseline.serverId == server.id,
+              inputs.local?.contentHash == baseline.contentHash,
+              !saveStore.isStateFromOtherEmulator(romId: romId, slot: slot) else { return }
+        markIfFromOtherEmulator(romId: romId, slot: slot, server: server)
     }
 }

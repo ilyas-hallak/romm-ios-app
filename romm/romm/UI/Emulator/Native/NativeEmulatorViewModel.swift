@@ -22,6 +22,8 @@ final class NativeEmulatorViewModel {
     /// True when the on-screen touch controls are hidden (physical controller or
     /// Controller Mode "On") — the view shows a standalone menu button instead.
     var controlsHidden: Bool = false
+    /// Short message over the running game, e.g. a resume slot that failed to load.
+    var notice: String?
 
     private let getDownloadedROM: PGetDownloadedROMUseCase
     private let resolveROMFile: PResolveROMFileUseCase
@@ -76,7 +78,7 @@ final class NativeEmulatorViewModel {
             let batteryFileName = url.deletingPathExtension().lastPathComponent + ".sav"
             let cloudSync = factory.makeCloudSaveSyncService(
                 romId: rom.id,
-                emulator: "delta-ios",
+                emulator: StateSlots.nativeEmulatorTag,
                 batteryFileName: batteryFileName,
                 platformSlug: rom.platformSlug
             )
@@ -93,6 +95,9 @@ final class NativeEmulatorViewModel {
             )
             session?.onControlsHiddenChanged = { [weak self] hidden in
                 self?.controlsHidden = hidden
+            }
+            session?.onResumeFailed = { [weak self] message in
+                self?.notice = message
             }
             // The session sequences the resume-load after emulation is live and
             // performs it while paused (see NativeEmulatorSession.start).
