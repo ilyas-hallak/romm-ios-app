@@ -95,4 +95,62 @@ struct StateSlotsTests {
     @Test func slotFromFileNameReturnsNilForAnUnrecognisableName() {
         #expect(StateSlots.slot(fromFileName: "Chrono Trigger (USA).state") == nil)
     }
+
+    // MARK: - RomM 5.5 server tags
+
+    @Test func aTaggedSlotNameStillMapsToItsSlot() {
+        #expect(StateSlots.slot(fromFileName: "slot0 [2026-12-12_09-30-28-354].state") == 0)
+    }
+
+    @Test func aTaggedSlotNameKeepsItsRealSlotWhenAssigned() {
+        let candidates = [candidate(id: 1, fileName: "slot0 [2026-12-12_09-30-28-354].state", updatedAt: Date())]
+        let (slotByStateId, overflow) = StateSlots.assign(candidates)
+
+        #expect(slotByStateId[1] == 0)
+        #expect(overflow == 0)
+    }
+
+    @Test func stripServerTagRemovesATagBeforeTheExtension() {
+        #expect(StateSlots.stripServerTag("slot0 [2026-12-12_09-30-28-354].state") == "slot0.state")
+    }
+
+    @Test func stripServerTagRemovesATagFromAStem() {
+        #expect(StateSlots.stripServerTag("slot0 [2026-12-12_09-30-28-354]") == "slot0")
+    }
+
+    @Test func stripServerTagLeavesAnUntaggedNameUnchanged() {
+        #expect(StateSlots.stripServerTag("slot0.state") == "slot0.state")
+    }
+
+    @Test func aNonSlotTaggedNameStillGetsASyntheticSlot() {
+        let candidates = [candidate(id: 1, fileName: "Chrono Trigger (USA) [2026-05-06 10-00-00].state", updatedAt: Date())]
+        let (slotByStateId, overflow) = StateSlots.assign(candidates)
+
+        #expect(StateSlots.slot(fromFileName: "Chrono Trigger (USA) [2026-05-06 10-00-00].state") == nil)
+        #expect(slotByStateId[1] == 0)
+        #expect(overflow == 0)
+    }
+
+    // MARK: - isFromOtherEmulator
+
+    @Test func ownSnapshotUploadIsNotForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "slot0 [2026-12-12_09-30-28-354].state", emulator: "delta-ios") == false)
+    }
+
+    @Test func webPlayerUploadIsForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "Aladdin (E) [2025-12-29 12-13-15-221].state", emulator: "mgba") == true)
+    }
+
+    /// The Delta cores can't read a libretro state, even one this app wrote.
+    @Test func libretroUploadIsForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "slot0.pcsx_rearmed.state", emulator: "libretro-pcsx_rearmed_libretro_tvos") == true)
+    }
+
+    @Test func oldUntaggedUploadIsNotForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "slot0.state", emulator: nil) == false)
+    }
+
+    @Test func untaggedRowWithoutASlotNameIsForeign() {
+        #expect(StateSlots.isFromOtherEmulator(fileName: "Chrono Trigger (USA) [2025-12-29 12-13-15-221].state", emulator: nil) == true)
+    }
 }

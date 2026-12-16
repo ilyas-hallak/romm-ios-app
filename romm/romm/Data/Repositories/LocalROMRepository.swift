@@ -24,6 +24,18 @@ protocol PLocalROMRepository {
 
     /// Gets the base URL for ROM storage
     var romsBaseURL: URL { get }
+
+    /// Stamps the local "last played" time for sorting downloaded ROMs offline.
+    func recordPlayed(romId: Int) throws
+
+    /// Stamps last played dates onto ROMs still on disk; ROMs deleted meanwhile are skipped.
+    func recordPlayed(_ datesByRomId: [Int: Date]) throws
+}
+
+extension PLocalROMRepository {
+    // Test doubles that don't exercise the "last played" sort have nothing to opt into.
+    func recordPlayed(romId: Int) throws {}
+    func recordPlayed(_ datesByRomId: [Int: Date]) throws {}
 }
 
 class LocalROMRepository: PLocalROMRepository {
@@ -33,12 +45,15 @@ class LocalROMRepository: PLocalROMRepository {
 
     /// Base directory for all ROM downloads
     /// Structure: Documents/ROMs/{Platform}/{ROM-Name}/
-    var romsBaseURL: URL {
-        let documentsURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first!
-        return documentsURL.appendingPathComponent("ROMs")
-    }
+    let romsBaseURL: URL
 
-    init() {
+    init(romsBaseURL: URL? = nil) {
+        if let romsBaseURL {
+            self.romsBaseURL = romsBaseURL
+        } else {
+            let documentsURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first!
+            self.romsBaseURL = documentsURL.appendingPathComponent("ROMs")
+        }
         // Ensure ROMs directory exists
         try? createROMsDirectoryIfNeeded()
     }
@@ -129,7 +144,8 @@ class LocalROMRepository: PLocalROMRepository {
                     md5Hash: file.md5Hash
                 )
             },
-            urlCover: rom.urlCover
+            urlCover: rom.urlCover,
+            lastPlayedAt: rom.lastPlayedAt
         )
 
         // Save metadata to .metadata.json
@@ -139,7 +155,8 @@ class LocalROMRepository: PLocalROMRepository {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
 
         let metadataData = try encoder.encode(metadata)
-        try metadataData.write(to: metadataURL)
+        // Metadata is rewritten on every play, and a torn file hides the ROM from Downloads.
+        try metadataData.write(to: metadataURL, options: .atomic)
     }
 
     func deleteDownloadedROM(_ rom: DownloadedROM) throws {
@@ -156,6 +173,21 @@ class LocalROMRepository: PLocalROMRepository {
 
     func getDownloadedROMsCount() throws -> Int {
         return try getAllDownloadedROMs().count
+    }
+
+    func recordPlayed(romId: Int) throws {
+        guard var rom = try getDownloadedROM(byId: romId) else { return }
+        rom.lastPlayedAt = Date()
+        try saveDownloadedROM(rom)
+    }
+
+    func recordPlayed(_ datesByRomId: [Int: Date]) throws {
+        guard !datesByRomId.isEmpty else { return }
+        for var rom in try getAllDownloadedROMs() {
+            guard let date = datesByRomId[rom.id] else { continue }
+            rom.lastPlayedAt = date
+            try saveDownloadedROM(rom)
+        }
     }
 
     // MARK: - Private Helper Methods
@@ -227,7 +259,8 @@ class LocalROMRepository: PLocalROMRepository {
             totalSizeBytes: totalSize,
             localDirectory: relativePath,
             files: downloadedFiles,
-            urlCover: metadata.urlCover
+            urlCover: metadata.urlCover,
+            lastPlayedAt: metadata.lastPlayedAt
         )
     }
 

@@ -8,6 +8,12 @@ private struct PendingLaunch: Identifiable {
     var id: Int { rom.id }
 }
 
+/// The resume choice made in the pre-launch sheet, started once the sheet is gone.
+private struct ChosenLaunch {
+    let pending: PendingLaunch
+    let resumeSlot: Int?
+}
+
 /// Shows list of ROMs for a specific platform
 struct PlatformROMsListView: View {
     let platformName: String
@@ -29,6 +35,7 @@ struct PlatformROMsListView: View {
     /// ROM awaiting a resume/new-game choice in the pre-launch sheet, together
     /// with the engine already resolved for it.
     @State private var romPendingLaunch: PendingLaunch?
+    @State private var chosenLaunch: ChosenLaunch?
     /// Slot chosen in the pre-launch sheet; read by the emulator cover builder.
     @State private var pendingResumeSlot: Int?
     /// Files a Share swipe has staged, held here rather than in the swipe action
@@ -40,6 +47,7 @@ struct PlatformROMsListView: View {
     private let factory: PDependencyFactory
     private let launchUseCase: PLaunchEmulatorUseCase
     private let updateLastPlayedUseCase: PUpdateLastPlayedUseCase
+    private let recordLocalLastPlayedUseCase: PRecordLocalLastPlayedUseCase
     private let saveStore: PSaveStore
 
     init(platformName: String, viewModel: LocalDeviceDetailViewModel, onDelete: @escaping (DownloadedROM) -> Void, factory: PDependencyFactory = DefaultDependencyFactory.shared) {
@@ -49,9 +57,13 @@ struct PlatformROMsListView: View {
         self.factory = factory
         self.launchUseCase = factory.makeLaunchEmulatorUseCase()
         self.updateLastPlayedUseCase = factory.makeUpdateLastPlayedUseCase()
+        self.recordLocalLastPlayedUseCase = factory.makeRecordLocalLastPlayedUseCase()
         self.saveStore = factory.saveStore
         _share = State(initialValue: factory.makeShareROMViewModel())
-        _externalPlay = State(initialValue: ExternalPlayCoordinator(factory: factory))
+        _externalPlay = State(initialValue: ExternalPlayCoordinator(
+            factory: factory,
+            onPlayed: { [viewModel] romId in viewModel.markPlayedLocally(romId: romId) }
+        ))
     }
 
     var body: some View {
@@ -87,8 +99,18 @@ struct PlatformROMsListView: View {
         }
         .navigationTitle(viewModel.displayName(forPlatformName: platformName))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                sortMenu
+            }
+        }
         .navigationDestination(item: $detailRom) { rom in
             RomDetailView(rom: rom.toRom())
+        }
+        // A play from the detail screen only stamps the ROM on disk, so the
+        // list has to reload to pick up the new "last played" sort position.
+        .onChange(of: detailRom) { _, rom in
+            if rom == nil { Task { await viewModel.loadDownloadedROMsAsync() } }
         }
         #if !APP_STORE
         .fullScreenCover(item: $launchDecision, onDismiss: {
@@ -99,15 +121,15 @@ struct PlatformROMsListView: View {
             EmulatorRouterView(decision: decision, resumeSlot: pendingResumeSlot)
                 .ignoresSafeArea()
         }
-        .sheet(item: $romPendingLaunch) { pending in
+        .sheet(item: $romPendingLaunch, onDismiss: startChosenLaunch) { pending in
             PreLaunchSheet(
                 romName: pending.rom.name,
                 romId: pending.rom.id,
                 saveStore: saveStore
             ) { resumeSlot in
-                romPendingLaunch = nil
+                chosenLaunch = ChosenLaunch(pending: pending, resumeSlot: resumeSlot)
                 launchingRomId = pending.rom.id
-                present(pending.decision, rom: pending.rom, resumeSlot: resumeSlot)
+                romPendingLaunch = nil
             }
             .presentationDetents([.medium, .large])
             .presentationDragIndicator(.visible)
@@ -147,6 +169,25 @@ struct PlatformROMsListView: View {
         // would still route to the previous target.
         .onAppear { externalPlay.refreshPlayTarget() }
         .externalPlayHandoff(externalPlay)
+    }
+
+    /// The sort applies across every platform, chosen here since this is
+    /// where its effect is actually visible: the platform overview above
+    /// only groups by platform and never reorders within a group.
+    private var sortMenu: some View {
+        Menu {
+            Picker("Sort by", selection: Binding(
+                get: { viewModel.sortOption },
+                set: { viewModel.updateSortOption($0) }
+            )) {
+                ForEach(DownloadSortOption.allCases) { option in
+                    Text(option.rawValue).tag(option)
+                }
+            }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+        }
+        .accessibilityLabel("Sort Downloads")
     }
 
     private func hasSaveGame(romId: Int) -> Bool {
@@ -190,10 +231,23 @@ struct PlatformROMsListView: View {
         present(decision, rom: rom, resumeSlot: nil)
     }
 
+    /// Presenting the emulator while the sheet is still dismissing swallows the
+    /// cover, leaving Play stuck on "Launching" with the game running unseen.
+    /// A sheet swiped away leaves nothing to start.
+    private func startChosenLaunch() {
+        guard let chosen = chosenLaunch else { return }
+        chosenLaunch = nil
+        present(chosen.pending.decision, rom: chosen.pending.rom, resumeSlot: chosen.resumeSlot)
+    }
+
     private func present(_ decision: LaunchDecision, rom: DownloadedROM, resumeSlot: Int?) {
         // Set the slot before the decision so the cover builder reads it.
         pendingResumeSlot = resumeSlot
         launchDecision = decision
+        // Stamped synchronously so the Downloads sort stays current even if the
+        // server call below is slow or fails.
+        try? recordLocalLastPlayedUseCase.execute(romId: rom.id)
+        viewModel.markPlayedLocally(romId: rom.id)
         Task { [updateLastPlayedUseCase] in
             try? await updateLastPlayedUseCase.execute(romId: rom.id)
         }

@@ -47,7 +47,10 @@ struct Rom: Identifiable, Equatable {
     let hasRetroAchievements: Bool
     let retroAchievementsGameId: Int?
     let isPlayable: Bool
-    
+    /// When this user last played the ROM on the server, independent of any
+    /// local "last played" stamp a device keeps for offline sorting.
+    let lastPlayed: Date?
+
     // Additional fields for table display
     let sizeBytes: Int?
     let createdAt: String?
@@ -99,6 +102,7 @@ struct Rom: Identifiable, Equatable {
         hasRetroAchievements: Bool = false,
         retroAchievementsGameId: Int? = nil,
         isPlayable: Bool = false,
+        lastPlayed: Date? = nil,
         sizeBytes: Int? = nil,
         createdAt: String? = nil,
         rating: Double? = nil,
@@ -124,6 +128,7 @@ struct Rom: Identifiable, Equatable {
         self.hasRetroAchievements = hasRetroAchievements
         self.retroAchievementsGameId = retroAchievementsGameId
         self.isPlayable = isPlayable
+        self.lastPlayed = lastPlayed
         self.sizeBytes = sizeBytes
         self.createdAt = createdAt
         self.rating = rating

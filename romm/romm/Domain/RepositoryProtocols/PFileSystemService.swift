@@ -2,6 +2,7 @@ import Foundation
 
 protocol PFileSystemService {
     func fileExists(at url: URL) -> Bool
+    func fileSize(at url: URL) -> Int?
     func documentsDirectory() -> URL
     func cachesDirectory() -> URL
     func createDirectory(at url: URL, withIntermediateDirectories: Bool) throws

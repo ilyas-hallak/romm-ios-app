@@ -65,7 +65,9 @@ private final class FakeSyncDevice: PSyncDeviceRepository, @unchecked Sendable {
     /// Handed out after `forgetDevice()`, so a test can script a re-registration.
     var idAfterForgetting: String?
     private(set) var forgetCount = 0
+    var snapshotSyncAvailableToReturn = false
     func syncAPIAvailability() async -> SyncAPIAvailability { availability }
+    func snapshotSyncAvailable() async -> Bool { snapshotSyncAvailableToReturn }
     func deviceId() async -> String? { idToReturn }
     func forgetDevice() {
         forgetCount += 1

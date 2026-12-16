@@ -11,6 +11,7 @@ struct DownloadedROM: Identifiable, Codable, Equatable, Hashable {
     let localDirectory: String  // Path relative to ROMs directory
     var files: [DownloadedROMFile]
     let urlCover: String?
+    var lastPlayedAt: Date? = nil
 
     var formattedSize: String {
         ByteCountFormatter.string(fromByteCount: totalSizeBytes, countStyle: .file)
@@ -25,6 +26,11 @@ struct DownloadedROM: Identifiable, Codable, Equatable, Hashable {
     /// Full path to the ROM directory
     func fullPath(romsBaseURL: URL) -> URL {
         romsBaseURL.appendingPathComponent(localDirectory)
+    }
+
+    /// The newer of the local and the server timestamp, either may be missing.
+    static func effectiveLastPlayed(local: Date?, server: Date?) -> Date? {
+        [local, server].compactMap { $0 }.max()
     }
 
     static func == (lhs: DownloadedROM, rhs: DownloadedROM) -> Bool {
@@ -88,6 +94,7 @@ struct ROMMetadata: Codable {
     let downloadedAt: Date
     let files: [ROMFileMetadata]
     let urlCover: String?
+    var lastPlayedAt: Date? = nil
 }
 
 struct ROMFileMetadata: Codable {

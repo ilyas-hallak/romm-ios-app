@@ -76,6 +76,21 @@ extension RommAPIClient {
         return try await get("api/roms/\(id)", responseType: DetailedRomSchema.self)
     }
 
+    /// `rom_ids` is accepted by the server as a repeated query parameter, but
+    /// it isn't part of the published OpenAPI spec, so this is hand-written
+    /// rather than generated. `limit` is capped to the request size so a
+    /// server that silently ignores an unrecognized `rom_ids` param can't
+    /// send back its entire catalog instead.
+    func getRoms(byIds romIds: [Int]) async throws -> CustomLimitOffsetPageSimpleRomSchema {
+        guard !romIds.isEmpty else {
+            return CustomLimitOffsetPageSimpleRomSchema(items: [], total: 0, limit: 0, offset: 0, charIndex: [:])
+        }
+        var queryItems: [(String, String?)] = romIds.map { ("rom_ids", String($0)) }
+        queryItems.append(("limit", String(romIds.count)))
+        let path = withQuery("api/roms", queryItems)
+        return try await get(path, responseType: CustomLimitOffsetPageSimpleRomSchema.self)
+    }
+
     func searchRomsWithOpenAPI(query: String) async throws -> CustomLimitOffsetPageSimpleRomSchema {
         logger.info("🔍 Search: Searching for '\(query)'")
         let path = withQuery("api/roms", [

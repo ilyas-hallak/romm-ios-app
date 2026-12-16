@@ -89,4 +89,58 @@ struct LocalSaveStoreRepositoryTests {
         #expect(try store.readState(romId: 7, slot: 0) == nil, "slot 0 must be empty")
         #expect(try store.readState(romId: 7, slot: 1) == legacyData, "legacy slot 1 must still be readable")
     }
+
+    @Test func anOwnSaveClearsTheForeignMark() throws {
+        let (store, _) = makeStore()
+        try store.writeState(romId: 7, slot: 0, data: Data([0x01]))
+        try store.markStateFromOtherEmulator(romId: 7, slot: 0)
+
+        try store.writeState(romId: 7, slot: 0, data: Data([0x02]))
+
+        #expect(store.isStateFromOtherEmulator(romId: 7, slot: 0) == false)
+    }
+
+    /// Undo Save brings the old bytes back, so their mark has to come back too.
+    @Test func undoSaveRestoresTheForeignMarkWithTheBytes() throws {
+        let (store, _) = makeStore()
+        try store.writeState(romId: 7, slot: 0, data: Data([0x01]))
+        try store.markStateFromOtherEmulator(romId: 7, slot: 0)
+
+        try store.backupSlotForUndoSave(romId: 7, slot: 0)
+        try store.writeState(romId: 7, slot: 0, data: Data([0x02]))
+        _ = try store.restoreSlotFromUndoSave(romId: 7, slot: 0)
+
+        #expect(try store.readState(romId: 7, slot: 0) == Data([0x01]))
+        #expect(store.isStateFromOtherEmulator(romId: 7, slot: 0) == true)
+    }
+
+    @Test func undoSaveOfAnOwnStateLeavesItUnmarked() throws {
+        let (store, _) = makeStore()
+        try store.writeState(romId: 7, slot: 0, data: Data([0x01]))
+
+        try store.backupSlotForUndoSave(romId: 7, slot: 0)
+        try store.writeState(romId: 7, slot: 0, data: Data([0x02]))
+        try store.markStateFromOtherEmulator(romId: 7, slot: 0)
+        _ = try store.restoreSlotFromUndoSave(romId: 7, slot: 0)
+
+        #expect(store.isStateFromOtherEmulator(romId: 7, slot: 0) == false)
+    }
+
+    @Test func deletingAStateClearsTheForeignMark() throws {
+        let (store, _) = makeStore()
+        try store.writeState(romId: 7, slot: 0, data: Data([0x01]))
+        try store.markStateFromOtherEmulator(romId: 7, slot: 0)
+
+        try store.deleteState(romId: 7, slot: 0)
+
+        #expect(store.isStateFromOtherEmulator(romId: 7, slot: 0) == false)
+    }
+
+    @Test func theForeignMarkIsNotListedAsAState() throws {
+        let (store, _) = makeStore()
+        try store.writeState(romId: 7, slot: 0, data: Data([0x01]))
+        try store.markStateFromOtherEmulator(romId: 7, slot: 0)
+
+        #expect(try store.listStates(romId: 7).map(\.slot) == [0])
+    }
 }

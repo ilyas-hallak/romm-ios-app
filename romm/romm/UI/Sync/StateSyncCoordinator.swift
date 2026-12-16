@@ -7,7 +7,7 @@ import Foundation
 ///
 /// Not a UseCase: it composes several of them, and a UseCase may not call
 /// another one. Lives at the same Session/UI-sync layer as the two callers.
-final class StateSyncCoordinator {
+final class StateSyncCoordinator: PStateSyncCoordinator {
     enum Mode {
         /// Before-launch pull: never uploads, only ever brings local state up
         /// to date from the server.
@@ -25,7 +25,21 @@ final class StateSyncCoordinator {
         /// Content was identical on both sides; only the baseline was
         /// refreshed, nothing was transferred.
         case recordedBaseline
+        /// RomM 5.5+ refuses to change a state a sync channel holds (409).
+        /// Unlike saves there is no way to add a new version next to it yet.
+        case heldBySyncChannel
+        /// RomM 5.5+ stored the push as a branch: the channel moved while it
+        /// was in flight. Nothing was overwritten, the next sync decides again.
+        case keptAsBranch
         case failed(String)
+    }
+
+    static var heldBySyncChannelReason: String {
+        String(localized: "Save state not synced, RomM's save sync holds it, for example after playing in the web player.")
+    }
+
+    static var keptAsBranchReason: String {
+        String(localized: "Save state kept as a separate version on RomM, another device saved this game at the same time.")
     }
 
     /// Read-only summary of where a ROM's states stand, for a status row.
@@ -63,7 +77,7 @@ final class StateSyncCoordinator {
     }
 
     /// Syncs every slot this device or the server holds something for, for one ROM.
-    func syncStates(romId: Int, mode: Mode) async -> [SlotOutcome] {
+    func syncStates(romId: Int, mode: Mode, emulator: String? = nil) async -> [SlotOutcome] {
         let localEntries = (try? saveStore.listStates(romId: romId)) ?? []
         let localSlots = Set(localEntries.map(\.slot))
 
@@ -80,7 +94,7 @@ final class StateSyncCoordinator {
 
         var outcomes: [SlotOutcome] = []
         for slot in slots {
-            outcomes.append(await syncSlot(romId: romId, slot: slot, server: serverBySlot[slot], mode: mode, emulator: nil))
+            outcomes.append(await syncSlot(romId: romId, slot: slot, server: serverBySlot[slot], mode: mode, emulator: emulator))
         }
         return outcomes
     }
@@ -141,6 +155,7 @@ final class StateSyncCoordinator {
 
     private func syncSlot(romId: Int, slot: Int, server: StateSchema?, mode: Mode, emulator: String?) async -> SlotOutcome {
         let inputs = slotInputs(romId: romId, slot: slot, server: server)
+        backfillProvenanceIfNeeded(romId: romId, slot: slot, server: server, inputs: inputs)
 
         switch StateSyncDecision.decideFirstStep(local: inputs.local, server: inputs.serverInfo, baseline: inputs.baseline) {
         case .nothing:
@@ -233,6 +248,7 @@ final class StateSyncCoordinator {
             return .skipped
         case .recordBaselineOnly:
             recordBaseline(romId: romId, slot: slot, server: server, contentHash: serverHash)
+            markIfFromOtherEmulator(romId: romId, slot: slot, server: server)
             return .recordedBaseline
         case .upload:
             guard mode != .pullOnly else { return .skipped }
@@ -272,6 +288,11 @@ final class StateSyncCoordinator {
                 )
             }
             recordBaseline(romId: romId, slot: slot, server: result, contentHash: SaveContentHash.of(data))
+        } catch APIClientError.conflict where existing != nil {
+            // A new row under the same name gets the same 409, and one under
+            // another name would sit outside the channel, so this needs the snapshot path (RomM 5.5+).
+            logger.warning("ROM \(romId) slot \(slot): state \(existing?.id ?? 0) is held by a sync channel")
+            return .heldBySyncChannel
         } catch {
             return failed(romId, slot, "state upload failed (\(error.localizedDescription))")
         }
@@ -298,6 +319,7 @@ final class StateSyncCoordinator {
             // rather than left showing the wrong picture.
             try? saveStore.deleteThumbnail(romId: romId, slot: slot)
             recordBaseline(romId: romId, slot: slot, server: server, contentHash: SaveContentHash.of(data))
+            markIfFromOtherEmulator(romId: romId, slot: slot, server: server)
         } catch {
             return failed(romId, slot, "could not write downloaded state (\(error.localizedDescription))")
         }
@@ -311,5 +333,20 @@ final class StateSyncCoordinator {
     private func recordBaseline(romId: Int, slot: Int, server: StateSchema, contentHash: String) {
         let baseline = StateSyncBaseline(serverId: server.id, serverUpdatedAt: server.updatedAt, contentHash: contentHash)
         try? saveStore.writeStateBaseline(romId: romId, slot: slot, baseline: baseline)
+    }
+
+    /// Call right after the slot's bytes were taken from `server`.
+    private func markIfFromOtherEmulator(romId: Int, slot: Int, server: StateSchema) {
+        guard StateSlots.isFromOtherEmulator(fileName: server.fileName, emulator: server.emulator) else { return }
+        try? saveStore.markStateFromOtherEmulator(romId: romId, slot: slot)
+    }
+
+    /// Slots pulled before the mark existed carry none. While the local bytes
+    /// still match what was taken from this server row, they are that row's.
+    private func backfillProvenanceIfNeeded(romId: Int, slot: Int, server: StateSchema?, inputs: SlotInputs) {
+        guard let server, let baseline = inputs.baseline, baseline.serverId == server.id,
+              inputs.local?.contentHash == baseline.contentHash,
+              !saveStore.isStateFromOtherEmulator(romId: romId, slot: slot) else { return }
+        markIfFromOtherEmulator(romId: romId, slot: slot, server: server)
     }
 }

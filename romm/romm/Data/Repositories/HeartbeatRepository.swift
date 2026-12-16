@@ -13,8 +13,8 @@ class HeartbeatRepository: PHeartbeatRepository {
     // MARK: - Constants
 
     let minSupportedServerVersion = "4.1.0"
-    // Only major.minor counts for the upper bound, so every 5.4.x is supported.
-    let maxSupportedServerVersion = "5.4.1"
+    // Only major.minor counts for the upper bound, so every 5.5.x is supported.
+    let maxSupportedServerVersion = "5.5.2"
     let versionCheckThrottleSeconds: TimeInterval = 30
 
     // MARK: - UserDefaults Keys
@@ -82,11 +82,7 @@ class HeartbeatRepository: PHeartbeatRepository {
         let heartbeat = try await getHeartbeat()
         let serverVersion = heartbeat.version
 
-        // Check if version changed since last known
-        if let lastKnown = getLastKnownServerVersion(), lastKnown != serverVersion {
-            logger.warning("Server version changed from \(lastKnown) to \(serverVersion)")
-            throw HeartbeatError.serverVersionChanged(from: lastKnown, to: serverVersion)
-        }
+        try checkVersionChange(to: serverVersion)
 
         // Check if version is below minimum
         if ServerVersion.compare(serverVersion, minSupportedServerVersion) < 0 {
@@ -119,11 +115,7 @@ class HeartbeatRepository: PHeartbeatRepository {
         let heartbeat = try await getHeartbeat()
         let serverVersion = heartbeat.version
 
-        // Check if version changed since last known
-        if let lastKnown = getLastKnownServerVersion(), lastKnown != serverVersion {
-            logger.warning("Server version changed from \(lastKnown) to \(serverVersion)")
-            throw HeartbeatError.serverVersionChanged(from: lastKnown, to: serverVersion)
-        }
+        try checkVersionChange(to: serverVersion)
 
         // If user allowed incompatible versions, only check minimum (not maximum)
         if allowIncompatibleVersion {
@@ -164,6 +156,18 @@ class HeartbeatRepository: PHeartbeatRepository {
         logger.info("Server version check passed: \(serverVersion)")
 
         return heartbeat
+    }
+
+    /// A move to another supported version is just stored, only a move to an
+    /// unsupported one is worth asking the user about.
+    private func checkVersionChange(to serverVersion: String) throws {
+        guard let lastKnown = getLastKnownServerVersion(), lastKnown != serverVersion else { return }
+        guard !isVersionCompatible(serverVersion) else {
+            logger.info("Server updated from \(lastKnown) to supported \(serverVersion)")
+            return
+        }
+        logger.warning("Server version changed from \(lastKnown) to \(serverVersion)")
+        throw HeartbeatError.serverVersionChanged(from: lastKnown, to: serverVersion)
     }
 
     // MARK: - Storage

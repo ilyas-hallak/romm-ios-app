@@ -27,6 +27,7 @@ class StubRommAPIClient: PRommAPIClient {
     func getRomDetails(id: Int) async throws -> DetailedRomSchema { fatalError("getRomDetails not stubbed") }
     func getRoms( searchTerm: String?, platformId: Int?, limit: Int ) async throws -> CustomLimitOffsetPageSimpleRomSchema { fatalError("getRoms not stubbed") }
     func getRomsWithFilters( searchTerm: String?, platformId: Int?, collectionId: Int?, limit: Int, offset: Int?, withCharIndex: Bool?, orderBy: String?, orderDir: String?, filters: RomFilters ) async throws -> CustomLimitOffsetPageSimpleRomSchema { fatalError("getRomsWithFilters not stubbed") }
+    func getRoms(byIds romIds: [Int]) async throws -> CustomLimitOffsetPageSimpleRomSchema { fatalError("getRoms(byIds:) not stubbed") }
     func searchRomsWithOpenAPI(query: String) async throws -> CustomLimitOffsetPageSimpleRomSchema { fatalError("searchRomsWithOpenAPI not stubbed") }
     func getRecommendations(limit: Int) async throws -> [RecommendedRomSchema] { fatalError("getRecommendations not stubbed") }
     func getCollections(limit: Int?, offset: Int?) async throws -> [CollectionSchema] { fatalError("getCollections not stubbed") }
@@ -87,4 +88,6 @@ class StubRommAPIClient: PRommAPIClient {
     func getTasksStatus() async throws -> [TaskStatusSchema] { fatalError("getTasksStatus not stubbed") }
     func startLibraryScan(_ request: ScanStartRequest) async throws { fatalError("startLibraryScan not stubbed") }
     func completeSyncSession(sessionId: String, operationsCompleted: Int, operationsFailed: Int) async throws { fatalError("completeSyncSession not stubbed") }
+    func getSaveChannels(romFileIds: [Int], deviceId: String?) async throws -> [ChannelSchema] { fatalError("getSaveChannels not stubbed") }
+    func pushSnapshot(manifest: SnapshotManifest, parts: [SnapshotStatePart], deviceId: String?) async throws -> SnapshotPushResult { fatalError("pushSnapshot not stubbed") }
 }

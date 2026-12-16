@@ -13,6 +13,7 @@ final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloud
         static let lastRunDownloaded = "cloud_save_sync_last_run_downloaded"
         static let lastRunConflicts = "cloud_save_sync_last_run_conflicts"
         static let lastRunFailed = "cloud_save_sync_last_run_failed"
+        static let lastRunFailureReason = "cloud_save_sync_last_run_failure_reason"
     }
 
     @Published var isEnabled: Bool {
@@ -50,6 +51,7 @@ final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloud
         userDefaults.set(outcome.downloaded, forKey: Keys.lastRunDownloaded)
         userDefaults.set(outcome.conflicts, forKey: Keys.lastRunConflicts)
         userDefaults.set(outcome.failed, forKey: Keys.lastRunFailed)
+        userDefaults.set(outcome.failureReason, forKey: Keys.lastRunFailureReason)
     }
 
     func lastRun() -> SaveSyncOutcome? {
@@ -62,7 +64,8 @@ final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloud
             uploaded: userDefaults.integer(forKey: Keys.lastRunUploaded),
             downloaded: userDefaults.integer(forKey: Keys.lastRunDownloaded),
             conflicts: userDefaults.integer(forKey: Keys.lastRunConflicts),
-            failed: userDefaults.integer(forKey: Keys.lastRunFailed)
+            failed: userDefaults.integer(forKey: Keys.lastRunFailed),
+            failureReason: userDefaults.string(forKey: Keys.lastRunFailureReason)
         )
     }
 }

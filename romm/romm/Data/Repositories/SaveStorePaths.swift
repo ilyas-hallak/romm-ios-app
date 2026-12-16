@@ -37,12 +37,20 @@ enum SaveStorePaths {
         statesDir(root: root, romId: romId).appendingPathComponent("\(slot).baseline.json")
     }
 
+    static func foreignMarkerURL(root: URL, romId: Int, slot: Int) -> URL {
+        statesDir(root: root, romId: romId).appendingPathComponent("\(slot).foreign")
+    }
+
     static func undoSaveStateURL(root: URL, romId: Int, slot: Int) -> URL {
         statesDir(root: root, romId: romId).appendingPathComponent("\(slot).dltastate.undo")
     }
 
     static func undoSaveThumbURL(root: URL, romId: Int, slot: Int) -> URL {
         statesDir(root: root, romId: romId).appendingPathComponent("\(slot).png.undo")
+    }
+
+    static func undoSaveForeignMarkerURL(root: URL, romId: Int, slot: Int) -> URL {
+        statesDir(root: root, romId: romId).appendingPathComponent("\(slot).foreign.undo")
     }
 
     static func undoLoadStateURL(root: URL, romId: Int) -> URL {

@@ -53,6 +53,9 @@ protocol PRommAPIClient {
         filters: RomFilters
     ) async throws -> CustomLimitOffsetPageSimpleRomSchema
 
+    /// Bulk `rom_user` lookup for an exact set of ROM ids.
+    func getRoms(byIds romIds: [Int]) async throws -> CustomLimitOffsetPageSimpleRomSchema
+
     // ROM Search API Wrapper methods
     func searchRomsWithOpenAPI(query: String) async throws -> CustomLimitOffsetPageSimpleRomSchema
 
@@ -129,6 +132,10 @@ protocol PRommAPIClient {
     func registerDevice(_ body: DeviceRegisterRequest) async throws -> DeviceSchema
     func negotiateSync(_ body: SyncNegotiateRequest) async throws -> SyncNegotiateResponse
     func completeSyncSession(sessionId: String, operationsCompleted: Int, operationsFailed: Int) async throws
+
+    // Snapshot sync (RomM 5.5+)
+    func getSaveChannels(romFileIds: [Int], deviceId: String?) async throws -> [ChannelSchema]
+    func pushSnapshot(manifest: SnapshotManifest, parts: [SnapshotStatePart], deviceId: String?) async throws -> SnapshotPushResult
 
     // ROM upload (RomM 4.8.0+, chunked)
     func startRomUpload(platformId: Int, fileName: String, fileSize: Int64, totalChunks: Int) async throws -> String

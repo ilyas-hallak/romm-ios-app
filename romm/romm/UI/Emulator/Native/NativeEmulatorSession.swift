@@ -249,8 +249,14 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     /// Reports whether the on-screen touch controls are currently hidden, so the
     /// SwiftUI layer can show a standalone menu button in their place.
     var onControlsHiddenChanged: ((Bool) -> Void)?
+    /// Called with a user-facing message when the resume slot can't be loaded.
+    var onResumeFailed: ((String) -> Void)?
 
     private(set) var isFastForwarding = false
+
+    private lazy var teardown = EmulatorCoreTeardown { [logger] timeout in
+        logger.error("Core still stopping after \(timeout) s, left running in the background")
+    }
 
     /// Tokens of the audio session observers, kept so `stop()` can remove them:
     /// block-based observers are not covered by `removeObserver(self)`.
@@ -402,6 +408,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
                 try await self.loadState(slot: slot)
             } catch {
                 self.logger.error("Resume from slot \(slot) failed: \(error.localizedDescription)")
+                self.onResumeFailed?("Couldn't resume from slot \(slot). \(error.localizedDescription)")
             }
             self.viewController.resumeEmulation()
         }
@@ -412,7 +419,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         viewController.pauseEmulation()
         // A pause is often the last thing that runs: iOS can end a backgrounded
         // app without `stop()` ever being called.
-        flushBattery(pushesUnchanged: false)
+        flushBattery()
     }
     func resume() {
         guard phase == .running else { return }
@@ -427,13 +434,11 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     }
 
     func stop() {
+        // Before `start()` has staged the battery there is nothing of the
+        // user's to push, the core holds at most the file it booted from.
+        let pushesBattery = phase == .running
         phase = .stopped
         setFastForwarding(false)
-        // Pause the render thread before flushing battery — DeltaCore expects
-        // the emulator to be paused around save(), otherwise the save can race
-        // with an in-flight frame and crash.
-        viewController.pauseEmulation()
-        flushBattery(pushesUnchanged: true)
         SecondControllerManager.shared.setInput(nil)
         detachExternalControllers()
         // Before `core.stop()`: the core must not be torn down while a view of
@@ -446,7 +451,17 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
             NotificationCenter.default.removeObserver(observer)
         }
         audioObservers.removeAll()
-        emulatorCore?.stop()
+        guard let core = emulatorCore else { return }
+        // The pause goes through DeltaCore's own queue, so a pause it queued in
+        // `viewDidDisappear` cannot slip in after `stop()` and wait for a frame
+        // forever. Capturing `self` keeps the session and its core alive until then.
+        teardown.run({ [viewController] in
+            viewController.pauseEmulation()
+            core.stop()
+        }, then: {
+            guard pushesBattery else { return }
+            self.pushBatteryAfterStop()
+        })
     }
 
     // MARK: - Audio recovery
@@ -749,7 +764,8 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
 
     func loadState(slot: Int) async throws {
         guard let core = emulatorCore else { return }
-        guard let data = try saveStates.readState(romId: romId, slot: slot) else { return }
+        let appGameType = DeltaGameType(gameTypeIdentifier: gameType.rawValue)
+        guard let data = try saveStates.readStateForLoading(romId: romId, slot: slot, gameType: appGameType) else { return }
         try await captureUndoLoadSnapshot(core: core)
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("state-\(UUID().uuidString).dltastate")
@@ -872,14 +888,20 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         return nil
     }
 
-    /// - Parameter pushesUnchanged: Also push a save the store already had. Done
-    ///   on quit, so a push that failed earlier, offline for example, gets retried.
-    private func flushBattery(pushesUnchanged: Bool) {
+    /// The core already wrote the battery while stopping, so this only collects
+    /// it. Also pushes a save the store already had, so a push that failed
+    /// earlier, offline for example, gets retried.
+    private func pushBatteryAfterStop() {
+        guard let battery = batteryFile.collect() else { return }
+        cloudSync?.pushBattery(data: battery.data)
+    }
+
+    private func flushBattery() {
         // If the view disappears before startEmulation() runs, the core is still
         // .stopped and save() dereferences NULL (EXC_BAD_ACCESS in N64/GPGX).
         guard let core = emulatorCore, core.state != .stopped else { return }
         core.save()
-        guard let battery = batteryFile.collect(), battery.isNew || pushesUnchanged else { return }
+        guard let battery = batteryFile.collect(), battery.isNew else { return }
         cloudSync?.pushBattery(data: battery.data)
     }
 }

@@ -74,6 +74,7 @@ private final class NoOpRomsRepository: PRomsRepository, @unchecked Sendable {
         fatalError("not used in these tests")
     }
     func getRomDetails(id: Int) async throws -> RomDetails { fatalError("not used in these tests") }
+    func getRoms(byIds romIds: [Int]) async throws -> [Rom] { fatalError("not used in these tests") }
     func toggleRomFavorite(romId: Int, isFavorite: Bool) async throws { fatalError("not used in these tests") }
     func isRomFavorite(romId: Int) async throws -> Bool { fatalError("not used in these tests") }
     func updateLastPlayed(romId: Int) async throws { lastPlayedRomIds.append(romId) }
@@ -88,7 +89,8 @@ struct ExternalPlayCoordinatorTests {
     private func makeCoordinator(
         localROMs: PLocalROMRepository,
         handoffStore: FakeHandoffStore,
-        launcher: FakeExternalAppLauncher
+        launcher: FakeExternalAppLauncher,
+        onPlayed: @escaping @MainActor (Int) -> Void = { _ in }
     ) -> ExternalPlayCoordinator {
         let factory = MockDependencyFactory(
             romsRepository: NoOpRomsRepository(),
@@ -96,24 +98,9 @@ struct ExternalPlayCoordinatorTests {
             externalEmulatorHandoffStore: handoffStore,
             externalAppLauncher: launcher
         )
-        let coordinator = ExternalPlayCoordinator(factory: factory)
+        let coordinator = ExternalPlayCoordinator(factory: factory, onPlayed: onPlayed)
         coordinator.overrideTarget(.external(.manicEmu))
         return coordinator
-    }
-
-    /// Polls an observable condition instead of sleeping a fixed amount, since
-    /// `confirmAlreadyInTarget()`/`copyToTargetAgain()` finish their work on a
-    /// detached `Task` the test cannot await directly. Bounded, so a regression
-    /// that never flips the condition fails the test instead of hanging it.
-    private func waitUntil(
-        timeout: TimeInterval = 2,
-        _ condition: () -> Bool
-    ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() && Date() < deadline {
-            await Task.yield()
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
     }
 
     // MARK: - play()
@@ -155,7 +142,8 @@ struct ExternalPlayCoordinatorTests {
 
     // MARK: - confirmAlreadyInTarget()
 
-    @Test func confirmAlreadyInTargetWithASuccessfulLaunchMarksHandedOffAndLaunches() async {
+    @Test(.timeLimit(.minutes(1)))
+    func confirmAlreadyInTargetWithASuccessfulLaunchMarksHandedOffAndLaunches() async {
         let localROMs = FakeLocalROMs()
         localROMs.addROM(id: 1)
         let handoffStore = FakeHandoffStore()
@@ -163,36 +151,44 @@ struct ExternalPlayCoordinatorTests {
         handoffStore.cacheGameIdentifier("manic-id-1", romId: 1, kind: .manicGameID)
         let launcher = FakeExternalAppLauncher()
         launcher.launchResult = true
-        let coordinator = makeCoordinator(localROMs: localROMs, handoffStore: handoffStore, launcher: launcher)
+        var playedRomIds: [Int] = []
+        let coordinator = makeCoordinator(
+            localROMs: localROMs, handoffStore: handoffStore, launcher: launcher,
+            onPlayed: { playedRomIds.append($0) }
+        )
         coordinator.relaunchConfirmation = PasteboardRelaunchConfirmation(
             romId: 1, targetID: .manicEmu, appName: "Manic EMU"
         )
 
-        coordinator.confirmAlreadyInTarget()
+        let launch = coordinator.confirmAlreadyInTarget()
 
         #expect(coordinator.relaunchConfirmation == nil)
         #expect(handoffStore.handedOff.contains(1))
-        await waitUntil { !coordinator.isLaunching }
+        await launch?.value
         #expect(launcher.launchedGameIdentifiers == ["manic-id-1"])
         #expect(launcher.launchedPlatformSlugs == ["gba"])
+        #expect(playedRomIds == [1])
         #expect(coordinator.errorMessage == nil)
         #expect(coordinator.pasteboardHandoff == nil)
     }
 
-    @Test func confirmAlreadyInTargetWithARejectedLaunchForgetsAndHandsOverAgain() async {
+    @Test(.timeLimit(.minutes(1)))
+    func confirmAlreadyInTargetWithARejectedLaunchForgetsAndHandsOverAgain() async {
         let localROMs = FakeLocalROMs()
         _ = localROMs.addRealGBARom(id: 2)
         let handoffStore = FakeHandoffStore()
         let launcher = FakeExternalAppLauncher()
         launcher.launchResult = false
-        let coordinator = makeCoordinator(localROMs: localROMs, handoffStore: handoffStore, launcher: launcher)
+        var playedRomIds: [Int] = []
+        let coordinator = makeCoordinator(
+            localROMs: localROMs, handoffStore: handoffStore, launcher: launcher,
+            onPlayed: { playedRomIds.append($0) }
+        )
         coordinator.relaunchConfirmation = PasteboardRelaunchConfirmation(
             romId: 2, targetID: .manicEmu, appName: "Manic EMU"
         )
 
-        coordinator.confirmAlreadyInTarget()
-
-        await waitUntil { coordinator.pasteboardHandoff != nil }
+        await coordinator.confirmAlreadyInTarget()?.value
         // The failed deep link forgets the old handoff before starting a new
         // one, so the ROM ends up not handed off but copied to the pasteboard
         // again, which is the observable shape of "a new handover started".
@@ -200,6 +196,7 @@ struct ExternalPlayCoordinatorTests {
         #expect(handoffStore.handedOff.contains(2) == false)
         #expect(handoffStore.pasteboardCopied.contains(2))
         #expect(coordinator.pasteboardHandoff != nil)
+        #expect(playedRomIds.isEmpty)
         #expect(coordinator.errorMessage == nil)
     }
 
@@ -292,13 +289,13 @@ struct ExternalPlayCoordinatorTests {
         #expect(coordinator.openInItem == nil)
     }
 
-    @Test func continueAfterHandoffIntroRemembersItAndOpensTheMenu() async {
+    @Test(.timeLimit(.minutes(1)))
+    func continueAfterHandoffIntroRemembersItAndOpensTheMenu() async {
         let handoffStore = FakeHandoffStore()
         let (coordinator, rom) = makeRetroArchCoordinator(handoffStore: handoffStore)
         _ = await coordinator.play(romId: rom.id)
 
-        coordinator.continueAfterHandoffIntro()
-        await waitUntil { coordinator.openInItem != nil }
+        await coordinator.continueAfterHandoffIntro()?.value
 
         #expect(coordinator.handoffIntro == nil)
         #expect(coordinator.openInItem != nil)

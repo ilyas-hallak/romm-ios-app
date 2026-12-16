@@ -16,9 +16,16 @@ private final class FakeRecordSyncUseCase: PRecordSyncUseCase, @unchecked Sendab
     }
 }
 
+private final class FakeRecordSaveSyncRunUseCase: PRecordSaveSyncRunUseCase, @unchecked Sendable {
+    private(set) var outcomes: [SaveSyncOutcome] = []
+    func execute(_ outcome: SaveSyncOutcome) { outcomes.append(outcome) }
+}
+
 private final class FakeSyncDeviceRepository: PSyncDeviceRepository, @unchecked Sendable {
     var deviceIdToReturn: String?
+    var snapshotSyncAvailableToReturn = false
     func syncAPIAvailability() async -> SyncAPIAvailability { .available }
+    func snapshotSyncAvailable() async -> Bool { snapshotSyncAvailableToReturn }
     func deviceId() async -> String? { deviceIdToReturn }
     func forgetDevice() { deviceIdToReturn = nil }
     func completeSyncSession(sessionId: String, operationsCompleted: Int, operationsFailed: Int) async throws {}
@@ -122,8 +129,8 @@ private final class FakeUpdateSaveUseCase: PUpdateSaveUseCase, @unchecked Sendab
     private(set) var calls: [(id: Int, emulator: String?, deviceId: String?, fileName: String, fileData: Data)] = []
 
     func execute(id: Int, emulator: String?, deviceId: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> SaveSchema {
-        if let error { throw error }
         calls.append((id, emulator, deviceId, fileName, fileData))
+        if let error { throw error }
         return FakeListServerSavesUseCase.makeSchema(id: id, romId: 0, fileName: fileName)
     }
 }
@@ -193,6 +200,43 @@ private final class UnusedUpdateStateUseCase: PUpdateStateUseCase, @unchecked Se
     }
 }
 
+/// Records how many slot pushes overlap, each one taking a moment.
+private final class OverlapRecordingStateSync: PStateSyncCoordinator, @unchecked Sendable {
+    private(set) var finishedSlots: [Int] = []
+    private(set) var maxInFlight = 0
+    private var inFlight = 0
+
+    func syncStates(romId: Int, mode: StateSyncCoordinator.Mode, emulator: String?) async -> [StateSyncCoordinator.SlotOutcome] { [] }
+
+    func syncSlot(romId: Int, slot: Int, emulator: String?) async -> StateSyncCoordinator.SlotOutcome {
+        inFlight += 1
+        maxInFlight = max(maxInFlight, inFlight)
+        try? await Task.sleep(for: .milliseconds(50))
+        inFlight -= 1
+        finishedSlots.append(slot)
+        return .skipped
+    }
+
+    func statusSummary(romId: Int) async -> StateSyncCoordinator.StateSyncStatus { .inSync }
+}
+
+/// A state sync coordinator that always reports the same fixed outcome.
+private final class FixedOutcomeStateSync: PStateSyncCoordinator, @unchecked Sendable {
+    let outcome: StateSyncCoordinator.SlotOutcome
+    init(outcome: StateSyncCoordinator.SlotOutcome) { self.outcome = outcome }
+
+    func syncStates(romId: Int, mode: StateSyncCoordinator.Mode, emulator: String?) async -> [StateSyncCoordinator.SlotOutcome] { [] }
+    func syncSlot(romId: Int, slot: Int, emulator: String?) async -> StateSyncCoordinator.SlotOutcome { outcome }
+    func statusSummary(romId: Int) async -> StateSyncCoordinator.StateSyncStatus { .inSync }
+}
+
+/// What RomM 5.5 answers for a state a sync channel holds.
+private final class ChannelHeldUpdateStateUseCase: PUpdateStateUseCase, @unchecked Sendable {
+    func execute(id: Int, emulator: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> StateSchema {
+        throw APIClientError.conflict("belongs to a sync channel")
+    }
+}
+
 // MARK: - Tests
 
 @MainActor
@@ -221,6 +265,7 @@ struct CloudSaveSyncServiceTests {
         let listStates = FakeListServerStatesUseCase()
         let downloadState = FakeDownloadStateUseCase()
         let recordSync = FakeRecordSyncUseCase()
+        let recordRun = FakeRecordSaveSyncRunUseCase()
         let syncDevice = FakeSyncDeviceRepository()
     }
 
@@ -229,7 +274,9 @@ struct CloudSaveSyncServiceTests {
         fakes: Fakes,
         config: CloudSaveSyncService.Config,
         settings: FakeCloudSaveSyncSettings = FakeCloudSaveSyncSettings(),
-        apiClient: PRommAPIClient = NegotiateFailingAPIClient()
+        apiClient: PRommAPIClient = NegotiateFailingAPIClient(),
+        updateState: PUpdateStateUseCase = UnusedUpdateStateUseCase(),
+        stateSync: PStateSyncCoordinator? = nil
     ) -> CloudSaveSyncService {
         CloudSaveSyncService(
             config: config,
@@ -241,13 +288,31 @@ struct CloudSaveSyncServiceTests {
             confirmSaveDownloadUseCase: fakes.confirmDownload,
             listStatesUseCase: fakes.listStates,
             uploadStateUseCase: UnusedUploadStateUseCase(),
-            updateStateUseCase: UnusedUpdateStateUseCase(),
+            updateStateUseCase: updateState,
             downloadStateUseCase: fakes.downloadState,
+            stateSyncCoordinator: stateSync,
             settings: settings,
             recordSyncUseCase: fakes.recordSync,
+            recordRunUseCase: fakes.recordRun,
             apiClient: apiClient,
             syncDevice: fakes.syncDevice
         )
+    }
+
+    /// Two slots saved seconds apart must not build on the same snapshot,
+    /// or the second push comes back as a branch.
+    @Test func statePushesRunOneAfterAnother() async throws {
+        let stateSync = OverlapRecordingStateSync()
+        let service = makeService(store: makeStore(), fakes: Fakes(), config: makeConfig(), stateSync: stateSync)
+
+        service.pushState(slot: 0)
+        service.pushState(slot: 1)
+        for _ in 0..<100 where stateSync.finishedSlots.count < 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        #expect(stateSync.finishedSlots == [0, 1])
+        #expect(stateSync.maxInFlight == 1)
     }
 
     // MARK: - Pull battery + download confirmation
@@ -476,6 +541,160 @@ struct CloudSaveSyncServiceTests {
         await service.pushBatteryAsync(data: Data([0xAA]))
 
         #expect(fakes.recordSync.calls.isEmpty)
+        #expect(fakes.recordRun.outcomes.map(\.conflicts) == [1])
+    }
+
+    // MARK: - Push battery, RomM 5.5 sync channels
+
+    /// RomM 5.5 freezes a row a sync channel holds and answers its PUT with
+    /// 409. The push then adds a new version, still guarded, no overwrite.
+    @Test func pushUploadsANewVersionWhenTheRowIsHeldBySyncChannel() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        let (service, _) = await makeServiceAfterPull(id: 42, fakes: fakes, store: store)
+        fakes.updateSave.error = APIClientError.conflict("belongs to a sync channel")
+
+        await service.pushBatteryAsync(data: Data([0xAA]))
+
+        #expect(fakes.updateSave.calls.map(\.id) == [42])
+        #expect(fakes.uploadSave.calls.count == 1)
+        #expect(fakes.uploadSave.calls.first?.slot == SaveSlot.battery)
+        #expect(fakes.uploadSave.calls.first?.deviceId == "device-1")
+        #expect(fakes.uploadSave.calls.first?.overwrite == nil)
+        #expect(fakes.recordRun.outcomes.map(\.uploaded) == [1])
+        #expect(fakes.recordRun.outcomes.map(\.failed) == [0])
+    }
+
+    /// The negotiated push reaches the same fallback when it names a held row.
+    @Test func negotiatedPushUploadsANewVersionWhenTheRowIsHeldBySyncChannel() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+        fakes.updateSave.error = APIClientError.conflict("belongs to a sync channel")
+        let client = NegotiateStubAPIClient(response: makeNegotiateResponse(operations: [
+            negotiateOperationJSON(action: .upload, romId: 1, fileName: "battery.sav", saveId: 77)
+        ]))
+
+        let service = makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: client)
+        await service.pushBatteryAsync(data: Data([0xAA]))
+
+        #expect(fakes.updateSave.calls.map(\.id) == [77])
+        #expect(fakes.uploadSave.calls.count == 1)
+        #expect(fakes.uploadSave.calls.first?.overwrite == nil)
+    }
+
+    /// A failed push shows in the sync status, the next good one clears it.
+    @Test func aSuccessfulPushReplacesAFailedOneInTheSyncStatus() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        let (service, _) = await makeServiceAfterPull(id: 42, fakes: fakes, store: store)
+        fakes.updateSave.error = APIClientError.invalidResponse(500, "boom")
+        await service.pushBatteryAsync(data: Data([0xAA]))
+        fakes.updateSave.error = nil
+
+        await service.pushBatteryAsync(data: Data([0xBB]))
+
+        #expect(fakes.recordRun.outcomes.map(\.failed) == [1, 0])
+        #expect(SaveSyncStatus(run: try #require(fakes.recordRun.outcomes.last)) == .synced(at: fakes.recordRun.outcomes.last?.date))
+    }
+
+    /// A conflict negotiate reports up front shows the same way as a 409.
+    @Test func aNegotiatedConflictShowsInTheSyncStatus() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+        let client = NegotiateStubAPIClient(response: makeNegotiateResponse(operations: [
+            negotiateOperationJSON(action: .conflict, romId: 1, fileName: "battery.sav", saveId: 77)
+        ]))
+
+        let service = makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: client)
+        await service.pushBatteryAsync(data: Data([0xAA]))
+
+        #expect(fakes.recordRun.outcomes.map(\.conflicts) == [1])
+    }
+
+    /// The new version becomes the row the next push targets.
+    @Test func pushTargetsTheNewVersionAfterTheFallback() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        let (service, _) = await makeServiceAfterPull(id: 42, fakes: fakes, store: store)
+        fakes.updateSave.error = APIClientError.conflict("belongs to a sync channel")
+        await service.pushBatteryAsync(data: Data([0xAA]))
+        #expect(fakes.uploadSave.calls.count == 1)
+        let newId = 501
+        fakes.listSaves.savesByRomId[1] = [
+            FakeListServerSavesUseCase.makeSchema(id: newId, romId: 1, fileName: "battery.sav", updatedAt: .distantPast)
+        ]
+        fakes.updateSave.error = nil
+
+        await service.pushBatteryAsync(data: Data([0xBB]))
+
+        #expect(fakes.updateSave.calls.map(\.id) == [42, newId])
+    }
+
+    /// When the new version is refused too, the slot really moved on: that
+    /// stays a conflict and shows up in the sync status.
+    @Test func pushReportsAConflictWhenTheNewVersionIsRefusedToo() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        let (service, _) = await makeServiceAfterPull(id: 42, fakes: fakes, store: store)
+        fakes.updateSave.error = APIClientError.conflict("belongs to a sync channel")
+        fakes.uploadSave.error = APIClientError.conflict("slot has a newer save")
+
+        await service.pushBatteryAsync(data: Data([0xAA]))
+
+        #expect(fakes.recordRun.outcomes.map(\.conflicts) == [1])
+        #expect(fakes.recordRun.outcomes.map(\.failed) == [0])
+    }
+
+    /// A state push the server refuses for a sync channel must not fail
+    /// silently: the sync status says why.
+    @Test func statePushHeldBySyncChannelShowsInTheSyncStatus() async throws {
+        let store = makeStore()
+        let serverTime = Date(timeIntervalSince1970: 1_700_000_000)
+        try store.writeStateBaseline(romId: 1, slot: 0, baseline: StateSyncBaseline(
+            serverId: 30, serverUpdatedAt: serverTime, contentHash: SaveContentHash.of(Data([0x01]))
+        ))
+        try store.writeState(romId: 1, slot: 0, data: Data([0x02]))
+        let fakes = Fakes()
+        fakes.listStates.statesByRomId[1] = [
+            FakeListServerStatesUseCase.makeSchema(id: 30, romId: 1, fileName: "slot0.state", updatedAt: serverTime)
+        ]
+        let service = makeService(
+            store: store, fakes: fakes, config: makeConfig(), updateState: ChannelHeldUpdateStateUseCase()
+        )
+
+        await service.pushStateAsync(slot: 0)
+
+        #expect(fakes.recordRun.outcomes.map(\.failureReason) == [StateSyncCoordinator.heldBySyncChannelReason])
+        #expect(SaveSyncStatus(run: try #require(fakes.recordRun.outcomes.first))
+            == .failed(reason: StateSyncCoordinator.heldBySyncChannelReason))
+    }
+
+    /// A snapshot kept as a branch is not a failure to fix, but the sync
+    /// status still has to say the channel moved on.
+    @Test func statePushKeptAsBranchShowsInTheSyncStatus() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        let stateSync = FixedOutcomeStateSync(outcome: .keptAsBranch)
+        let service = makeService(store: store, fakes: fakes, config: makeConfig(), stateSync: stateSync)
+
+        await service.pushStateAsync(slot: 0)
+
+        #expect(fakes.recordRun.outcomes.map(\.failureReason) == [StateSyncCoordinator.keptAsBranchReason])
+    }
+
+    /// Any other error on the update is not a channel hold, so no new version.
+    @Test func pushDoesNotFallBackOnOtherErrors() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        let (service, _) = await makeServiceAfterPull(id: 42, fakes: fakes, store: store)
+        fakes.updateSave.error = APIClientError.invalidResponse(500, "boom")
+
+        await service.pushBatteryAsync(data: Data([0xAA]))
+
+        #expect(fakes.uploadSave.calls.isEmpty)
+        #expect(fakes.recordRun.outcomes.map(\.failed) == [1])
     }
 
     /// Replacing a row in place has no conflict guard of its own, so a push
