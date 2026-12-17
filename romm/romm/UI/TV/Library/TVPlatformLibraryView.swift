@@ -25,15 +25,15 @@ struct TVPlatformLibraryView: View {
             VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {
                 header
 
-                if viewModel.isLoading && viewModel.roms.isEmpty {
+                if viewModel.isLoading && viewModel.visibleRoms.isEmpty {
                     ProgressView().padding(.top, 60)
-                } else if let errorMessage = viewModel.errorMessage, viewModel.roms.isEmpty {
+                } else if let errorMessage = viewModel.errorMessage, viewModel.visibleRoms.isEmpty {
                     Text(errorMessage).foregroundStyle(.secondary).padding(.top, 60)
-                } else if viewModel.roms.isEmpty {
+                } else if viewModel.visibleRoms.isEmpty {
                     emptyState
                 } else {
                     LazyVGrid(columns: columns, spacing: RommSpacing.cardSpacing) {
-                        ForEach(viewModel.roms) { rom in
+                        ForEach(viewModel.visibleRoms) { rom in
                             NavigationLink {
                                 TVRomDetailView(
                                     viewModel: TVRomDetailViewModel(
@@ -84,8 +84,7 @@ struct TVPlatformLibraryView: View {
         }
     }
 
-    /// Mosaic backdrop, logo and count, in place of a plain title. Room is left for the
-    /// sort/filter control from #336, not built yet.
+    /// Mosaic backdrop, logo and count, in place of a plain title.
     ///
     /// The mosaic and its dimming sit in `.background()`, with the caption as the primary
     /// content: a Kingfisher image view placed as a `ZStack`/`.overlay()` *base*, with other
@@ -105,6 +104,18 @@ struct TVPlatformLibraryView: View {
             }
 
             Spacer()
+
+            TVLibrarySortFilterControls(
+                sortOption: viewModel.sortOption,
+                filterOptions: viewModel.filterOptions,
+                onSortChanged: { option in
+                    Task { await viewModel.updateSort(option) }
+                },
+                onFilterChanged: { options in
+                    Task { await viewModel.updateFilters(options) }
+                }
+            )
+            .foregroundStyle(.white)
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .bottomLeading)
@@ -146,11 +157,17 @@ struct TVPlatformLibraryView: View {
                 .foregroundStyle(.secondary)
             Text("No ROMs Yet")
                 .font(RommTypography.heading)
-            Text("No ROMs on this platform yet.")
+            Text(emptyStateMessage)
                 .font(RommTypography.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
         .padding(.top, 120)
+    }
+
+    private var emptyStateMessage: String {
+        viewModel.filterOptions.isActive
+            ? "No ROMs match the current filter."
+            : "No ROMs on this platform yet."
     }
 }
