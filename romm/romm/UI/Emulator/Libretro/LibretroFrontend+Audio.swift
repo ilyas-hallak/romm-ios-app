@@ -51,6 +51,13 @@ extension LibretroFrontend {
     /// is too tight.
     nonisolated(unsafe) static var audioUnderruns: Int = 0
 
+    /// Also marks the underrun on the signpost track, so Instruments shows
+    /// audio gaps next to the frame intervals.
+    nonisolated private static func noteUnderrun() {
+        audioUnderruns += 1
+        LibretroSignposts.frame.emitEvent("audioUnderrun")
+    }
+
     /// Frames handed over by the core since the last pacing report, and frames
     /// the trim threw away again. The production rate measures *emulated* time:
     /// 44100 frames per real second means real time, 88200 means double speed.
@@ -178,6 +185,7 @@ extension LibretroFrontend {
             // Advance the reader rather than rewinding the writer: the newest
             // audio is the part that belongs with the picture on screen now.
             Self.audioFramesTrimmed += (queued - target) / Self.audioChannelCount
+            LibretroSignposts.frame.emitEvent("audioTrim")
             Self.audioReadIdx = (Self.audioWriteIdx - target + Self.audioRing.count) % Self.audioRing.count
         }
         Self.audioRingLock.unlock()
@@ -197,7 +205,7 @@ extension LibretroFrontend {
                 audioReadIdx = (audioReadIdx + 1) % audioRing.count
                 i += 1
             }
-            if i < needed { audioUnderruns += 1 }
+            if i < needed { noteUnderrun() }
             while i < needed { left[i] = 0; i += 1 }
         } else {
             var fi = 0
@@ -209,7 +217,7 @@ extension LibretroFrontend {
                 audioReadIdx = (audioReadIdx + 1) % audioRing.count
                 fi += 1
             }
-            if fi < frameCount { audioUnderruns += 1 }
+            if fi < frameCount { noteUnderrun() }
             while fi < frameCount { left[fi] = 0; right![fi] = 0; fi += 1 }
         }
         audioRingLock.unlock()
