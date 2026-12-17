@@ -189,6 +189,12 @@ final class LibretroFrontend {
     /// it reads the buttons for the frame it is running.
     var onInputPoll: (() -> Void)?
 
+    /// Fired once after `load()`, and again whenever the core changes its
+    /// reported rate (`applyAVInfo`), so a display-rate matcher (tvOS) can
+    /// keep the TV's refresh rate in sync. Not fired on every frame, only on
+    /// an actual change.
+    var onCoreFPSChanged: ((Double) -> Void)?
+
     // MARK: - Rumble state (port 0)
 
     /// Called whenever a motor level actually changes, with both channels
@@ -367,6 +373,7 @@ final class LibretroFrontend {
         self.avInfo = av
         reportedDisplayAspectRatio = nil
         print("[Libretro] AV: \(av.geometry.base_width)x\(av.geometry.base_height) @\(av.timing.fps)Hz audio=\(av.timing.sample_rate)Hz")
+        onCoreFPSChanged?(coreFPS)
 
         // HW-Render-Pfad scharf schalten, bevor die Run-Loop startet. Reihenfolge
         // ist Vertrag: erst GL-Kontext, dann FBO, erst danach context_reset —
@@ -441,6 +448,7 @@ final class LibretroFrontend {
             ))
             // The backlog was measured against the old interval.
             frameAccumulator = 0
+            onCoreFPSChanged?(coreFPS)
         }
         // Retuning would mean rebuilding the source node mid-frame. No core we
         // ship does this, so log it instead of carrying the machinery.
@@ -595,6 +603,7 @@ final class LibretroFrontend {
         // session that owns them is on its way out too.
         onRumbleChanged = nil
         onInputPoll = nil
+        onCoreFPSChanged = nil
         analogSwitch = DualShockAnalogSwitch()
         retro_init = nil; retro_deinit = nil
         retro_get_system_info = nil; retro_get_system_av_info = nil

@@ -34,6 +34,7 @@ struct TVPauseMenuView: View {
     @State private var swapFaceButtons = false
     @State private var hasPad = false
     @State private var isFastForwarding = false
+    @State private var showPALFrameRateHint = false
 
     /// Same 21-slot layout the iPhone menu offers. 0-based to match the
     /// on-disk files (`slot0.state`…) the save-state storage and cloud sync
@@ -78,6 +79,7 @@ struct TVPauseMenuView: View {
             swapFaceButtons = controllerProfilePreference?.isSwapped ?? false
             hasPad = GCController.controllers().contains { $0.extendedGamepad != nil }
             isFastForwarding = session?.isFastForwarding ?? false
+            showPALFrameRateHint = session?.shouldShowPALFrameRateHint ?? false
         }
         .onDisappear {
             session?.onMenuCommand = nil
@@ -144,6 +146,10 @@ struct TVPauseMenuView: View {
                                 .id(TVPauseMenuItem.controllerProfile)
                             swapFaceButtonsRow
                                 .id(TVPauseMenuItem.swapFaceButtons)
+                        }
+                        if showPALFrameRateHint {
+                            palFrameRateHintRow
+                                .id(TVPauseMenuItem.palFrameRateHint)
                         }
                         menuButton("Resume", item: .resume, action: onResume)
                             .id(TVPauseMenuItem.resume)
@@ -313,6 +319,38 @@ struct TVPauseMenuView: View {
         }
     }
 
+    /// One-time hint that this game runs at a rate the TV's panel doesn't
+    /// natively show (a PAL title at 50 Hz, say), with the system setting
+    /// that would fix it off. Disappears for good once confirmed.
+    private var palFrameRateHintRow: some View {
+        let isFocused = focusedItem == .palFrameRateHint
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("This game runs at a different rate than your TV. For a smoother picture, turn on Settings \u{2192} Video and Audio \u{2192} Match Content \u{2192} Match Frame Rate.")
+                .font(RommTypography.caption)
+                .multilineTextAlignment(.leading)
+            Text("Don't show this again")
+                .font(RommTypography.caption.weight(.semibold))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 14)
+        .padding(.horizontal, 32)
+        .background(
+            RoundedRectangle(cornerRadius: RommRadii.field)
+                .fill(isFocused ? RommColors.accent : Color.white.opacity(0.08))
+        )
+        .focusable()
+        .focused($focusedItem, equals: .palFrameRateHint)
+        .onTapGesture { dismissPALFrameRateHint() }
+        .onMoveCommand { direction in
+            switch direction {
+            case .up: moveFocus(from: .palFrameRateHint, by: .up)
+            case .down: moveFocus(from: .palFrameRateHint, by: .down)
+            case .left, .right: break
+            @unknown default: break
+            }
+        }
+    }
+
     /// A focusable row with a value that left/right, a click or the pad's
     /// confirm changes. `onMoveCommand` takes every direction, so up/down go
     /// through `TVPauseMenuNavigation` here, the same as for the pad.
@@ -360,6 +398,14 @@ struct TVPauseMenuView: View {
         swapFaceButtons.toggle()
         controllerProfilePreference?.isSwapped = swapFaceButtons
         session?.reloadControllerPreferences()
+    }
+
+    /// Dismisses the row for good; the preference behind it keeps it from
+    /// coming back in a later session.
+    private func dismissPALFrameRateHint() {
+        session?.dismissPALFrameRateHint()
+        showPALFrameRateHint = false
+        if focusedItem == .palFrameRateHint { focusedItem = .resume }
     }
 
     /// Releases whatever face button is held and rebinds the pad, the same
@@ -440,6 +486,7 @@ struct TVPauseMenuView: View {
     private func isAvailable(_ item: TVPauseMenuItem) -> Bool {
         switch item {
         case .controllerProfile, .swapFaceButtons: controllerProfilePreference != nil
+        case .palFrameRateHint: showPALFrameRateHint
         case .load: hasState
         case .undoSave: canUndoSave
         case .undoLoad: canUndoLoad
@@ -452,6 +499,7 @@ struct TVPauseMenuView: View {
         switch item {
         case .controllerProfile: stepControllerProfile(by: 1)
         case .swapFaceButtons: toggleSwapFaceButtons()
+        case .palFrameRateHint: dismissPALFrameRateHint()
         case .resume: onResume()
         case .fastForward: toggleFastForward()
         case .slot: break

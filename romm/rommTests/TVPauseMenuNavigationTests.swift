@@ -20,11 +20,13 @@ struct TVPauseMenuNavigationTests {
         (.save, .up, .slot),
         (.slot, .up, .fastForward),
         (.fastForward, .up, .resume),
-        (.resume, .up, .swapFaceButtons),
+        (.resume, .up, .palFrameRateHint),
+        (.palFrameRateHint, .up, .swapFaceButtons),
         (.swapFaceButtons, .up, .controllerProfile),
         (.controllerProfile, .up, .controllerProfile),
         (.controllerProfile, .down, .swapFaceButtons),
-        (.swapFaceButtons, .down, .resume),
+        (.swapFaceButtons, .down, .palFrameRateHint),
+        (.palFrameRateHint, .down, .resume),
     ])
     func movesBetweenRowsAndClampsAtTheEnds(from: TVPauseMenuItem, command: EmulatorMenuCommand, expected: TVPauseMenuItem) {
         #expect(TVPauseMenuNavigation.move(from: from, by: command) == expected)
@@ -50,7 +52,7 @@ struct TVPauseMenuNavigationTests {
     /// data and Restart on a core without reset.
     static let unavailableCombinations: [Set<TVPauseMenuItem>] = {
         let optional: [[TVPauseMenuItem]] = [
-            [.controllerProfile, .swapFaceButtons], [.load], [.undoSave], [.undoLoad], [.reset],
+            [.controllerProfile, .swapFaceButtons], [.palFrameRateHint], [.load], [.undoSave], [.undoLoad], [.reset],
         ]
         return (0..<(1 << optional.count)).map { mask in
             Set(optional.indices.filter { mask & (1 << $0) != 0 }.flatMap { optional[$0] })

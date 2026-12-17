@@ -16,6 +16,7 @@ struct TVLibretroPlayerView: View {
     @State private var showMenu = false
     @State private var isQuitting = false
     @State private var hasController = Self.anyExtendedGamepadConnected()
+    @Environment(\.scenePhase) private var scenePhase
 
     private let onQuit: () -> Void
     private let getLastSyncUseCase: PGetLastSyncUseCase?
@@ -66,6 +67,14 @@ struct TVLibretroPlayerView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in
                 hasController = Self.anyExtendedGamepadConnected()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .background: viewModel.session?.suspendPALFrameRateMatch()
+                case .active: viewModel.session?.resumePALFrameRateMatchIfNeeded()
+                case .inactive: break
+                @unknown default: break
+                }
             }
             .onChange(of: showMenu) { _, presented in
                 // Skip resume when the user is quitting: the session is about to
