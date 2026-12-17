@@ -37,8 +37,10 @@ final class TVDependencies {
     let rewindPreference: PRewindPreference = UserDefaultsRewindPreferenceStore()
     /// Same store class the iPhone uses: the two apps run on separate
     /// devices, so nothing is actually shared between them, but reusing it
-    /// keeps the DualShock preference defined once instead of twice.
-    let analogSticksPreference: PAnalogSticksPreference = UserDefaultsAnalogSticksPreferenceStore()
+    /// keeps the DualShock preference defined once instead of twice. Defaults
+    /// to on here, unlike the iPhone: every gamepad already has both sticks,
+    /// there is no touch overlay whose layout would need to change for it.
+    let analogSticksPreference: PAnalogSticksPreference = UserDefaultsAnalogSticksPreferenceStore(defaultValue: true)
     let rumblePreference: PRumblePreference = UserDefaultsRumblePreferenceStore()
     let platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
     let recentSearchesStore: PTVRecentSearchesStore = UserDefaultsTVRecentSearchesStore()

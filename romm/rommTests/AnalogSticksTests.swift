@@ -223,6 +223,20 @@ struct AnalogSticksPreferenceStoreTests {
         #expect(!store.isEnabled)
     }
 
+    /// tvOS passes `defaultValue: true` (see `TVDependencies`): every gamepad
+    /// already has both sticks, unlike the iPhone's touch overlay.
+    @Test func onWhenConfiguredWithADefaultOfTrue() {
+        let store = UserDefaultsAnalogSticksPreferenceStore(userDefaults: makeDefaults(), defaultValue: true)
+        #expect(store.isEnabled)
+    }
+
+    @Test func aStoredValueOverridesTheDefault() {
+        let defaults = makeDefaults()
+        UserDefaultsAnalogSticksPreferenceStore(userDefaults: defaults, defaultValue: true).isEnabled = false
+        let reopened = UserDefaultsAnalogSticksPreferenceStore(userDefaults: defaults, defaultValue: true)
+        #expect(!reopened.isEnabled)
+    }
+
     @Test func persistsAcrossInstances() {
         let defaults = makeDefaults()
         UserDefaultsAnalogSticksPreferenceStore(userDefaults: defaults).isEnabled = true
