@@ -126,6 +126,10 @@ final class TVDownloadsViewModel {
         downloadQueueManager.tasks.filter(\.isActive)
     }
 
+    var platformSections: [TVDownloadsPlatformSection] {
+        TVDownloadsPlatformSection.make(from: downloadedROMs)
+    }
+
     func load() async {
         isLoading = true
         errorMessage = nil

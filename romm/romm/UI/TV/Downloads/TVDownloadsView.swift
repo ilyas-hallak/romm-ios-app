@@ -137,8 +137,19 @@ struct TVDownloadsView: View {
         } else if viewModel.downloadedROMs.isEmpty {
             emptyState
         } else {
+            VStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
+                ForEach(viewModel.platformSections) { section in
+                    platformSection(section)
+                }
+            }
+        }
+    }
+
+    private func platformSection(_ section: TVDownloadsPlatformSection) -> some View {
+        VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 2) {
+            TVHomeSectionHeader(title: section.displayName)
             LazyVGrid(columns: columns, spacing: RommSpacing.cardSpacing) {
-                ForEach(viewModel.downloadedROMs) { rom in
+                ForEach(section.roms) { rom in
                     gridCell(for: rom)
                 }
             }
