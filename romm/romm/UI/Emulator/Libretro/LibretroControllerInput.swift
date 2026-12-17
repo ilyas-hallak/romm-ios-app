@@ -372,6 +372,7 @@ final class LibretroControllerInput {
         guard let hotkeyButton = Self.hotkeyButton(for: button) else { return false }
         if pressed {
             guard let action = hotkeyEngine.buttonPressed(hotkeyButton) else { return false }
+            Self.log.info("select combo claimed \(String(describing: hotkeyButton), privacy: .public) -> \(String(describing: action), privacy: .public)")
             perform(action, with: hotkeys)
             return true
         }
