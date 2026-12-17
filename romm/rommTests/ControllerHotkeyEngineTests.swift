@@ -1,0 +1,149 @@
+//
+//  ControllerHotkeyEngineTests.swift
+//  rommTests
+//
+//  The Select-held hotkey state machine: whether a lone Select still reaches
+//  the core, which combo claims which button, and that a hold-to-fast-forward
+//  combo ends cleanly from either side releasing first.
+//
+//  Every mutating call is assigned to a local `let` before `#expect`: the
+//  macro's expansion captures its argument by value, so `#expect(engine.foo())`
+//  on a mutating method fails to compile.
+//
+
+import Testing
+@testable import romm
+
+struct ControllerHotkeyEngineTests {
+    @Test func selectReleasedBeforeTheWindowIsForwardedAsATap() {
+        var engine = ControllerHotkeyEngine()
+        let scheduled = engine.selectPressed()
+        #expect(scheduled)
+        let outcome = engine.selectReleased()
+        #expect(outcome == .tap)
+    }
+
+    @Test func selectHeldPastTheWindowIsForwardedAsAPress() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.selectPressed()
+        let elapsed = engine.comboWindowElapsed()
+        #expect(elapsed)
+        let outcome = engine.selectReleased()
+        #expect(outcome == .release)
+    }
+
+    @Test func aSecondSelectPressWhileAlreadyDownSchedulesNoSecondTimeout() {
+        var engine = ControllerHotkeyEngine()
+        let first = engine.selectPressed()
+        let second = engine.selectPressed()
+        #expect(first)
+        #expect(!second)
+    }
+
+    @Test func theWindowElapsingAfterReleaseIsANoOp() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.selectPressed()
+        _ = engine.selectReleased()
+        let elapsed = engine.comboWindowElapsed()
+        #expect(!elapsed)
+    }
+
+    @Test func theWindowElapsingAfterAComboAlreadyFiredIsANoOp() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.selectPressed()
+        let action = engine.buttonPressed(.r1)
+        #expect(action == .quickSave)
+        let elapsed = engine.comboWindowElapsed()
+        #expect(!elapsed)
+    }
+
+    @Test func r1WhileSelectIsPendingQuickSavesAndClaimsTheButton() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.selectPressed()
+        let pressAction = engine.buttonPressed(.r1)
+        #expect(pressAction == .quickSave)
+        let release = engine.buttonReleased(.r1)
+        #expect(release.consumed)
+        #expect(release.action == nil)
+        // Select itself never reaches the core: it was used as a modifier.
+        let outcome = engine.selectReleased()
+        #expect(outcome == .nothing)
+    }
+
+    @Test func l1WhileSelectIsPendingQuickLoads() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.selectPressed()
+        let action = engine.buttonPressed(.l1)
+        #expect(action == .quickLoad)
+    }
+
+    @Test func r2HeldStartsFastForwardAndReleasingItEndsIt() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.selectPressed()
+        let pressAction = engine.buttonPressed(.r2)
+        #expect(pressAction == .setFastForwarding(true))
+        let release = engine.buttonReleased(.r2)
+        #expect(release.consumed)
+        #expect(release.action == .setFastForwarding(false))
+    }
+
+    @Test func releasingSelectWhileR2IsStillHeldAlsoEndsFastForward() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.selectPressed()
+        let pressAction = engine.buttonPressed(.r2)
+        #expect(pressAction == .setFastForwarding(true))
+        // R2 is still physically down; letting go of Select first must not
+        // leave the game stuck at fast-forward speed.
+        let outcome = engine.selectReleased()
+        #expect(outcome == .endFastForward)
+    }
+
+    @Test func buttonsPassThroughWhenSelectIsNotHeld() {
+        var engine = ControllerHotkeyEngine()
+        #expect(engine.buttonPressed(.r1) == nil)
+        #expect(engine.buttonPressed(.l1) == nil)
+        #expect(engine.buttonPressed(.r2) == nil)
+    }
+
+    @Test func buttonsPassThroughOnceSelectWasForwardedToTheCore() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.selectPressed()
+        let elapsed = engine.comboWindowElapsed()
+        #expect(elapsed)
+        // The window elapsed without a combo: Select is now real input to the
+        // core, so a later L1/R1/R2 press is ordinary gameplay, not a combo.
+        let action = engine.buttonPressed(.r1)
+        #expect(action == nil)
+    }
+
+    @Test func anUnclaimedReleaseIsNotConsumed() {
+        var engine = ControllerHotkeyEngine()
+        let release = engine.buttonReleased(.l1)
+        #expect(!release.consumed)
+        #expect(release.action == nil)
+    }
+
+    @Test func oneShotActionsCanFireAgainWhileSelectStaysHeld() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.selectPressed()
+        let firstPress = engine.buttonPressed(.r1)
+        #expect(firstPress == .quickSave)
+        _ = engine.buttonReleased(.r1)
+        // Select is still down; pressing R1 again saves again.
+        let secondPress = engine.buttonPressed(.r1)
+        #expect(secondPress == .quickSave)
+    }
+
+    @Test func aFreshSelectPressAfterAFullReleaseStartsOverIdle() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.selectPressed()
+        let firstPress = engine.buttonPressed(.r1)
+        #expect(firstPress == .quickSave)
+        _ = engine.selectReleased()
+        // Nothing left over from the previous hold.
+        let staleAction = engine.buttonPressed(.r1)
+        #expect(staleAction == nil)
+        let scheduled = engine.selectPressed()
+        #expect(scheduled)
+    }
+}

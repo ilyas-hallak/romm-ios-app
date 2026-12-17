@@ -16,6 +16,8 @@ struct TVLibretroPlayerView: View {
     @State private var showMenu = false
     @State private var isQuitting = false
     @State private var hasController = Self.anyExtendedGamepadConnected()
+    @State private var hotkeyToast: String?
+    @State private var hotkeyToastTask: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
 
     private let onQuit: () -> Void
@@ -61,11 +63,13 @@ struct TVLibretroPlayerView: View {
                 // A toggle, so the Menu button still closes the menu should
                 // the remote have moved focus back onto the game behind it.
                 viewModel.onMenuRequested = { showMenu.toggle() }
+                viewModel.onHotkeyFeedback = { showHotkeyToast(for: $0) }
                 viewModel.bootstrap()
                 NotificationCenter.default.post(name: .tvLibretroSessionWillStart, object: nil)
             }
             .onDisappear {
                 viewModel.teardown()
+                hotkeyToastTask?.cancel()
                 NotificationCenter.default.post(name: .tvLibretroSessionDidEnd, object: nil)
             }
             .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
@@ -126,6 +130,20 @@ struct TVLibretroPlayerView: View {
                     .padding(24)
                     .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 16))
             }
+            if let hotkeyToast {
+                VStack {
+                    Text(hotkeyToast)
+                        .font(RommTypography.caption)
+                        .foregroundStyle(.white)
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, 20)
+                        .background(.black.opacity(0.6), in: Capsule())
+                        .padding(.top, 48)
+                    Spacer()
+                }
+                .transition(.opacity)
+                .allowsHitTesting(false)
+            }
             if showMenu {
                 TVPauseMenuView(
                     session: viewModel.session,
@@ -149,6 +167,20 @@ struct TVLibretroPlayerView: View {
         }
         .animation(.easeOut(duration: 0.25), value: viewModel.isLoading)
         .animation(.easeOut(duration: 0.2), value: showMenu)
+        .animation(.easeOut(duration: 0.2), value: hotkeyToast)
+    }
+
+    /// Shows the confirmation for a Select-held hotkey and dismisses it on its
+    /// own after a moment, same as a toast. A new one replaces whatever is
+    /// still showing instead of queuing behind it.
+    private func showHotkeyToast(for feedback: ControllerHotkeyFeedback) {
+        hotkeyToastTask?.cancel()
+        hotkeyToast = feedback.message
+        hotkeyToastTask = Task {
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard !Task.isCancelled else { return }
+            hotkeyToast = nil
+        }
     }
 
     /// The pad button that confirmed Quit is still held here. Closing the
@@ -176,6 +208,16 @@ struct TVLibretroPlayerView: View {
     /// here either.
     private static func anyExtendedGamepadConnected() -> Bool {
         GCController.controllers().contains { $0.extendedGamepad != nil }
+    }
+}
+
+private extension ControllerHotkeyFeedback {
+    var message: String {
+        switch self {
+        case .saved: "Saved"
+        case .loaded: "Loaded"
+        case .fastForwardStarted: "Fast Forward"
+        }
     }
 }
 
