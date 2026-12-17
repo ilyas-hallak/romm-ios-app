@@ -328,6 +328,30 @@ struct TVPlatformLibraryViewModelTests {
         ])
     }
 
+    @Test func loadingAgainAfterReturningFromADetailScreenKeepsTheAlreadyLoadedRoms() async throws {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 150
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+        let lastRom = try #require(viewModel.roms.last)
+        await viewModel.loadMoreIfNeeded(currentRom: lastRom)
+
+        // The grid's view re-runs `.task { await viewModel.load() }` every time the
+        // pushed detail screen is popped back to it.
+        await viewModel.load()
+
+        #expect(viewModel.roms.count == 120)
+        #expect(repository.pageRequests == [
+            PageRequest(offset: 0, limit: 60),
+            PageRequest(offset: 60, limit: 60)
+        ])
+    }
+
     private func makeDownloadedROM(id: Int) -> DownloadedROM {
         DownloadedROM(
             id: id,
