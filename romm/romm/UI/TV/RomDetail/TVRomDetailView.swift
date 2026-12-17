@@ -53,16 +53,7 @@ struct TVRomDetailView: View {
                         .foregroundStyle(.secondary)
 
                         if let summary = viewModel.details?.summary, !summary.isEmpty {
-                            Button {
-                                isSummaryExpanded.toggle()
-                            } label: {
-                                Text(summary)
-                                    .font(RommTypography.body)
-                                    .multilineTextAlignment(.leading)
-                                    .lineLimit(isSummaryExpanded ? nil : 4)
-                                    .frame(maxWidth: 900, alignment: .leading)
-                            }
-                            .buttonStyle(.plain)
+                            TVRomSummaryText(summary: summary, isExpanded: $isSummaryExpanded)
                         }
 
                         TVRomMetadataSection(rom: viewModel.rom, details: viewModel.details)
@@ -210,5 +201,35 @@ struct TVRomDetailView: View {
             Image(systemName: "ellipsis")
         }
         .buttonStyle(.bordered)
+    }
+}
+
+/// The expandable summary, its own view so `isFocused` reads this button's
+/// focus rather than the whole screen's. The highlight's own padding is
+/// offset back out so the text still lines up with the title above it.
+private struct TVRomSummaryText: View {
+    @Environment(\.isFocused) private var isFocused
+
+    let summary: String
+    @Binding var isExpanded: Bool
+
+    var body: some View {
+        Button {
+            isExpanded.toggle()
+        } label: {
+            Text(summary)
+                .font(RommTypography.body)
+                .multilineTextAlignment(.leading)
+                .lineLimit(isExpanded ? nil : 4)
+                .frame(maxWidth: 900, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(
+                    isFocused ? RommColors.accent.opacity(0.15) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: RommRadii.card)
+                )
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -12)
     }
 }
