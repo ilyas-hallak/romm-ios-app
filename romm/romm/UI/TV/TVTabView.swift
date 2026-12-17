@@ -3,8 +3,9 @@
 //  romm-tv
 //
 //  Top tab bar shown once this Apple TV is paired: Home, Platforms,
-//  Downloads, Settings, each its own NavigationStack so pushes on one tab
-//  don't affect the others.
+//  Downloads, Settings, Search, each its own NavigationStack so pushes on
+//  one tab don't affect the others. Search carries `role: .search`, so the
+//  system pins it to the trailing edge regardless of declaration order.
 //
 
 import SwiftUI
@@ -75,6 +76,21 @@ struct TVTabView: View {
                         platformVisibilityPreference: dependencies.platformVisibilityPreference,
                         dependencies: dependencies,
                         onLogOut: onLogOut
+                    )
+                }
+            }
+
+            Tab("Search", systemImage: "magnifyingglass", value: .search, role: .search) {
+                NavigationStack {
+                    TVSearchView(
+                        viewModel: TVSearchViewModel(
+                            searchRomsUseCase: dependencies.makeSearchRomsUseCase(),
+                            localROMRepository: dependencies.localROMRepository,
+                            platformCores: dependencies.platformCores,
+                            platformVisibilityPreference: dependencies.platformVisibilityPreference,
+                            recentSearchesStore: dependencies.recentSearchesStore
+                        ),
+                        dependencies: dependencies
                     )
                 }
             }

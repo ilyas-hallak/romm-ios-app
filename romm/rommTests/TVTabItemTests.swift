@@ -15,9 +15,11 @@ struct TVTabItemTests {
         #expect(TVTabItem.home.stepped(by: 1) == .platforms)
         #expect(TVTabItem.platforms.stepped(by: 1) == .downloads)
         #expect(TVTabItem.downloads.stepped(by: 1) == .settings)
+        #expect(TVTabItem.settings.stepped(by: 1) == .search)
     }
 
     @Test func stepsBackwardThroughEachTab() {
+        #expect(TVTabItem.search.stepped(by: -1) == .settings)
         #expect(TVTabItem.settings.stepped(by: -1) == .downloads)
         #expect(TVTabItem.downloads.stepped(by: -1) == .platforms)
         #expect(TVTabItem.platforms.stepped(by: -1) == .home)
@@ -25,6 +27,6 @@ struct TVTabItemTests {
 
     @Test func staysPutPastEitherEnd() {
         #expect(TVTabItem.home.stepped(by: -1) == .home)
-        #expect(TVTabItem.settings.stepped(by: 1) == .settings)
+        #expect(TVTabItem.search.stepped(by: 1) == .search)
     }
 }
