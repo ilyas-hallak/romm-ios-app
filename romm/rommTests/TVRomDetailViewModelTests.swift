@@ -214,7 +214,8 @@ struct TVRomDetailViewModelTests {
                 updateStateUseCase: UpdateStateUseCase(repository: statesRepository),
                 downloadStateUseCase: DownloadStateUseCase(repository: statesRepository)
             ),
-            saveStore: saveStore
+            saveStore: saveStore,
+            coverURLResolver: CoverURLResolver(serverURL: "https://romm.example.com")
         )
     }
 
