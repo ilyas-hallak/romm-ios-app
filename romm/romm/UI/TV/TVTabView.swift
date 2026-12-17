@@ -24,7 +24,6 @@ struct TVTabView: View {
                 NavigationStack {
                     TVHomeView(
                         viewModel: TVHomeViewModel(
-                            getPlatformsUseCase: dependencies.makeGetPlatformsUseCase(),
                             getRomsWithFiltersUseCase: dependencies.makeGetRomsWithFiltersUseCase(),
                             getRecommendationsUseCase: dependencies.makeGetRecommendationsUseCase(),
                             platformCores: dependencies.platformCores,

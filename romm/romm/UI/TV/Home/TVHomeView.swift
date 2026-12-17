@@ -2,9 +2,9 @@
 //  TVHomeView.swift
 //  romm-tv
 //
-//  Continue Playing / Recently Added / Recommended for You / Platforms,
-//  mirroring the iPhone Home screen's sections as horizontal shelves and a
-//  platform grid sized for a 10-foot UI.
+//  Continue Playing / Recently Added / Recommended for You, mirroring the
+//  iPhone Home screen's sections as horizontal shelves sized for a 10-foot
+//  UI. Platforms live in their own tab.
 //
 
 import SwiftUI
@@ -49,11 +49,6 @@ struct TVHomeView: View {
                     dependencies: dependencies,
                     rom: { $0.rom },
                     caption: { $0.seedRomName.map { "Because you played \($0)" } }
-                )
-                TVHomePlatformSection(
-                    rows: viewModel.platformRows,
-                    isLoading: viewModel.isLoadingPlatforms,
-                    dependencies: dependencies
                 )
             }
             .padding(.horizontal, RommSpacing.screenMarginHorizontal)
@@ -195,37 +190,5 @@ private struct TVHomeSkeletonCard: View {
                 .frame(width: width * 0.6, height: 18)
         }
         .frame(width: width)
-    }
-}
-
-// MARK: - Platforms
-
-private struct TVHomePlatformSection: View {
-    let rows: [TVPlatformRow]
-    let isLoading: Bool
-    let dependencies: TVDependencies
-
-    private let columns = [GridItem(.adaptive(minimum: 260), spacing: RommSpacing.cardSpacing)]
-
-    var body: some View {
-        if isLoading || !rows.isEmpty {
-            VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 2) {
-                TVHomeSectionHeader(title: "Platforms")
-                LazyVGrid(columns: columns, spacing: RommSpacing.cardSpacing) {
-                    if isLoading {
-                        // Negative ids: both branches sit in the same LazyVGrid, and a
-                        // placeholder id colliding with a real platform id (always >= 0)
-                        // left that platform's card stuck showing the skeleton forever.
-                        ForEach(-6 ..< 0, id: \.self) { _ in
-                            TVPlatformCardSkeleton()
-                        }
-                    } else {
-                        ForEach(rows) { row in
-                            TVPlatformCard(row: row, dependencies: dependencies)
-                        }
-                    }
-                }
-            }
-        }
     }
 }
