@@ -56,9 +56,19 @@ final class LibretroRewindController {
         frameCounter += 1
         guard frameCounter >= Self.captureIntervalFrames else { return }
         frameCounter = 0
-        guard let newState = LibretroSignposts.frame.withIntervalSignpost("rewindCapture", around: { frontend.saveStateData() }) else { return }
-        if let previous = lastCapturedState, previous.count == newState.count {
-            buffer.push(LibretroStateDelta.encode(previous, newState))
+        guard let newState = LibretroSignposts.frame.withIntervalSignpost("rewindCapture", around: { frontend.saveStateData() }) else {
+            LibretroSignposts.frame.emitEvent("rewindCaptureSkipped", "saveStateData returned nil")
+            return
+        }
+        if let previous = lastCapturedState {
+            if previous.count == newState.count {
+                buffer.push(LibretroStateDelta.encode(previous, newState))
+            } else {
+                // If this fires every capture, the core's serialized size is
+                // not stable between calls and the buffer never gets an
+                // entry to rewind to.
+                LibretroSignposts.frame.emitEvent("rewindCaptureSkipped", "size mismatch \(previous.count) -> \(newState.count)")
+            }
         }
         lastCapturedState = newState
     }
@@ -69,7 +79,11 @@ final class LibretroRewindController {
     func setActive(_ active: Bool) {
         guard active != isActive else { return }
         if active {
-            guard !buffer.isEmpty, let cursor = lastCapturedState else { return }
+            guard !buffer.isEmpty, let cursor = lastCapturedState else {
+                LibretroSignposts.frame.emitEvent("rewindGate", "bailed: entries=\(self.buffer.count) bytes=\(self.buffer.totalBytes) hasState=\(self.lastCapturedState != nil)")
+                return
+            }
+            LibretroSignposts.frame.emitEvent("rewindGate", "engaged: entries=\(self.buffer.count) bytes=\(self.buffer.totalBytes)")
             isActive = true
             rewindCursor = cursor
             frontend.pause()
@@ -123,6 +137,11 @@ extension LibretroSession {
     /// satisfies `PControllerHotkeyActions.setRewinding(_:)` for the Select+L2
     /// hold combo.
     func setRewinding(_ active: Bool) {
+        // `rewindController == nil` here means the combo reached the session
+        // but found nothing to act on (wrong core or the preference off),
+        // separate from `rewindGate` below, which fires only when a
+        // controller exists but its buffer gate still said no.
+        LibretroSignposts.frame.emitEvent("rewindCombo", "active=\(active) controller=\(self.rewindController != nil)")
         rewindController?.setActive(active)
         // Checked after the call, not before: `isRewinding` only turns true
         // when the controller actually engaged (preference on, PS1 core,
