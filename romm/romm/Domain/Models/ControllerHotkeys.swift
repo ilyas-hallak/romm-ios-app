@@ -6,14 +6,18 @@ enum ControllerHotkeyFeedback: Equatable {
     case saved
     case loaded
     case fastForwardStarted
+    case rewindStarted
 }
 
 /// What the Select-held hotkeys do, answered by whatever owns the running
 /// game. Kept abstract so `LibretroControllerInput` only has to know about
-/// button combinations, never about save slots or the frontend's playback
-/// speed.
+/// button combinations, never about save slots, the frontend's playback
+/// speed, or the rewind buffer.
 protocol PControllerHotkeyActions: AnyObject {
     func quickSave()
     func quickLoad()
     func setFastForwarding(_ active: Bool)
+    /// A no-op when rewind is off in settings or the core isn't PS1: the
+    /// combo detector doesn't need to check either itself.
+    func setRewinding(_ active: Bool)
 }

@@ -15,17 +15,18 @@ import Foundation
 /// few milliseconds later.
 struct ControllerHotkeyEngine {
     enum HotkeyButton {
-        case r1, l1, r2
+        case r1, l1, r2, l2
     }
 
     enum Action: Equatable {
         case quickSave
         case quickLoad
         case setFastForwarding(Bool)
+        case setRewinding(Bool)
     }
 
     /// What a Select release should do to the core.
-    enum SelectReleaseOutcome {
+    enum CoreReleaseOutcome {
         /// Nothing was pending, there is nothing to release.
         case nothing
         /// Select was released before the window elapsed and before any combo
@@ -35,9 +36,6 @@ struct ControllerHotkeyEngine {
         /// The window had already elapsed and Select was forwarded as a real
         /// press: release it the same way.
         case release
-        /// A combo had claimed Select and fast forward was still running:
-        /// turn it back off.
-        case endFastForward
     }
 
     /// How long a Select press waits for a second button before it is treated
@@ -55,6 +53,7 @@ struct ControllerHotkeyEngine {
     private var state: SelectState = .idle
     private var claimedButtons: Set<HotkeyButton> = []
     private var fastForwardActive = false
+    private var rewindActive = false
 
     /// - Returns: whether the caller should schedule a `comboWindow` timeout.
     mutating func selectPressed() -> Bool {
@@ -73,17 +72,25 @@ struct ControllerHotkeyEngine {
         return true
     }
 
-    mutating func selectReleased() -> SelectReleaseOutcome {
+    /// - Returns: what the core should see for Select itself, plus any hold
+    ///   actions still running that must be turned off now that Select let
+    ///   go, however many of them there are (R2 and L2 can both be held at
+    ///   once).
+    mutating func selectReleased() -> (core: CoreReleaseOutcome, cleanup: [Action]) {
         defer {
             state = .idle
             claimedButtons.removeAll()
             fastForwardActive = false
+            rewindActive = false
         }
+        var cleanup: [Action] = []
+        if fastForwardActive { cleanup.append(.setFastForwarding(false)) }
+        if rewindActive { cleanup.append(.setRewinding(false)) }
         switch state {
-        case .idle: return .nothing
-        case .pending: return .tap
-        case .forwardedToCore: return .release
-        case .modifier: return fastForwardActive ? .endFastForward : .nothing
+        case .idle: return (.nothing, cleanup)
+        case .pending: return (.tap, cleanup)
+        case .forwardedToCore: return (.release, cleanup)
+        case .modifier: return (.nothing, cleanup)
         }
     }
 
@@ -100,6 +107,9 @@ struct ControllerHotkeyEngine {
         case .r2:
             fastForwardActive = true
             return .setFastForwarding(true)
+        case .l2:
+            rewindActive = true
+            return .setRewinding(true)
         }
     }
 
@@ -111,6 +121,10 @@ struct ControllerHotkeyEngine {
         if button == .r2, fastForwardActive {
             fastForwardActive = false
             return (true, .setFastForwarding(false))
+        }
+        if button == .l2, rewindActive {
+            rewindActive = false
+            return (true, .setRewinding(false))
         }
         return (true, nil)
     }

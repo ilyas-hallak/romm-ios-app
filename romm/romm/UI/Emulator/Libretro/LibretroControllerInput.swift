@@ -91,9 +91,14 @@ final class LibretroControllerInput {
     /// `reloadPreferences(for:)`.
     private var comboButtons: Set<LibretroABI.JoypadButton>
 
-    /// Whether the face buttons are swapped right now, kept with the bindings
-    /// so the menu knows which libretro button the pad's A drives.
+    /// Whether the face buttons are swapped right now, purely a hardware fact
+    /// used for the bindings into the core.
     private var faceButtonsSwapped = false
+
+    /// Whether the in-game menu should confirm on the physically-right face
+    /// button, the profile's preference, resolved once per attach alongside
+    /// `faceButtonsSwapped` but independently of it (see `PGamepadFaceButtonSwap`).
+    private var menuConfirmsOnTheRight = false
 
     /// Read on the device with
     /// `log stream --level info --predicate 'category == "PadInput"'`.
@@ -182,32 +187,34 @@ final class LibretroControllerInput {
         frontend?.clearAllButtons(player: player)
     }
 
-    /// Drops whatever Select was in the middle of doing and turns fast
-    /// forward back off if the hold-to-fast-forward combo was active, so a
-    /// detach or a preference reload never leaves the game stuck at speed.
+    /// Drops whatever Select was in the middle of doing and turns off fast
+    /// forward or rewind if either hold combo was active, so a detach or a
+    /// preference reload never leaves the game stuck at speed or mid-rewind.
     private func resetHotkeyState() {
         selectHotkeyTimeoutTask?.cancel()
         selectHotkeyTimeoutTask = nil
-        if case .endFastForward = hotkeyEngine.selectReleased() {
-            hotkeys?.setFastForwarding(false)
+        guard let hotkeys else { return }
+        for action in hotkeyEngine.selectReleased().cleanup {
+            perform(action, with: hotkeys)
         }
     }
 
     /// The menu step behind a libretro button, or `nil` when it does nothing in
-    /// the menu. Confirm always sits on the pad's `buttonA` and Back on its
-    /// `buttonB`, whichever way the swap routes them to the core. That is the
-    /// button tvOS itself treats as Select, and GameController reports Nintendo
-    /// pads by their labels, so it is the one printed A on every pad.
+    /// the menu. Confirm sits on whichever physical position the controller
+    /// profile prefers: `confirmOnTheRight` already answers that against the
+    /// detected pad, so the retro button for it is fixed (`.a` on the right,
+    /// `.b` at the bottom), the same mapping every bound pad produces for that
+    /// position regardless of its own swap (see `bindings(of:faceButtonsSwapped:)`).
     nonisolated static func menuCommand(
         for button: LibretroABI.JoypadButton,
-        faceButtonsSwapped swapped: Bool
+        confirmOnTheRight: Bool
     ) -> EmulatorMenuCommand? {
         switch button {
         case .up: return .up
         case .down: return .down
         case .left: return .left
         case .right: return .right
-        case .a, .b: return button == faceButton(.bottom, swapped: swapped) ? .confirm : .back
+        case .a, .b: return button == (confirmOnTheRight ? .a : .b) ? .confirm : .back
         case .start: return .back
         default: return nil
         }
@@ -272,12 +279,15 @@ final class LibretroControllerInput {
         let controller = pad.controller
         let detected = controller.flatMap(ControllerLayout.detect)
         faceButtonsSwapped = faceButtonSwap?.swapsFaceButtons(detected: detected) ?? false
+        // Independent of the hardware swap above: the profile can legitimately
+        // be forced against a different pad than what's actually connected.
+        menuConfirmsOnTheRight = faceButtonSwap?.confirmsOnTheRight(detected: detected) ?? false
         buttonBindings = Self.bindings(of: pad, faceButtonsSwapped: faceButtonsSwapped)
         Self.log.info("""
             player \(self.player + 1): \(controller?.vendorName ?? "unknown", privacy: .public) \
             [\(controller?.productCategory ?? "?", privacy: .public)], \
             detected: \(detected.map { String(describing: $0) } ?? "none", privacy: .public), \
-            swapped: \(self.faceButtonsSwapped)
+            swapped: \(self.faceButtonsSwapped), confirmOnTheRight: \(self.menuConfirmsOnTheRight)
             """)
         for binding in buttonBindings {
             binding.element.valueChangedHandler = handler(for: binding.button)
@@ -329,10 +339,10 @@ final class LibretroControllerInput {
 
     private func send(_ button: LibretroABI.JoypadButton, pressed: Bool) {
         if isNavigatingMenu {
-            let command = Self.menuCommand(for: button, faceButtonsSwapped: faceButtonsSwapped)
+            let command = Self.menuCommand(for: button, confirmOnTheRight: menuConfirmsOnTheRight)
             Self.log.info("""
                 menu \(pressed ? "press" : "release", privacy: .public) \(String(describing: button), privacy: .public), \
-                swapped: \(self.faceButtonsSwapped), command: \(command.map { String(describing: $0) } ?? "none", privacy: .public)
+                confirmOnTheRight: \(self.menuConfirmsOnTheRight), command: \(command.map { String(describing: $0) } ?? "none", privacy: .public)
                 """)
             if pressed, let command {
                 onMenuCommand?(command)
@@ -348,9 +358,9 @@ final class LibretroControllerInput {
         updateMenuCombo()
     }
 
-    /// Routes Select and the three buttons its combos use (L1, R1, R2) through
-    /// `hotkeyEngine`. Every other button, and these three whenever Select
-    /// isn't acting as a modifier, pass straight through untouched.
+    /// Routes Select and the four buttons its combos use (L1, R1, R2, L2)
+    /// through `hotkeyEngine`. Every other button, and these four whenever
+    /// Select isn't acting as a modifier, pass straight through untouched.
     /// - Returns: whether this press/release was handled here, so `send`
     ///   skips its own forward to the core.
     private func handleAsHotkey(_ button: LibretroABI.JoypadButton, pressed: Bool) -> Bool {
@@ -381,7 +391,8 @@ final class LibretroControllerInput {
         }
         selectHotkeyTimeoutTask?.cancel()
         selectHotkeyTimeoutTask = nil
-        switch hotkeyEngine.selectReleased() {
+        let outcome = hotkeyEngine.selectReleased()
+        switch outcome.core {
         case .nothing:
             break
         case .tap:
@@ -389,8 +400,9 @@ final class LibretroControllerInput {
             frontend?.setButton(.select, pressed: false, player: player)
         case .release:
             frontend?.setButton(.select, pressed: false, player: player)
-        case .endFastForward:
-            hotkeys.setFastForwarding(false)
+        }
+        for action in outcome.cleanup {
+            perform(action, with: hotkeys)
         }
     }
 
@@ -412,17 +424,17 @@ final class LibretroControllerInput {
         case .quickSave: hotkeys.quickSave()
         case .quickLoad: hotkeys.quickLoad()
         case .setFastForwarding(let active): hotkeys.setFastForwarding(active)
+        case .setRewinding(let active): hotkeys.setRewinding(active)
         }
     }
 
-    /// The libretro buttons Select can combine with. `l2` isn't here yet: it
-    /// is reserved for hold-to-rewind, which waits on `LibretroSession`
-    /// gaining a rewind engine to call.
+    /// The libretro buttons Select can combine with.
     private static func hotkeyButton(for button: LibretroABI.JoypadButton) -> ControllerHotkeyEngine.HotkeyButton? {
         switch button {
         case .r: return .r1
         case .l: return .l1
         case .r2: return .r2
+        case .l2: return .l2
         default: return nil
         }
     }
