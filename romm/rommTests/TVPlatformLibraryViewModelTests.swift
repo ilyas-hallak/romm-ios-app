@@ -328,6 +328,181 @@ struct TVPlatformLibraryViewModelTests {
         ])
     }
 
+    // MARK: - A-Z jump bar (#336)
+
+    @Test func jumpBarIsHiddenBelowTheMinimumCount() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 39
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+
+        #expect(viewModel.showsLetterJumpBar == false)
+    }
+
+    @Test func jumpBarShowsAtTheMinimumCount() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 40
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+
+        #expect(viewModel.showsLetterJumpBar)
+    }
+
+    @Test func jumpBarIsHiddenWhenSortIsNotName() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 100
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+        #expect(viewModel.showsLetterJumpBar)
+
+        await viewModel.updateSort(.rating)
+
+        #expect(viewModel.showsLetterJumpBar == false)
+    }
+
+    @Test func jumpBarIsHiddenWhenDownloadedOnlyFilterIsActive() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 100
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+
+        await viewModel.updateFilters(TVLibraryFilterOptions(downloadedOnly: true))
+
+        #expect(viewModel.showsLetterJumpBar == false)
+    }
+
+    @Test func availableJumpLettersComesFromTheServerCharIndex() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 100
+        repository.charIndexToReturn = ["A": 5, "M": 3, "#": 2]
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+
+        #expect(viewModel.availableJumpLetters == ["#", "A", "M"])
+    }
+
+    @Test func jumpingToALetterFetchesStartingAtItsComputedOffset() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 35
+        // The index maps each letter straight to its starting offset, not a count.
+        repository.charIndexToReturn = ["A": 0, "M": 10, "Z": 30]
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+        #expect(viewModel.roms.map(\.id) == Array(0..<35))
+
+        await viewModel.jumpToLetter("M")
+
+        #expect(viewModel.selectedChar == "M")
+        #expect(viewModel.roms.map(\.id) == Array(10..<35))
+        #expect(repository.pageRequests.last == PageRequest(offset: 10, limit: 60))
+    }
+
+    @Test func jumpingToTheSameLetterAgainClearsTheSelection() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 35
+        repository.charIndexToReturn = ["A": 0, "M": 10, "Z": 30]
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+        await viewModel.jumpToLetter("M")
+
+        await viewModel.jumpToLetter("M")
+
+        #expect(viewModel.selectedChar == nil)
+        #expect(viewModel.roms.map(\.id) == Array(0..<35))
+        #expect(repository.pageRequests.last == PageRequest(offset: 0, limit: 60))
+    }
+
+    @Test func jumpBarStaysAvailableAfterJumpingToALetter() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 100
+        repository.charIndexToReturn = ["A": 0, "M": 50]
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+
+        await viewModel.jumpToLetter("M")
+
+        // Every page reports the same full total and index, so the bar stays usable.
+        #expect(viewModel.showsLetterJumpBar)
+        #expect(viewModel.availableJumpLetters == ["A", "M"])
+    }
+
+    @Test func changingSortAwayFromNameClearsTheSelectedLetter() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 35
+        repository.charIndexToReturn = ["A": 0, "M": 10, "Z": 30]
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+        await viewModel.jumpToLetter("M")
+
+        await viewModel.updateSort(.rating)
+
+        #expect(viewModel.selectedChar == nil)
+        #expect(repository.pageRequests.last == PageRequest(offset: 0, limit: 60))
+    }
+
+    @Test func turningOnDownloadedOnlyClearsTheSelectedLetter() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 35
+        repository.charIndexToReturn = ["A": 0, "M": 10, "Z": 30]
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+        await viewModel.jumpToLetter("M")
+
+        await viewModel.updateFilters(TVLibraryFilterOptions(downloadedOnly: true))
+
+        #expect(viewModel.selectedChar == nil)
+    }
+
     private func makeDownloadedROM(id: Int) -> DownloadedROM {
         DownloadedROM(
             id: id,
@@ -392,6 +567,9 @@ private final class FakePaginatedRomsRepository: PRomsRepository, @unchecked Sen
     private(set) var orderDirRequests: [String?] = []
     private(set) var favouriteFilterRequests: [Bool?] = []
     private(set) var lastPlayedFilterRequests: [Bool?] = []
+    /// What the server would return for the A-Z index. The real API has no way to filter by a
+    /// starting character, so every page carries the same full index and total.
+    var charIndexToReturn: [String: Int] = [:]
 
     func getRomsWithFilters(
         platformId: Int?,
@@ -421,7 +599,7 @@ private final class FakePaginatedRomsRepository: PRomsRepository, @unchecked Sen
         let start = min(offset, totalRoms)
         let end = min(offset + limit, totalRoms)
         let roms = (start..<end).map { Rom(id: $0, name: "Rom \($0)", platformId: platformId ?? 1) }
-        return PaginatedRomsResponse(roms: roms, total: totalRoms, limit: limit, offset: offset)
+        return PaginatedRomsResponse(roms: roms, total: totalRoms, limit: limit, offset: offset, charIndex: charIndexToReturn)
     }
 
     func getRoms(platformId: Int?, searchTerm: String?, limit: Int, offset: Int, char: String?, orderBy: String?, orderDir: String?, collectionId: Int?) async throws -> PaginatedRomsResponse {
