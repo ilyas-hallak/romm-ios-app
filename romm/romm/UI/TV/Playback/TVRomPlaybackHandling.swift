@@ -20,6 +20,7 @@ struct TVPlayback: Identifiable {
     let sharesStatesWithIPhone: Bool
     let controllerProfilePreference: PControllerProfilePreference?
     var ps1ResolutionPreference: PPS1ResolutionPreference? = nil
+    var rewindPreference: PRewindPreference? = nil
 }
 
 enum TVPlaybackError: LocalizedError {
