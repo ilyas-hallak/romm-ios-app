@@ -44,7 +44,10 @@ struct TVSettingsView: View {
             }
 
             NavigationLink {
-                TVDisplayLibrarySettingsView(platformVisibilityPreference: platformVisibilityPreference)
+                TVDisplayLibrarySettingsView(
+                    platformVisibilityPreference: platformVisibilityPreference,
+                    rewindPreference: dependencies.rewindPreference
+                )
             } label: {
                 TVSettingsRowLabel(
                     title: "Display & Library",

@@ -23,6 +23,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
     private let recordLastPlayed: PRecordLocalLastPlayedUseCase
     private let controllerProfilePreference: PControllerProfilePreference?
     private let ps1ResolutionPreference: PPS1ResolutionPreference?
+    private let rewindPreference: PRewindPreference?
 
     init(
         getDownloadedROM: PGetDownloadedROMUseCase,
@@ -32,7 +33,8 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         makeCloudSync: @escaping CloudSyncFactory,
         recordLastPlayed: PRecordLocalLastPlayedUseCase,
         controllerProfilePreference: PControllerProfilePreference? = nil,
-        ps1ResolutionPreference: PPS1ResolutionPreference? = nil
+        ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
+        rewindPreference: PRewindPreference? = nil
     ) {
         self.getDownloadedROM = getDownloadedROM
         self.resolveROMFile = resolveROMFile
@@ -42,6 +44,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         self.recordLastPlayed = recordLastPlayed
         self.controllerProfilePreference = controllerProfilePreference
         self.ps1ResolutionPreference = ps1ResolutionPreference
+        self.rewindPreference = rewindPreference
     }
 
     func isDownloaded(rom: Rom) -> Bool {
@@ -97,7 +100,8 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
             cloudSync: makeCloudSync(rom, core, batteryFileName),
             sharesStatesWithIPhone: StateCoreScope.iPhoneSharesStates(platformSlug: rom.platformSlug, with: core),
             controllerProfilePreference: controllerProfilePreference,
-            ps1ResolutionPreference: ps1ResolutionPreference
+            ps1ResolutionPreference: ps1ResolutionPreference,
+            rewindPreference: rewindPreference
         )
     }
 }

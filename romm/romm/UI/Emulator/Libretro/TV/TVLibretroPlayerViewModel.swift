@@ -25,6 +25,7 @@ final class TVLibretroPlayerViewModel {
     private let aspectRatioPreference: PLibretroAspectRatioPreference
     private let screenPositionPreference: PEmulatorScreenPositionPreference
     private let ps1ResolutionPreference: PPS1ResolutionPreference?
+    private let rewindPreference: PRewindPreference?
 
     init(
         romFileURL: URL,
@@ -36,7 +37,8 @@ final class TVLibretroPlayerViewModel {
         saveStates: PEmulatorSaveStatesUseCase? = nil,
         aspectRatioPreference: PLibretroAspectRatioPreference? = nil,
         screenPositionPreference: PEmulatorScreenPositionPreference? = nil,
-        ps1ResolutionPreference: PPS1ResolutionPreference? = nil
+        ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
+        rewindPreference: PRewindPreference? = nil
     ) {
         self.romFileURL = romFileURL
         self.romId = romId
@@ -48,6 +50,7 @@ final class TVLibretroPlayerViewModel {
         self.aspectRatioPreference = aspectRatioPreference ?? InMemoryLibretroAspectRatioPreference()
         self.screenPositionPreference = screenPositionPreference ?? InMemoryEmulatorScreenPositionPreference()
         self.ps1ResolutionPreference = ps1ResolutionPreference
+        self.rewindPreference = rewindPreference
     }
 
     func bootstrap() {
@@ -68,6 +71,7 @@ final class TVLibretroPlayerViewModel {
             menuShortcutPreference: FixedL1R1MenuShortcutPreference(),
             faceButtonSwap: controllerProfilePreference,
             ps1ResolutionPreference: ps1ResolutionPreference,
+            rewindPreference: rewindPreference,
             cloudSync: cloudSync,
             enableControllerHotkeys: true
         )

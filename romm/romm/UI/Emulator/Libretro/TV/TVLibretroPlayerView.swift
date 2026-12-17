@@ -36,6 +36,7 @@ struct TVLibretroPlayerView: View {
         sharesStatesWithIPhone: Bool = false,
         controllerProfilePreference: PControllerProfilePreference? = nil,
         ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
+        rewindPreference: PRewindPreference? = nil,
         onQuit: @escaping () -> Void
     ) {
         self._viewModel = State(wrappedValue: TVLibretroPlayerViewModel(
@@ -45,7 +46,8 @@ struct TVLibretroPlayerView: View {
             resumeSlot: resumeSlot,
             cloudSync: cloudSync,
             controllerProfilePreference: controllerProfilePreference,
-            ps1ResolutionPreference: ps1ResolutionPreference
+            ps1ResolutionPreference: ps1ResolutionPreference,
+            rewindPreference: rewindPreference
         ))
         self.getLastSyncUseCase = getLastSyncUseCase
         self.onQuit = onQuit

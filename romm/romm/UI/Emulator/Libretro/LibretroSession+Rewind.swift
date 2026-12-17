@@ -1,0 +1,128 @@
+import Foundation
+
+/// Drives PS1 rewind: captures a delta-compressed save state every few core
+/// frames into a byte-budgeted ring buffer (`LibretroRewindBuffer`), and while
+/// active pauses the normal run loop and steps backward through it at the
+/// display's own rate until released or the buffer is exhausted.
+///
+/// Owned by `LibretroSession` (see the extension below); kept in its own type
+/// and file so it never has to touch `LibretroControllerInput.swift`, which
+/// wires the combo that calls `setRewinding`.
+@MainActor
+final class LibretroRewindController {
+
+    /// How many captured core frames make up one rewind step, and so the
+    /// backward playback speed while held: at 60 fps this is 4/60 s of game
+    /// time per display tick, roughly a 4x rewind. Within the 2-6 frame range
+    /// the PS1 pacing measurement (`romm-281-messung/ergebnis.md`) suggests
+    /// there is headroom for: retro_run alone costs 4-8 ms median of a
+    /// 16.7 ms tick there, and serialize/unserialize on PS1's few-MB state is
+    /// well under a millisecond of memcpy, so adding a capture or a rewind
+    /// step on top of an ordinary frame should not push it over budget. That
+    /// is an estimate from the existing measurement, not a rewind-specific
+    /// one; confirming it needs a real capture (`harness/notes/romm-281-messung/rec.sh`
+    /// with the "LibretroFrame" category, "rewindCapture" and "rewindStep").
+    static let captureIntervalFrames = 4
+
+    /// Keeps the buffer's actual memory bounded regardless of how
+    /// compressible a scene is. At an estimated several-MB PS1 state size
+    /// (not measured on device, the simulator cannot run the core), a raw,
+    /// uncompressed 15s buffer at the interval above would need over a
+    /// gigabyte, not viable. This budget instead holds comfortably more than
+    /// 15-20s of history in typical, mostly-static gameplay (deltas compress
+    /// to a small fraction of the full state) and degrades to a shorter
+    /// window in sustained high-motion scenes, never to unbounded growth.
+    static let maxBufferBytes = 64 * 1024 * 1024
+
+    private let frontend: LibretroFrontend
+    private var buffer = LibretroRewindBuffer(maxBytes: LibretroRewindController.maxBufferBytes)
+    /// Full bytes of the most recently captured checkpoint, needed both to
+    /// delta-encode the next capture against and as the starting cursor for
+    /// backward playback. The buffer itself only ever holds the (much
+    /// smaller) deltas between consecutive checkpoints.
+    private var lastCapturedState: Data?
+    private var frameCounter = 0
+    private var rewindCursor: Data?
+    private var rewindDriver: DisplayLinkDriver?
+    private(set) var isActive = false
+
+    init(frontend: LibretroFrontend) {
+        self.frontend = frontend
+        frontend.onFrameDidRun = { [weak self] in self?.captureFrameIfDue() }
+    }
+
+    private func captureFrameIfDue() {
+        guard !isActive else { return }
+        frameCounter += 1
+        guard frameCounter >= Self.captureIntervalFrames else { return }
+        frameCounter = 0
+        guard let newState = LibretroSignposts.frame.withIntervalSignpost("rewindCapture", around: { frontend.saveStateData() }) else { return }
+        if let previous = lastCapturedState, previous.count == newState.count {
+            buffer.push(LibretroStateDelta.encode(previous, newState))
+        }
+        lastCapturedState = newState
+    }
+
+    /// Starts or stops backward playback. A no-op when already in the
+    /// requested state, so holding or releasing the combo past the first
+    /// frame does not repeatedly re-pause the core.
+    func setActive(_ active: Bool) {
+        guard active != isActive else { return }
+        if active {
+            guard !buffer.isEmpty, let cursor = lastCapturedState else { return }
+            isActive = true
+            rewindCursor = cursor
+            frontend.pause()
+            let driver = DisplayLinkDriver { [weak self] _ in self?.step() }
+            rewindDriver = driver
+            driver.start()
+        } else {
+            stopDriver()
+            frontend.resume()
+        }
+    }
+
+    /// Stops a rewind in progress without resuming the run loop, for when the
+    /// pause menu opens or the session is torn down: both already pause or
+    /// stop the frontend themselves, so resuming here would fight that.
+    func cancelWithoutResuming() {
+        guard isActive else { return }
+        stopDriver()
+    }
+
+    private func stopDriver() {
+        rewindDriver?.invalidate()
+        rewindDriver = nil
+        isActive = false
+        // The furthest point reached becomes where play resumes from, same as
+        // loading a save-state slot does.
+        if let cursor = rewindCursor {
+            lastCapturedState = cursor
+        }
+        rewindCursor = nil
+        frameCounter = 0
+    }
+
+    private func step() {
+        guard let cursor = rewindCursor, let delta = buffer.popLast() else { return }
+        let previous = LibretroSignposts.frame.withIntervalSignpost("rewindStep", around: {
+            LibretroStateDelta.decode(delta, into: cursor)
+        })
+        rewindCursor = previous
+        _ = frontend.loadStateData(previous)
+        frontend.stepOnce()
+        frontend.flushAudio()
+    }
+}
+
+extension LibretroSession {
+
+    /// Starts or stops rewinding. `nil`-safe and a no-op when the preference
+    /// is off or the core is not PS1: the caller (the combo detector in
+    /// `LibretroControllerInput`) does not need to check either itself.
+    func setRewinding(_ active: Bool) {
+        rewindController?.setActive(active)
+    }
+
+    var isRewinding: Bool { rewindController?.isActive ?? false }
+}

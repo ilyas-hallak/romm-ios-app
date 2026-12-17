@@ -200,6 +200,15 @@ final class LibretroFrontend {
     /// an actual change.
     var onCoreFPSChanged: ((Double) -> Void)?
 
+    /// Fired once after every `retro_run` that actually advanced the core, so
+    /// the rewind buffer can count real emulated frames rather than display
+    /// ticks (see `LibretroSession+Rewind.swift`).
+    var onFrameDidRun: (() -> Void)?
+
+    /// Read by the rewind controller to size its buffer for the core's actual
+    /// rate (PAL PS1 games run at 50 Hz, NTSC at 60).
+    var currentFPS: Double { coreFPS }
+
     // MARK: - Rumble state (port 0)
 
     /// Called whenever a motor level actually changes, with both channels
@@ -505,6 +514,7 @@ final class LibretroFrontend {
                 retro_run?()
             }
             analogSwitch.frameDidRun()
+            onFrameDidRun?()
             runs += 1
         }
 
@@ -609,6 +619,7 @@ final class LibretroFrontend {
         onRumbleChanged = nil
         onInputPoll = nil
         onCoreFPSChanged = nil
+        onFrameDidRun = nil
         analogSwitch = DualShockAnalogSwitch()
         retro_init = nil; retro_deinit = nil
         retro_get_system_info = nil; retro_get_system_av_info = nil
@@ -661,6 +672,16 @@ final class LibretroFrontend {
         return data.withUnsafeBytes { raw -> Bool in
             guard let base = raw.baseAddress else { return false }
             return unserFn(base, data.count)
+        }
+    }
+
+    /// Runs exactly one core frame outside the paced run loop. `retro_unserialize`
+    /// alone does not invoke the video callback, so the rewind controller calls
+    /// this after loading a past state to actually repaint it; the one frame of
+    /// forward drift this causes is overwritten by the next rewind step.
+    func stepOnce() {
+        LibretroSignposts.frame.withIntervalSignpost("retro_run") {
+            retro_run?()
         }
     }
 

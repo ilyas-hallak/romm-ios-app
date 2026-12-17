@@ -16,8 +16,16 @@ final class LibretroSession: NSObject {
     private let rumblePreference: PRumblePreference?
     private let analogSticksPreference: PAnalogSticksPreference?
     private let ps1ResolutionPreference: PPS1ResolutionPreference?
+    private let rewindPreference: PRewindPreference?
     private let cloudSync: CloudSaveSyncService?
     private let frontend = LibretroFrontend.shared
+
+    // MARK: - Rewind
+    // Built once the core is up (see `startCore`): sizing its buffer reads the
+    // core's actual frame rate, and it is PS1-only for now. `internal` rather
+    // than `private` so `LibretroSession+Rewind.swift` can reach it without
+    // overlapping the input-bridge files the controller combo lives in.
+    var rewindController: LibretroRewindController?
 
     // MARK: - Rumble
     // tvOS has neither a touch overlay nor controllers with a DualShock-style
@@ -150,6 +158,7 @@ final class LibretroSession: NSObject {
         rumblePreference: PRumblePreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
         ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
+        rewindPreference: PRewindPreference? = nil,
         cloudSync: CloudSaveSyncService? = nil,
         enableControllerHotkeys: Bool = false
     ) {
@@ -163,6 +172,7 @@ final class LibretroSession: NSObject {
         self.rumblePreference = rumblePreference
         self.analogSticksPreference = analogSticksPreference
         self.ps1ResolutionPreference = ps1ResolutionPreference
+        self.rewindPreference = rewindPreference
         self.cloudSync = cloudSync
         self.enableControllerHotkeys = enableControllerHotkeys
         #if !os(tvOS)
@@ -452,6 +462,14 @@ final class LibretroSession: NSObject {
             frontend.onInputPoll = { [weak self] in
                 self?.controllerInputs.forEach { $0.pollPad() }
             }
+
+            // Rewind ships for PS1 only; the architecture carries over to
+            // other cores later without changes here (see
+            // `LibretroSession+Rewind.swift`).
+            if core == .pcsxRearmed, rewindPreference?.isEnabled ?? true {
+                rewindController = LibretroRewindController(frontend: frontend)
+            }
+
             switchPadToAnalogIfNeeded()
             frontend.startRunLoop()
         } catch let error as LibretroFrontend.FrontendError {
@@ -464,6 +482,9 @@ final class LibretroSession: NSObject {
     }
 
     func pause() {
+        // Stop a rewind in progress first: it already paused the frontend
+        // itself, calling `frontend.pause()` again here is then a no-op.
+        rewindController?.cancelWithoutResuming()
         frontend.pause()
         // A pause is often the last thing that runs: iOS can end a backgrounded
         // app without `stop()` ever being called.
@@ -605,6 +626,10 @@ final class LibretroSession: NSObject {
 
     func stop() {
         isStopped = true
+        // Its own display link, invalidate it before the frontend tears down
+        // or a stray tick could call into the dylib after `dlclose`.
+        rewindController?.cancelWithoutResuming()
+        rewindController = nil
         // Detach both input sides before tearing down the frontend so their
         // button-lifting runs while it is still live.
         #if !os(tvOS)
