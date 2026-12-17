@@ -37,9 +37,17 @@ final class LibretroControllerInput {
     /// a plain button straight to the core.
     var hotkeys: PControllerHotkeyActions?
     private var hotkeyEngine = ControllerHotkeyEngine()
-    /// Cancelled on every Select release and on detach, so a stale timeout
-    /// can never fire a press into a core that moved on in the meantime.
+    /// Cancelled on detach, a preference reload or the in-game menu opening,
+    /// so a stale timeout can never fire into a hold that moved on in the
+    /// meantime. Left running across an ordinary Select release: the engine's
+    /// tolerance depends on this timer still firing later, see
+    /// `ControllerHotkeyEngine`.
     private var selectHotkeyTimeoutTask: Task<Void, Never>?
+    /// One claim-window timeout per hotkey button pressed while Select was
+    /// idle, keyed the same way. Cancelled on detach, a preference reload or
+    /// the in-game menu opening, left running otherwise for the same reason
+    /// as `selectHotkeyTimeoutTask`.
+    private var buttonClaimTimeoutTasks: [ControllerHotkeyEngine.HotkeyButton: Task<Void, Never>] = [:]
 
     /// While on, the pad steers the in-game menu and nothing reaches the core,
     /// which would otherwise still read the buttons while paused. Turning it on
@@ -190,11 +198,19 @@ final class LibretroControllerInput {
     /// Drops whatever Select was in the middle of doing and turns off fast
     /// forward or rewind if either hold combo was active, so a detach or a
     /// preference reload never leaves the game stuck at speed or mid-rewind.
+    /// Also releases Select itself in the core if the window had already
+    /// elapsed with no combo, which `hotkeyEngine.forceReset()` alone can't do.
     private func resetHotkeyState() {
         selectHotkeyTimeoutTask?.cancel()
         selectHotkeyTimeoutTask = nil
+        for task in buttonClaimTimeoutTasks.values { task.cancel() }
+        buttonClaimTimeoutTasks.removeAll()
+        let result = hotkeyEngine.forceReset()
+        if result.releaseSelect {
+            frontend?.setButton(.select, pressed: false, player: player)
+        }
         guard let hotkeys else { return }
-        for action in hotkeyEngine.selectReleased().cleanup {
+        for action in result.cleanup {
             perform(action, with: hotkeys)
         }
     }
@@ -371,10 +387,18 @@ final class LibretroControllerInput {
         }
         guard let hotkeyButton = Self.hotkeyButton(for: button) else { return false }
         if pressed {
-            guard let action = hotkeyEngine.buttonPressed(hotkeyButton) else { return false }
-            Self.log.info("select combo claimed \(String(describing: hotkeyButton), privacy: .public) -> \(String(describing: action), privacy: .public)")
-            perform(action, with: hotkeys)
-            return true
+            if let action = hotkeyEngine.buttonPressed(hotkeyButton) {
+                Self.log.info("select combo claimed \(String(describing: hotkeyButton), privacy: .public) -> \(String(describing: action), privacy: .public)")
+                perform(action, with: hotkeys)
+                return true
+            }
+            // Select isn't active yet: forward the press as ordinary input,
+            // same as before, but keep a short claim window open in case
+            // Select follows right behind it (see `ControllerHotkeyEngine`).
+            if hotkeyEngine.buttonPressedWithoutSelect(hotkeyButton) {
+                scheduleButtonClaimTimeout(hotkeyButton)
+            }
+            return false
         }
         let (consumed, action) = hotkeyEngine.buttonReleased(hotkeyButton)
         if let action {
@@ -385,13 +409,20 @@ final class LibretroControllerInput {
 
     private func handleSelectHotkey(pressed: Bool, hotkeys: PControllerHotkeyActions) {
         if pressed {
-            if hotkeyEngine.selectPressed() {
+            let result = hotkeyEngine.selectPressed()
+            for claim in result.retroactiveClaims {
+                Self.log.info("select combo claimed \(String(describing: claim.button), privacy: .public) in reverse order -> \(String(describing: claim.action), privacy: .public)")
+                // The button already reached the core as ordinary input before
+                // Select arrived to claim it: take that back, it must not also
+                // act in the game (see `ControllerHotkeyEngine`).
+                frontend?.setButton(Self.libretroButton(for: claim.button), pressed: false, player: player)
+                perform(claim.action, with: hotkeys)
+            }
+            if result.scheduleComboTimeout {
                 scheduleHotkeyComboWindowTimeout()
             }
             return
         }
-        selectHotkeyTimeoutTask?.cancel()
-        selectHotkeyTimeoutTask = nil
         let outcome = hotkeyEngine.selectReleased()
         switch outcome.core {
         case .nothing:
@@ -407,16 +438,36 @@ final class LibretroControllerInput {
         }
     }
 
-    /// Fires once `ControllerHotkeyEngine.comboWindow` has passed with Select
-    /// still down and no combo claimed, forwarding it to the core as a real
-    /// press. A no-op if Select was released or a combo fired first, since
-    /// `comboWindowElapsed()` checks the engine is still waiting.
+    /// Fires once `ControllerHotkeyEngine.comboWindow` has passed since
+    /// `selectPressed()`, resolving whatever it left pending: a press if
+    /// Select is still down, or a press-and-release if it was already
+    /// released early within the window. A no-op if a combo claimed Select
+    /// first, since `comboWindowElapsed()` checks the engine is still waiting.
     private func scheduleHotkeyComboWindowTimeout() {
         selectHotkeyTimeoutTask = Task { [weak self] in
             try? await Task.sleep(for: ControllerHotkeyEngine.comboWindow)
             guard !Task.isCancelled, let self else { return }
-            guard self.hotkeyEngine.comboWindowElapsed() else { return }
-            self.frontend?.setButton(.select, pressed: true, player: self.player)
+            switch self.hotkeyEngine.comboWindowElapsed() {
+            case .nothing:
+                break
+            case .forwardAsPress:
+                self.frontend?.setButton(.select, pressed: true, player: self.player)
+            case .forwardAsTap:
+                self.frontend?.setButton(.select, pressed: true, player: self.player)
+                self.frontend?.setButton(.select, pressed: false, player: self.player)
+            }
+        }
+    }
+
+    /// Fires once `ControllerHotkeyEngine.comboWindow` has passed since a
+    /// hotkey-eligible button was pressed while Select was idle, closing its
+    /// claim window: too late now for a trailing Select to reclaim it.
+    private func scheduleButtonClaimTimeout(_ button: ControllerHotkeyEngine.HotkeyButton) {
+        buttonClaimTimeoutTasks[button] = Task { [weak self] in
+            try? await Task.sleep(for: ControllerHotkeyEngine.comboWindow)
+            guard !Task.isCancelled, let self else { return }
+            self.hotkeyEngine.buttonClaimWindowElapsed(button)
+            self.buttonClaimTimeoutTasks[button] = nil
         }
     }
 
@@ -437,6 +488,17 @@ final class LibretroControllerInput {
         case .r2: return .r2
         case .l2: return .l2
         default: return nil
+        }
+    }
+
+    /// The inverse of `hotkeyButton(for:)`, used to take back a button's press
+    /// from the core once a trailing Select reclaims it for a combo.
+    private static func libretroButton(for button: ControllerHotkeyEngine.HotkeyButton) -> LibretroABI.JoypadButton {
+        switch button {
+        case .r1: return .r
+        case .l1: return .l
+        case .r2: return .r2
+        case .l2: return .l2
         }
     }
 
