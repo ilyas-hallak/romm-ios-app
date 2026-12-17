@@ -37,10 +37,11 @@ final class TVDependencies {
     let rewindPreference: PRewindPreference = UserDefaultsRewindPreferenceStore()
     /// Same store class the iPhone uses: the two apps run on separate
     /// devices, so nothing is actually shared between them, but reusing it
-    /// keeps the DualShock preference defined once instead of twice. Defaults
-    /// to on here, unlike the iPhone: every gamepad already has both sticks,
-    /// there is no touch overlay whose layout would need to change for it.
-    let analogSticksPreference: PAnalogSticksPreference = UserDefaultsAnalogSticksPreferenceStore(defaultValue: true)
+    /// keeps the DualShock preference defined once instead of twice. Off by
+    /// default here too for now: with DualShock on, a PS1 game's buttons can
+    /// stop responding on a real Apple TV. Switch back to `true` once that is
+    /// confirmed fixed on a device.
+    let analogSticksPreference: PAnalogSticksPreference = UserDefaultsAnalogSticksPreferenceStore(defaultValue: false)
     /// Also on by default here: it only ever buzzes a controller the current
     /// game actually asked for, there is no ambient haptic to opt out of the
     /// way there is on the iPhone.

@@ -193,6 +193,59 @@ struct DualShockAnalogSwitchTests {
         #expect(!analogSwitch.isPressingCombo)
     }
 
+    /// Reproduces the Apple TV bug: a caller that re-asks for the same mode
+    /// every frame (as `switchPadToAnalogIfNeeded` does after every load)
+    /// must never keep the combo pressed for more than the one frame a
+    /// single attempt needs, even though the core never confirms it.
+    @Test func repeatedRequestsForTheSameTargetNeverBlockInputForLong() {
+        var analogSwitch = DualShockAnalogSwitch()
+        var consecutivePressingFrames = 0
+        var longestBlock = 0
+        for _ in 0..<300 {
+            analogSwitch.request(analog: true)
+            let pressing = analogSwitch.isPressingCombo
+            consecutivePressingFrames = pressing ? consecutivePressingFrames + 1 : 0
+            longestBlock = max(longestBlock, consecutivePressingFrames)
+            analogSwitch.frameDidRun()
+        }
+        #expect(longestBlock <= 1)
+    }
+
+    /// Without the per-attempt frame cap, a core that never reports back
+    /// would leave `targetAnalog` set forever; nothing here depends on that
+    /// message ever arriving.
+    @Test func givesUpOnItsOwnWithoutAnyCoreMessage() {
+        var analogSwitch = DualShockAnalogSwitch()
+        analogSwitch.request(analog: true)
+
+        for _ in 0..<DualShockAnalogSwitch.maxActiveFrames {
+            _ = runFrame(&analogSwitch)
+        }
+        #expect(!analogSwitch.isPressingCombo)
+
+        // The watchdog must not keep firing once it already gave up.
+        for _ in 0..<10 {
+            #expect(!analogSwitch.isPressingCombo)
+            _ = runFrame(&analogSwitch)
+        }
+    }
+
+    @Test func requestingTheOppositeTargetMidAttemptRestartsImmediately() {
+        var analogSwitch = DualShockAnalogSwitch()
+        analogSwitch.request(analog: true)
+        #expect(analogSwitch.isPressingCombo)
+
+        // The target changes before the first attempt gets an answer: this
+        // must restart for the new target, not be swallowed by the "same
+        // target already in flight" guard that `request` otherwise applies.
+        analogSwitch.request(analog: false)
+        #expect(analogSwitch.isPressingCombo)
+
+        let pressed = runFrame(&analogSwitch, reports: false)
+        #expect(pressed)
+        #expect(!analogSwitch.isPressingCombo)
+    }
+
     @Test func readsOnlyTheToggleMessages() {
         #expect(DualShockAnalogSwitch.reportedMode(in: "ANALOG ON") == true)
         #expect(DualShockAnalogSwitch.reportedMode(in: "ANALOG OFF") == false)
@@ -223,8 +276,9 @@ struct AnalogSticksPreferenceStoreTests {
         #expect(!store.isEnabled)
     }
 
-    /// tvOS passes `defaultValue: true` (see `TVDependencies`): every gamepad
-    /// already has both sticks, unlike the iPhone's touch overlay.
+    /// `TVDependencies` can still pass `defaultValue: true` (it currently
+    /// doesn't, see its comment) for a platform where every gamepad already
+    /// has both sticks, unlike the iPhone's touch overlay.
     @Test func onWhenConfiguredWithADefaultOfTrue() {
         let store = UserDefaultsAnalogSticksPreferenceStore(userDefaults: makeDefaults(), defaultValue: true)
         #expect(store.isEnabled)

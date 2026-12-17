@@ -232,7 +232,7 @@ extension LibretroFrontend {
             applyGeometry(data.assumingMemoryBound(to: LibretroABI.GameGeometry.self).pointee)
             return true
 
-        case LibretroABI.ENVIRONMENT_SET_MESSAGE:
+        case LibretroABI.ENVIRONMENT_SET_MESSAGE, LibretroABI.ENVIRONMENT_SET_MESSAGE_EXT:
             if let text = data?.assumingMemoryBound(to: LibretroABI.Message.self).pointee.msg {
                 coreDidShowMessage(String(cString: text))
             }
