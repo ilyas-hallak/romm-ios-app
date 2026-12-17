@@ -119,7 +119,8 @@ final class TVDependencies {
                 updateStateUseCase: UpdateStateUseCase(repository: statesRepository),
                 downloadStateUseCase: DownloadStateUseCase(repository: statesRepository)
             ),
-            saveStore: saveStore
+            saveStore: saveStore,
+            coverURLResolver: CoverURLResolver(serverURL: tokenProvider.getServerURL())
         )
     }
 
