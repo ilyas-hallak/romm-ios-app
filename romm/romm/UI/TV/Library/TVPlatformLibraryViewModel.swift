@@ -21,11 +21,6 @@ final class TVPlatformLibraryViewModel {
     private(set) var downloadedRomIds: Set<Int> = []
     private(set) var sortOption: TVLibrarySortOption
     private(set) var filterOptions: TVLibraryFilterOptions
-    /// A-Z index mapping each letter to its starting offset in the name-sorted list (not a
-    /// count, despite the API's own naming), as reported by the server for the current filter.
-    private(set) var charIndex: [String: Int] = [:]
-    private(set) var selectedChar: String?
-    private(set) var totalRoms = 0
 
     private let getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase
     private let localROMRepository: PLocalROMRepository
@@ -42,17 +37,6 @@ final class TVPlatformLibraryViewModel {
     var visibleRoms: [Rom] {
         guard filterOptions.downloadedOnly else { return roms }
         return roms.filter { downloadedRomIds.contains($0.id) }
-    }
-
-    /// Below this count, the A-Z jump bar would have nothing useful to jump between.
-    private static let jumpBarMinimumRoms = 40
-
-    var showsLetterJumpBar: Bool {
-        sortOption == .nameAscending && !filterOptions.downloadedOnly && totalRoms >= Self.jumpBarMinimumRoms
-    }
-
-    var availableJumpLetters: [String] {
-        charIndex.keys.sorted()
     }
 
     init(
@@ -78,10 +62,6 @@ final class TVPlatformLibraryViewModel {
         guard option != sortOption else { return }
         sortOption = option
         sortFilterPreferenceRepository.setSortOption(option, forPlatformId: platform.id)
-        // The jump bar (and its letter) only make sense while sorted by name.
-        if option != .nameAscending {
-            selectedChar = nil
-        }
         await reload()
     }
 
@@ -89,31 +69,13 @@ final class TVPlatformLibraryViewModel {
         guard options != filterOptions else { return }
         filterOptions = options
         sortFilterPreferenceRepository.setFilterOptions(options, forPlatformId: platform.id)
-        // The jump bar hides once this filter is on, so drop a letter the user can't clear anymore.
-        if options.downloadedOnly {
-            selectedChar = nil
-        }
         await reload()
     }
 
-    /// Jumps to the first ROM starting with `letter`, or clears the jump when it is already
-    /// selected. The API has no way to filter by a starting character, only an A-Z index that
-    /// maps each letter straight to its starting offset in the name-sorted list, so this starts
-    /// a fresh fetch there, the "serverseitig per Offset" option from the ticket.
-    func jumpToLetter(_ letter: String) async {
-        if selectedChar == letter {
-            selectedChar = nil
-            await reload()
-        } else {
-            selectedChar = letter
-            await reload(startingAtOffset: charIndex[letter] ?? 0)
-        }
-    }
-
-    private func reload(startingAtOffset startOffset: Int = 0) async {
+    private func reload() async {
         isLoading = true
         errorMessage = nil
-        offset = startOffset
+        offset = 0
         hasMoreRoms = true
         roms = []
         do {
@@ -174,7 +136,5 @@ final class TVPlatformLibraryViewModel {
     private func applyPaginationState(from response: PaginatedRomsResponse) {
         offset = response.offset + response.limit
         hasMoreRoms = response.hasMore
-        totalRoms = response.total
-        charIndex = response.charIndex
     }
 }
