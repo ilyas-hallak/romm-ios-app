@@ -28,19 +28,16 @@ final class LibretroSession: NSObject {
     var rewindController: LibretroRewindController?
 
     // MARK: - Rumble
-    // tvOS has neither a touch overlay nor controllers with a DualShock-style
-    // rumble port in scope here, so this whole corner stays iOS-only; the
-    // stubs below keep the shared call sites unchanged (see
-    // "Weichen auf Container-Ebene" in docs/tvos-durchstich.md).
-    #if !os(tvOS)
+    // Shared between iOS and tvOS: a tvOS session always has a physical
+    // controller, so the controller-haptics path in `RumbleOutput` is the one
+    // that fires there, the iOS-only device-haptics fallback simply never
+    // gets reached.
     private let rumbleOutput = RumbleOutput()
-    #endif
     /// Whether rumble is actually running for this session (switched on and a
     /// core that reports it). The in-game menu only offers the intensity when
     /// this is true, a slider that does nothing would be worse than none.
     private(set) var isRumbleActive = false
 
-    #if !os(tvOS)
     /// Only PlayStation lets the player choose between the plain pad and the
     /// one with two sticks. PSP always has its stick.
     var offersAnalogSticks: Bool { core == .pcsxRearmed }
@@ -54,11 +51,6 @@ final class LibretroSession: NSObject {
     private static func usesAnalogSticks(core: LibretroCore, analogSticksPreference: PAnalogSticksPreference?) -> Bool {
         core == .pcsxRearmed && (analogSticksPreference?.isEnabled ?? false)
     }
-    #else
-    var offersAnalogSticks: Bool { false }
-    private var usesAnalogSticks: Bool { false }
-    private static func usesAnalogSticks(core: LibretroCore, analogSticksPreference: PAnalogSticksPreference?) -> Bool { false }
-    #endif
 
     /// Whether the pause menu offers the 1x/2x internal-resolution choice.
     /// PlayStation only, same gate as the aspect ratio preference above.
@@ -411,17 +403,12 @@ final class LibretroSession: NSObject {
                 PPSSPPAssetsInstaller.installIfNeeded(into: systemDirURL)
             }
 
-            #if !os(tvOS)
             // pcsx_rearmed only reports rumble on a DualShock port, and that port
             // also changes what the core expects from us. The preference is read
             // once here, never per frame.
             let preference = rumblePreference
             let rumbleActive = (preference?.isEnabled ?? false) && core == .pcsxRearmed
             let portDevice = Self.playerOneDevice(rumble: rumbleActive, analogSticks: usesAnalogSticks)
-            #else
-            // No rumble port and no analog-stick toggle in scope on tvOS.
-            let portDevice = LibretroABI.DEVICE_JOYPAD
-            #endif
 
             #if os(tvOS)
             // Must be wired before `load()`: it already fires this once for
@@ -443,7 +430,6 @@ final class LibretroSession: NSObject {
                 portDevice: portDevice
             )
 
-            #if !os(tvOS)
             // Only after the core is up, so a failed load leaves no haptics
             // engine running and no hook dangling on the shared frontend. The
             // hook just has to be in place before the first frame runs.
@@ -457,7 +443,6 @@ final class LibretroSession: NSObject {
                 }
                 print("[Libretro] rumble enabled (\(preference.intensity.rawValue))")
             }
-            #endif
 
             frontend.onInputPoll = { [weak self] in
                 self?.controllerInputs.forEach { $0.pollPad() }
@@ -526,10 +511,10 @@ final class LibretroSession: NSObject {
             input.detach(from: attachedControllers[player])
             attachedControllers[player] = nil
         }
-        #if !os(tvOS)
-        // Back to the device haptics until a controller shows up again.
+        // Back to the device haptics until a controller shows up again (a
+        // tvOS session always has a controller, so this is only ever reached
+        // between a disconnect and the next attach there).
         rumbleOutput.attach(controller: nil)
-        #endif
     }
 
     /// Hands out the players in the order the system lists the controllers, so
@@ -547,10 +532,8 @@ final class LibretroSession: NSObject {
             controllerInputs[player].attach(to: controller)
             print("[Libretro] controller attached as player \(player + 1): \(controller.vendorName ?? "unknown")")
         }
-        #if !os(tvOS)
         // Rumble follows whoever holds player one.
         rumbleOutput.attach(controller: attachedControllers.first ?? nil)
-        #endif
         updateSecondPlayerPort()
     }
 
@@ -583,12 +566,15 @@ final class LibretroSession: NSObject {
         }
     }
 
-    #if !os(tvOS)
-    /// Picks up the analog stick switch from the in-game menu, live: the touch
-    /// layout changes and the core gets the matching pad in port one.
+    /// Picks up the analog stick switch from the in-game menu (iOS) or the
+    /// quick menu's settings overlay (tvOS), live: the core gets the matching
+    /// pad in port one. iOS also has a touch layout to update; tvOS has no
+    /// touch overlay to lay out.
     func reloadAnalogSticks() {
         guard offersAnalogSticks else { return }
+        #if !os(tvOS)
         viewController.controllerView.layout = .forCore(core, analogSticks: usesAnalogSticks)
+        #endif
         let device = Self.playerOneDevice(rumble: isRumbleActive, analogSticks: usesAnalogSticks)
         frontend.setPlayerOneDevice(device)
         if usesAnalogSticks {
@@ -599,7 +585,6 @@ final class LibretroSession: NSObject {
             frontend.requestDualShockMode(analog: false)
         }
     }
-    #endif
 
     /// Needed after every load and pad swap: both leave the DualShock in
     /// whatever mode the core or the save state brings, mostly digital.
@@ -614,7 +599,6 @@ final class LibretroSession: NSObject {
         rumble || analogSticks ? LibretroABI.DEVICE_PSE_DUALSHOCK : LibretroABI.DEVICE_JOYPAD
     }
 
-    #if !os(tvOS)
     /// Picks up an intensity changed from the in-game menu, live. Only the
     /// scale is re-read: the on/off switch decides the controller port at load
     /// time and cannot be flipped while the core is running.
@@ -622,7 +606,6 @@ final class LibretroSession: NSObject {
         guard isRumbleActive, let preference = rumblePreference else { return }
         rumbleOutput.scale = preference.intensity.scale
     }
-    #endif
 
     func stop() {
         isStopped = true
@@ -645,9 +628,8 @@ final class LibretroSession: NSObject {
         #endif
         frontend.videoSink = nil
         frontend.stop()
-        #if !os(tvOS)
         rumbleOutput.stop()
-        #else
+        #if os(tvOS)
         displayRefreshRateMatcher.reset()
         #endif
         isRumbleActive = false

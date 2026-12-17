@@ -592,7 +592,6 @@
 				UI/Downloads/DownloadQueueView.swift,
 				UI/Emulator/Common/EmulatorMenuButtonOverlay.swift,
 				UI/Emulator/Common/EmulatorMenuFocus.swift,
-				UI/Emulator/Common/RumbleOutput.swift,
 				UI/Emulator/DeltaCoreSmokeTest.swift,
 				UI/Emulator/EmulatorControllerControls.swift,
 				UI/Emulator/EmulatorControllerState.swift,

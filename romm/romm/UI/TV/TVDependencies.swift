@@ -35,6 +35,16 @@ final class TVDependencies {
     let controllerProfilePreference: PControllerProfilePreference = UserDefaultsControllerProfilePreferenceStore()
     let ps1ResolutionPreference: PPS1ResolutionPreference = UserDefaultsPS1ResolutionPreferenceStore()
     let rewindPreference: PRewindPreference = UserDefaultsRewindPreferenceStore()
+    /// Same store class the iPhone uses: the two apps run on separate
+    /// devices, so nothing is actually shared between them, but reusing it
+    /// keeps the DualShock preference defined once instead of twice. Defaults
+    /// to on here, unlike the iPhone: every gamepad already has both sticks,
+    /// there is no touch overlay whose layout would need to change for it.
+    let analogSticksPreference: PAnalogSticksPreference = UserDefaultsAnalogSticksPreferenceStore(defaultValue: true)
+    /// Also on by default here: it only ever buzzes a controller the current
+    /// game actually asked for, there is no ambient haptic to opt out of the
+    /// way there is on the iPhone.
+    let rumblePreference: PRumblePreference = UserDefaultsRumblePreferenceStore(defaultValue: true)
     let platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
     let recentSearchesStore: PTVRecentSearchesStore = UserDefaultsTVRecentSearchesStore()
     let favoriteStatusStore = TVFavoriteStatusStore()
@@ -75,7 +85,9 @@ final class TVDependencies {
             recordLastPlayed: RecordLocalLastPlayedUseCase(localROMRepository: self.localROMRepository),
             controllerProfilePreference: controllerProfilePreference,
             ps1ResolutionPreference: ps1ResolutionPreference,
-            rewindPreference: rewindPreference
+            rewindPreference: rewindPreference,
+            analogSticksPreference: analogSticksPreference,
+            rumblePreference: rumblePreference
         )
         self.gameReadyCoordinator = TVGameReadyCoordinator(
             downloadQueueManager: self.downloadQueueManager,

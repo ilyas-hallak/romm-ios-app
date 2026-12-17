@@ -24,6 +24,8 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
     private let controllerProfilePreference: PControllerProfilePreference?
     private let ps1ResolutionPreference: PPS1ResolutionPreference?
     private let rewindPreference: PRewindPreference?
+    private let analogSticksPreference: PAnalogSticksPreference?
+    private let rumblePreference: PRumblePreference?
 
     init(
         getDownloadedROM: PGetDownloadedROMUseCase,
@@ -34,7 +36,9 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         recordLastPlayed: PRecordLocalLastPlayedUseCase,
         controllerProfilePreference: PControllerProfilePreference? = nil,
         ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
-        rewindPreference: PRewindPreference? = nil
+        rewindPreference: PRewindPreference? = nil,
+        analogSticksPreference: PAnalogSticksPreference? = nil,
+        rumblePreference: PRumblePreference? = nil
     ) {
         self.getDownloadedROM = getDownloadedROM
         self.resolveROMFile = resolveROMFile
@@ -45,6 +49,8 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         self.controllerProfilePreference = controllerProfilePreference
         self.ps1ResolutionPreference = ps1ResolutionPreference
         self.rewindPreference = rewindPreference
+        self.analogSticksPreference = analogSticksPreference
+        self.rumblePreference = rumblePreference
     }
 
     func isDownloaded(rom: Rom) -> Bool {
@@ -103,7 +109,9 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
             sharesStatesWithIPhone: StateCoreScope.iPhoneSharesStates(platformSlug: rom.platformSlug, with: core),
             controllerProfilePreference: controllerProfilePreference,
             ps1ResolutionPreference: ps1ResolutionPreference,
-            rewindPreference: rewindPreference
+            rewindPreference: rewindPreference,
+            analogSticksPreference: analogSticksPreference,
+            rumblePreference: rumblePreference
         )
     }
 }

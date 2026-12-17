@@ -27,6 +27,7 @@ struct TVLibretroPlayerView: View {
     private let sharesStatesWithIPhone: Bool
     private let controllerProfilePreference: PControllerProfilePreference?
     private let ps1ResolutionPreference: PPS1ResolutionPreference?
+    private let analogSticksPreference: PAnalogSticksPreference?
 
     init(
         romFileURL: URL,
@@ -41,6 +42,8 @@ struct TVLibretroPlayerView: View {
         controllerProfilePreference: PControllerProfilePreference? = nil,
         ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
         rewindPreference: PRewindPreference? = nil,
+        analogSticksPreference: PAnalogSticksPreference? = nil,
+        rumblePreference: PRumblePreference? = nil,
         onQuit: @escaping () -> Void
     ) {
         self._viewModel = State(wrappedValue: TVLibretroPlayerViewModel(
@@ -51,7 +54,9 @@ struct TVLibretroPlayerView: View {
             cloudSync: cloudSync,
             controllerProfilePreference: controllerProfilePreference,
             ps1ResolutionPreference: ps1ResolutionPreference,
-            rewindPreference: rewindPreference
+            rewindPreference: rewindPreference,
+            analogSticksPreference: analogSticksPreference,
+            rumblePreference: rumblePreference
         ))
         self.romName = romName
         self.romCoverURL = romCoverURL
@@ -60,6 +65,7 @@ struct TVLibretroPlayerView: View {
         self.sharesStatesWithIPhone = sharesStatesWithIPhone
         self.controllerProfilePreference = controllerProfilePreference
         self.ps1ResolutionPreference = ps1ResolutionPreference
+        self.analogSticksPreference = analogSticksPreference
     }
 
     var body: some View {
@@ -160,6 +166,7 @@ struct TVLibretroPlayerView: View {
                     sharesStatesWithIPhone: sharesStatesWithIPhone,
                     controllerProfilePreference: controllerProfilePreference,
                     ps1ResolutionPreference: ps1ResolutionPreference,
+                    analogSticksPreference: analogSticksPreference,
                     onResume: { showMenu = false },
                     onQuit: {
                         isQuitting = true

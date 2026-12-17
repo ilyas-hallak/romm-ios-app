@@ -38,7 +38,11 @@ struct TVSettingsView: View {
     var body: some View {
         List {
             NavigationLink {
-                TVControllerSettingsView(controllerProfilePreference: controllerProfilePreference)
+                TVControllerSettingsView(
+                    controllerProfilePreference: controllerProfilePreference,
+                    analogSticksPreference: dependencies.analogSticksPreference,
+                    rumblePreference: dependencies.rumblePreference
+                )
             } label: {
                 TVSettingsRowLabel(title: "Controller", value: controllerProfile.title)
             }
