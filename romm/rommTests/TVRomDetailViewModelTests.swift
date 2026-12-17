@@ -74,6 +74,20 @@ struct TVRomDetailViewModelTests {
         #expect(!viewModel.actions.contains { if case .delete = $0 { true } else { false } })
     }
 
+    @Test func actionsNeverOfferToggleFavouriteAnymore() async {
+        let queue = FakeDetailDownloadQueue()
+        let playbackHandler = FakeDetailPlaybackHandler()
+        playbackHandler.isDownloadedResult = true
+        let viewModel = makeViewModel(
+            details: makeDetails(isMissingFromServer: false),
+            queue: queue,
+            playbackHandler: playbackHandler
+        )
+        await viewModel.load()
+
+        #expect(!viewModel.actions.contains { if case .toggleFavourite = $0 { true } else { false } })
+    }
+
     @Test func deleteActionIsOfferedWhileTheRomIsDownloaded() async {
         let queue = FakeDetailDownloadQueue()
         let playbackHandler = FakeDetailPlaybackHandler()

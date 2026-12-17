@@ -22,9 +22,14 @@ enum TVGameAction: Identifiable {
     }
 
     /// Which actions apply to a game right now, in display order. `canDelete`
-    /// is true only once the game is actually on this Apple TV.
-    static func available(isFavourite: Bool, canDelete: Bool) -> [TVGameAction] {
-        var actions: [TVGameAction] = [.toggleFavourite(isFavourite: isFavourite)]
+    /// is true only once the game is actually on this Apple TV. Pass
+    /// `includeFavourite: false` where a dedicated favourite button already
+    /// covers it, e.g. the detail screen's menu.
+    static func available(isFavourite: Bool, canDelete: Bool, includeFavourite: Bool = true) -> [TVGameAction] {
+        var actions: [TVGameAction] = []
+        if includeFavourite {
+            actions.append(.toggleFavourite(isFavourite: isFavourite))
+        }
         if canDelete {
             actions.append(.delete)
         }
