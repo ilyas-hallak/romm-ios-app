@@ -31,6 +31,12 @@ final class TVPlatformLibraryViewModel {
 
     private var offset = 0
     private var hasMoreRoms = true
+    /// The grid is pushed under a ROM's detail screen and this view model
+    /// outlives that push, so a second `load()` on the way back must not
+    /// refetch and reset `roms`: that would empty the grid underneath the
+    /// `ScrollView` for a moment and lose the scroll position the player
+    /// had before picking a game.
+    private var hasLoadedOnce = false
 
     /// Roms actually shown in the grid. "On this Apple TV" has no server-side equivalent, so it
     /// filters the already server-sorted and server-paged results instead of its own fetch.
@@ -55,6 +61,8 @@ final class TVPlatformLibraryViewModel {
 
     func load() async {
         downloadedRomIds = Set((try? localROMRepository.getAllDownloadedROMs().map(\.id)) ?? [])
+        guard !hasLoadedOnce else { return }
+        hasLoadedOnce = true
         await reload()
     }
 
