@@ -47,6 +47,7 @@ struct TVControllerSettingsView: View {
                 TVSettingsRowLabel(title: "Select + R1", value: "Quick Save")
                 TVSettingsRowLabel(title: "Select + L1", value: "Quick Load")
                 TVSettingsRowLabel(title: "Select + R2 (hold)", value: "Fast Forward")
+                TVSettingsRowLabel(title: "Select + L2 (hold)", value: "Rewind")
             } header: {
                 Text("In-Game Hotkeys")
             } footer: {

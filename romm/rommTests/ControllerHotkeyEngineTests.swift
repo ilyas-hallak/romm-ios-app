@@ -20,7 +20,8 @@ struct ControllerHotkeyEngineTests {
         let scheduled = engine.selectPressed()
         #expect(scheduled)
         let outcome = engine.selectReleased()
-        #expect(outcome == .tap)
+        #expect(outcome.core == .tap)
+        #expect(outcome.cleanup.isEmpty)
     }
 
     @Test func selectHeldPastTheWindowIsForwardedAsAPress() {
@@ -29,7 +30,8 @@ struct ControllerHotkeyEngineTests {
         let elapsed = engine.comboWindowElapsed()
         #expect(elapsed)
         let outcome = engine.selectReleased()
-        #expect(outcome == .release)
+        #expect(outcome.core == .release)
+        #expect(outcome.cleanup.isEmpty)
     }
 
     @Test func aSecondSelectPressWhileAlreadyDownSchedulesNoSecondTimeout() {
@@ -67,7 +69,8 @@ struct ControllerHotkeyEngineTests {
         #expect(release.action == nil)
         // Select itself never reaches the core: it was used as a modifier.
         let outcome = engine.selectReleased()
-        #expect(outcome == .nothing)
+        #expect(outcome.core == .nothing)
+        #expect(outcome.cleanup.isEmpty)
     }
 
     @Test func l1WhileSelectIsPendingQuickLoads() {
@@ -95,7 +98,40 @@ struct ControllerHotkeyEngineTests {
         // R2 is still physically down; letting go of Select first must not
         // leave the game stuck at fast-forward speed.
         let outcome = engine.selectReleased()
-        #expect(outcome == .endFastForward)
+        #expect(outcome.core == .nothing)
+        #expect(outcome.cleanup == [.setFastForwarding(false)])
+    }
+
+    @Test func l2HeldStartsRewindAndReleasingItEndsIt() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.selectPressed()
+        let pressAction = engine.buttonPressed(.l2)
+        #expect(pressAction == .setRewinding(true))
+        let release = engine.buttonReleased(.l2)
+        #expect(release.consumed)
+        #expect(release.action == .setRewinding(false))
+    }
+
+    @Test func releasingSelectWhileL2IsStillHeldAlsoEndsRewind() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.selectPressed()
+        let pressAction = engine.buttonPressed(.l2)
+        #expect(pressAction == .setRewinding(true))
+        let outcome = engine.selectReleased()
+        #expect(outcome.core == .nothing)
+        #expect(outcome.cleanup == [.setRewinding(false)])
+    }
+
+    /// Both hold combos can be engaged at once (R2 and L2 are different
+    /// shoulder buttons); releasing Select first must end both.
+    @Test func releasingSelectEndsBothFastForwardAndRewindIfBothAreHeld() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.selectPressed()
+        _ = engine.buttonPressed(.r2)
+        _ = engine.buttonPressed(.l2)
+        let outcome = engine.selectReleased()
+        #expect(outcome.cleanup.contains(.setFastForwarding(false)))
+        #expect(outcome.cleanup.contains(.setRewinding(false)))
     }
 
     @Test func buttonsPassThroughWhenSelectIsNotHeld() {
@@ -103,6 +139,7 @@ struct ControllerHotkeyEngineTests {
         #expect(engine.buttonPressed(.r1) == nil)
         #expect(engine.buttonPressed(.l1) == nil)
         #expect(engine.buttonPressed(.r2) == nil)
+        #expect(engine.buttonPressed(.l2) == nil)
     }
 
     @Test func buttonsPassThroughOnceSelectWasForwardedToTheCore() {

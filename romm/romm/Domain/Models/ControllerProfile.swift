@@ -61,7 +61,17 @@ protocol PControllerProfilePreference: PGamepadFaceButtonSwap {
 }
 
 extension PControllerProfilePreference {
+    /// Gameplay bindings: purely the detected pad plus the manual override.
+    /// The chosen profile never changes which physical button drives which
+    /// SNES button in a running game, only which one the menu calls confirm.
     func swapsFaceButtons(detected: ControllerLayout?) -> Bool {
+        (detected?.swapsFaceButtons ?? false) != isSwapped
+    }
+
+    /// Menu confirm: the chosen profile's preferred physical position
+    /// (bottom for Xbox/PlayStation, right for Nintendo), independent of
+    /// what's actually plugged in, plus the manual override on top.
+    func confirmsOnTheRight(detected: ControllerLayout?) -> Bool {
         profile.layout(detected: detected).swapsFaceButtons != isSwapped
     }
 }

@@ -217,6 +217,7 @@ private extension ControllerHotkeyFeedback {
         case .saved: "Saved"
         case .loaded: "Loaded"
         case .fastForwardStarted: "Fast Forward"
+        case .rewindStarted: "Rewind"
         }
     }
 }

@@ -132,20 +132,21 @@ struct EmulatorMenuButtonMappingTests {
         #expect(NativeMenuInput.menuCommand(for: .menu, faceButtonsSwapped: false) == nil)
     }
 
-    /// GameController reports every pad's A as `buttonA`, Nintendo pads by
-    /// label included, so whatever libretro button that drives confirms.
+    /// Confirm follows the profile's preferred physical position (right=.a,
+    /// bottom=.b), independent of whatever hardware swap the bindings needed
+    /// to get the pad's own buttons onto those values in the first place.
     @Test(arguments: [false, true])
-    func libretroConfirmIsThePadsAButton(swapped: Bool) {
-        let button = LibretroControllerInput.faceButton(.bottom, swapped: swapped)
-        #expect(LibretroControllerInput.menuCommand(for: button, faceButtonsSwapped: swapped) == .confirm)
+    func libretroConfirmFollowsTheProfilesPosition(confirmOnTheRight: Bool) {
+        let confirmButton: LibretroABI.JoypadButton = confirmOnTheRight ? .a : .b
+        #expect(LibretroControllerInput.menuCommand(for: confirmButton, confirmOnTheRight: confirmOnTheRight) == .confirm)
     }
 
     @Test(arguments: [false, true])
-    func libretroBackAndStartCloseTheMenu(swapped: Bool) {
-        let button = LibretroControllerInput.faceButton(.right, swapped: swapped)
-        #expect(LibretroControllerInput.menuCommand(for: button, faceButtonsSwapped: swapped) == .back)
-        #expect(LibretroControllerInput.menuCommand(for: .start, faceButtonsSwapped: swapped) == .back)
-        #expect(LibretroControllerInput.menuCommand(for: .select, faceButtonsSwapped: swapped) == nil)
-        #expect(LibretroControllerInput.menuCommand(for: .up, faceButtonsSwapped: swapped) == .up)
+    func libretroBackAndStartCloseTheMenu(confirmOnTheRight: Bool) {
+        let backButton: LibretroABI.JoypadButton = confirmOnTheRight ? .b : .a
+        #expect(LibretroControllerInput.menuCommand(for: backButton, confirmOnTheRight: confirmOnTheRight) == .back)
+        #expect(LibretroControllerInput.menuCommand(for: .start, confirmOnTheRight: confirmOnTheRight) == .back)
+        #expect(LibretroControllerInput.menuCommand(for: .select, confirmOnTheRight: confirmOnTheRight) == nil)
+        #expect(LibretroControllerInput.menuCommand(for: .up, confirmOnTheRight: confirmOnTheRight) == .up)
     }
 }

@@ -83,15 +83,20 @@ struct UserDefaultsControllerProfilePreferenceStoreTests {
         #expect(UserDefaultsControllerProfilePreferenceStore(userDefaults: defaults).profile == .playStation)
     }
 
-    @Test func swapFollowsTheProfileAndThePad() {
+    /// Gameplay bindings only ever follow the detected pad: a forced profile
+    /// must not re-mirror a pad that was never mirrored to begin with, or a
+    /// running game would read its buttons wrong.
+    @Test func swapFollowsOnlyThePadNeverTheProfile() {
         let store = UserDefaultsControllerProfilePreferenceStore(userDefaults: defaults)
         #expect(store.swapsFaceButtons(detected: .nintendo))
         #expect(!store.swapsFaceButtons(detected: .xbox))
         store.profile = .nintendo
-        #expect(store.swapsFaceButtons(detected: .playStation))
+        // Forced nintendo on an actually-detected PlayStation pad: the pad
+        // itself isn't mirrored, so gameplay must stay unswapped.
+        #expect(!store.swapsFaceButtons(detected: .playStation))
     }
 
-    @Test func theSwapFlipsWhateverTheProfileDoesAndStartsOff() {
+    @Test func theSwapFlipsWhateverThePadDoesAndStartsOff() {
         let store = UserDefaultsControllerProfilePreferenceStore(userDefaults: defaults)
         #expect(!store.isSwapped)
         store.isSwapped = true
@@ -104,6 +109,40 @@ struct UserDefaultsControllerProfilePreferenceStoreTests {
         let store = UserDefaultsControllerProfilePreferenceStore(userDefaults: defaults)
         #expect(store.profile == .nintendo)
         #expect(!store.isSwapped)
-        #expect(store.swapsFaceButtons(detected: .xbox))
+        // Gameplay bindings follow the pad (an Xbox pad isn't mirrored)...
+        #expect(!store.swapsFaceButtons(detected: .xbox))
+        // ...but the menu still confirms on the right, like the old switch did.
+        #expect(store.confirmsOnTheRight(detected: .xbox))
+    }
+
+    /// The menu's confirm position follows the chosen profile alone, however
+    /// the pad answers `swapsFaceButtons`. Covers every profile against every
+    /// detected family (Switch Pro/Joy-Con -> nintendo, DualSense/DualShock ->
+    /// playStation, an Xbox pad -> xbox), with and without the manual swap on
+    /// top, reproducing Ilyas's bug report: PlayStation profile forced on a
+    /// physically-connected Switch Pro must still confirm at the bottom.
+    @Test(arguments: [
+        // (profile, detected, isSwapped, confirmsOnTheRight)
+        (ControllerProfile.automatic, ControllerLayout?.some(.nintendo), false, true),
+        (.automatic, .xbox, false, false),
+        (.automatic, .playStation, false, false),
+        (.automatic, nil, false, false),
+        (.xbox, .nintendo, false, false),
+        (.playStation, .nintendo, false, false),
+        (.nintendo, .xbox, false, true),
+        (.nintendo, .playStation, false, true),
+        (.xbox, .xbox, true, true),
+        (.nintendo, .nintendo, true, false),
+    ])
+    func confirmFollowsOnlyTheProfileNeverThePad(
+        profile: ControllerProfile,
+        detected: ControllerLayout?,
+        isSwapped: Bool,
+        expectedConfirmOnTheRight: Bool
+    ) {
+        let store = UserDefaultsControllerProfilePreferenceStore(userDefaults: defaults)
+        store.profile = profile
+        store.isSwapped = isSwapped
+        #expect(store.confirmsOnTheRight(detected: detected) == expectedConfirmOnTheRight)
     }
 }

@@ -119,9 +119,18 @@ extension LibretroSession {
 
     /// Starts or stops rewinding. `nil`-safe and a no-op when the preference
     /// is off or the core is not PS1: the caller (the combo detector in
-    /// `LibretroControllerInput`) does not need to check either itself.
+    /// `LibretroControllerInput`) does not need to check either itself. Also
+    /// satisfies `PControllerHotkeyActions.setRewinding(_:)` for the Select+L2
+    /// hold combo.
     func setRewinding(_ active: Bool) {
         rewindController?.setActive(active)
+        // Checked after the call, not before: `isRewinding` only turns true
+        // when the controller actually engaged (preference on, PS1 core,
+        // enough buffered history), so a toast never shows for a combo that
+        // silently did nothing.
+        if active, isRewinding {
+            onHotkeyFeedback?(.rewindStarted)
+        }
     }
 
     var isRewinding: Bool { rewindController?.isActive ?? false }

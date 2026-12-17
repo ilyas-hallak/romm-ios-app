@@ -25,28 +25,59 @@ struct LibretroControllerInputTests {
         #expect(LibretroControllerInput.comboButtons(for: .l3r3) == [.l3, .r3])
     }
 
-    /// Confirm stays on the pad's `buttonA` and Back on `buttonB` whether or
-    /// not the swap is on, matching what tvOS does with them. The swap only
-    /// changes which libretro button carries them to the core.
+    /// Confirm follows the profile's preferred physical position, independent
+    /// of whatever `faceButtonsSwapped` the bindings used to get the pad's
+    /// buttons onto these libretro values in the first place: a forced
+    /// profile can legitimately disagree with the detected pad (see
+    /// `ControllerProfileTests` for that mismatch at the preference level).
     @Test(arguments: [
-        (LibretroControllerInput.FaceButtonPosition.bottom, false, EmulatorMenuCommand?.some(.confirm)),
-        (.right, false, .back),
-        (.bottom, true, .confirm),
-        (.right, true, .back),
-        (.left, false, nil),
-        (.top, true, nil),
+        (LibretroABI.JoypadButton.a, true, EmulatorMenuCommand?.some(.confirm)),
+        (.b, true, .back),
+        (.b, false, .confirm),
+        (.a, false, .back),
+        (.x, true, nil),
+        (.y, false, nil),
     ])
-    func confirmStaysOnThePadsAButtonWhateverTheSwap(
-        position: LibretroControllerInput.FaceButtonPosition,
-        swapped: Bool,
+    func confirmFollowsTheProfilesPreferredPosition(
+        button: LibretroABI.JoypadButton,
+        confirmOnTheRight: Bool,
         expected: EmulatorMenuCommand?
     ) {
-        let button = LibretroControllerInput.faceButton(position, swapped: swapped)
-        #expect(LibretroControllerInput.menuCommand(for: button, faceButtonsSwapped: swapped) == expected)
+        #expect(LibretroControllerInput.menuCommand(for: button, confirmOnTheRight: confirmOnTheRight) == expected)
     }
 
     @Test func startStepsBackInTheMenu() {
-        #expect(LibretroControllerInput.menuCommand(for: .start, faceButtonsSwapped: false) == .back)
-        #expect(LibretroControllerInput.menuCommand(for: .start, faceButtonsSwapped: true) == .back)
+        #expect(LibretroControllerInput.menuCommand(for: .start, confirmOnTheRight: false) == .back)
+        #expect(LibretroControllerInput.menuCommand(for: .start, confirmOnTheRight: true) == .back)
+    }
+
+    /// End-to-end reproduction of the reported bug: PlayStation profile
+    /// forced on a physically-connected Switch Pro controller. Before the
+    /// fix, `swapsFaceButtons(detected:)` answered the profile instead of the
+    /// pad, which `menuCommand` then (by construction) always resolved back
+    /// to whichever libretro button `pad.buttonA` happens to drive, making
+    /// the chosen profile's preferred position irrelevant.
+    @Test func playStationProfileForcedOnANintendoPadStillConfirmsAtTheBottom() {
+        let preference = FaceButtonSwapStub(profile: .playStation, isSwapped: false)
+        let hardwareSwapped = preference.swapsFaceButtons(detected: .nintendo)
+        let confirmOnTheRight = preference.confirmsOnTheRight(detected: .nintendo)
+        #expect(!confirmOnTheRight) // PlayStation: bottom should confirm.
+
+        // Physical bottom on a Nintendo pad is `pad.buttonB` (labelled "B"),
+        // bound here exactly as `bindings(of:faceButtonsSwapped:)` would.
+        let physicalBottom = LibretroControllerInput.faceButton(.right, swapped: hardwareSwapped)
+        let physicalRight = LibretroControllerInput.faceButton(.bottom, swapped: hardwareSwapped)
+
+        #expect(LibretroControllerInput.menuCommand(for: physicalBottom, confirmOnTheRight: confirmOnTheRight) == .confirm)
+        #expect(LibretroControllerInput.menuCommand(for: physicalRight, confirmOnTheRight: confirmOnTheRight) == .back)
+    }
+}
+
+private final class FaceButtonSwapStub: PControllerProfilePreference {
+    var profile: ControllerProfile
+    var isSwapped: Bool
+    init(profile: ControllerProfile, isSwapped: Bool) {
+        self.profile = profile
+        self.isSwapped = isSwapped
     }
 }
