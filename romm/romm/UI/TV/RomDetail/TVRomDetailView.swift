@@ -77,7 +77,10 @@ struct TVRomDetailView: View {
 
                         HStack(spacing: 24) {
                             playButton
-                            moreMenu
+                            favouriteButton
+                            if !viewModel.actions.isEmpty {
+                                moreMenu
+                            }
                         }
                         .padding(.top, 12)
 
@@ -197,6 +200,17 @@ struct TVRomDetailView: View {
                     .focused($isPlayFocused)
             }
         }
+    }
+
+    private var favouriteButton: some View {
+        Button {
+            viewModel.toggleFavourite()
+        } label: {
+            Image(systemName: viewModel.isFavourite ? "heart.fill" : "heart")
+        }
+        .buttonStyle(.bordered)
+        .tint(viewModel.isFavourite ? RommColors.accent : nil)
+        .accessibilityLabel(viewModel.isFavourite ? "Remove from Favourites" : "Add to Favourites")
     }
 
     private var moreMenu: some View {

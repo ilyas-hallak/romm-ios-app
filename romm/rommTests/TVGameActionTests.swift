@@ -34,4 +34,17 @@ struct TVGameActionTests {
         }
         #expect(isFavourite)
     }
+
+    @Test func omitsToggleFavouriteWhenAskedTo() {
+        let actions = TVGameAction.available(isFavourite: true, canDelete: true, includeFavourite: false)
+
+        #expect(!actions.contains { $0.id == "toggleFavourite" })
+        #expect(actions.contains { $0.id == "delete" })
+    }
+
+    @Test func isEmptyWithoutFavouriteAndWithoutDelete() {
+        let actions = TVGameAction.available(isFavourite: false, canDelete: false, includeFavourite: false)
+
+        #expect(actions.isEmpty)
+    }
 }

@@ -79,8 +79,11 @@ final class TVRomDetailViewModel {
         favoriteStatusStore.isFavourite(rom.id, serverValue: details?.isFavourite ?? rom.isFavourite)
     }
 
+    /// The "…" menu's actions. Favourite has its own button next to Play
+    /// here, so this menu only ever offers delete, and only once the game is
+    /// on this Apple TV.
     var actions: [TVGameAction] {
-        TVGameAction.available(isFavourite: isFavourite, canDelete: isDownloaded)
+        TVGameAction.available(isFavourite: isFavourite, canDelete: isDownloaded, includeFavourite: false)
     }
 
     func toggleFavourite() {
