@@ -65,6 +65,8 @@ struct TVRootView: View {
                 controllerProfilePreference: playback.controllerProfilePreference,
                 ps1ResolutionPreference: playback.ps1ResolutionPreference,
                 rewindPreference: playback.rewindPreference,
+                analogSticksPreference: playback.analogSticksPreference,
+                rumblePreference: playback.rumblePreference,
                 onQuit: { continuePlaying.endPlayback() }
             )
         }

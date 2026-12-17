@@ -26,6 +26,7 @@ struct TVPauseMenuView: View {
     let sharesStatesWithIPhone: Bool
     let controllerProfilePreference: PControllerProfilePreference?
     let ps1ResolutionPreference: PPS1ResolutionPreference?
+    let analogSticksPreference: PAnalogSticksPreference?
     let onResume: () -> Void
     let onQuit: () -> Void
 
@@ -42,6 +43,7 @@ struct TVPauseMenuView: View {
     @State private var controllerProfile = ControllerProfile.automatic
     @State private var swapFaceButtons = false
     @State private var ps1EnhancedResolution = false
+    @State private var analogSticksEnabled = false
     @State private var hasPad = false
     @State private var isFastForwarding = false
     @State private var showPALFrameRateHint = false
@@ -60,6 +62,7 @@ struct TVPauseMenuView: View {
         sharesStatesWithIPhone: Bool,
         controllerProfilePreference: PControllerProfilePreference?,
         ps1ResolutionPreference: PPS1ResolutionPreference?,
+        analogSticksPreference: PAnalogSticksPreference? = nil,
         onResume: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
@@ -71,6 +74,7 @@ struct TVPauseMenuView: View {
         self.sharesStatesWithIPhone = sharesStatesWithIPhone
         self.controllerProfilePreference = controllerProfilePreference
         self.ps1ResolutionPreference = ps1ResolutionPreference
+        self.analogSticksPreference = analogSticksPreference
         self.onResume = onResume
         self.onQuit = onQuit
         // Pre-select the most recently touched slot, like the iPhone menu does.
@@ -89,6 +93,7 @@ struct TVPauseMenuView: View {
             controllerProfile = controllerProfilePreference?.profile ?? .automatic
             swapFaceButtons = controllerProfilePreference?.isSwapped ?? false
             ps1EnhancedResolution = ps1ResolutionPreference?.isEnhanced(forRomId: romId) ?? false
+            analogSticksEnabled = analogSticksPreference?.isEnabled ?? false
             hasPad = GCController.controllers().contains { $0.extendedGamepad != nil }
             isFastForwarding = session?.isFastForwarding ?? false
             showPALFrameRateHint = session?.shouldShowPALFrameRateHint ?? false
@@ -503,6 +508,11 @@ struct TVPauseMenuView: View {
                         togglePS1Resolution()
                     }
                 }
+                if offersAnalogSticks {
+                    settingsValueRow("DualShock", value: analogSticksEnabled ? "On" : "Off", item: .dualShockAnalog) { _ in
+                        toggleAnalogSticks()
+                    }
+                }
                 if showPALFrameRateHint {
                     palFrameRateHintRow
                 }
@@ -516,6 +526,12 @@ struct TVPauseMenuView: View {
     /// per ROM and applied on the next start rather than live.
     private var offersPS1Resolution: Bool {
         ps1ResolutionPreference != nil && session?.offersPS1ResolutionChoice == true
+    }
+
+    /// PlayStation only, same gate as the resolution row above. Lets the
+    /// player switch the emulated pad to a DualShock, both sticks active.
+    private var offersAnalogSticks: Bool {
+        analogSticksPreference != nil && session?.offersAnalogSticks == true
     }
 
     /// A focusable row with a value that left/right, a click or the pad's
@@ -609,6 +625,7 @@ struct TVPauseMenuView: View {
         switch item {
         case .controllerProfile, .swapFaceButtons: controllerProfilePreference != nil
         case .ps1Resolution: offersPS1Resolution
+        case .dualShockAnalog: offersAnalogSticks
         case .palFrameRateHint: showPALFrameRateHint
         case .close: true
         }
@@ -628,6 +645,12 @@ struct TVPauseMenuView: View {
         ps1EnhancedResolution.toggle()
         ps1ResolutionPreference?.setEnhanced(ps1EnhancedResolution, forRomId: romId)
         statusMessage = "Applies on next start"
+    }
+
+    private func toggleAnalogSticks() {
+        analogSticksEnabled.toggle()
+        analogSticksPreference?.isEnabled = analogSticksEnabled
+        session?.reloadAnalogSticks()
     }
 
     /// Dismisses the row for good; the preference behind it keeps it from
@@ -765,6 +788,10 @@ struct TVPauseMenuView: View {
             togglePS1Resolution()
             return
         }
+        if current == .dualShockAnalog, command == .left || command == .right {
+            toggleAnalogSticks()
+            return
+        }
         if let next = TVPauseMenuNavigation.moveSettingsOverlay(from: current, by: command, isAvailable: isSettingsItemAvailable) {
             focusedSettingsItem = next
         } else if command == .confirm {
@@ -772,6 +799,7 @@ struct TVPauseMenuView: View {
             case .controllerProfile: stepControllerProfile(by: 1)
             case .swapFaceButtons: toggleSwapFaceButtons()
             case .ps1Resolution: togglePS1Resolution()
+            case .dualShockAnalog: toggleAnalogSticks()
             case .palFrameRateHint: dismissPALFrameRateHint()
             case .close: closeOverlay()
             }

@@ -35,6 +35,11 @@ final class TVDependencies {
     let controllerProfilePreference: PControllerProfilePreference = UserDefaultsControllerProfilePreferenceStore()
     let ps1ResolutionPreference: PPS1ResolutionPreference = UserDefaultsPS1ResolutionPreferenceStore()
     let rewindPreference: PRewindPreference = UserDefaultsRewindPreferenceStore()
+    /// Same store class the iPhone uses: the two apps run on separate
+    /// devices, so nothing is actually shared between them, but reusing it
+    /// keeps the DualShock preference defined once instead of twice.
+    let analogSticksPreference: PAnalogSticksPreference = UserDefaultsAnalogSticksPreferenceStore()
+    let rumblePreference: PRumblePreference = UserDefaultsRumblePreferenceStore()
     let platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
     let recentSearchesStore: PTVRecentSearchesStore = UserDefaultsTVRecentSearchesStore()
     let favoriteStatusStore = TVFavoriteStatusStore()
@@ -75,7 +80,9 @@ final class TVDependencies {
             recordLastPlayed: RecordLocalLastPlayedUseCase(localROMRepository: self.localROMRepository),
             controllerProfilePreference: controllerProfilePreference,
             ps1ResolutionPreference: ps1ResolutionPreference,
-            rewindPreference: rewindPreference
+            rewindPreference: rewindPreference,
+            analogSticksPreference: analogSticksPreference,
+            rumblePreference: rumblePreference
         )
         self.gameReadyCoordinator = TVGameReadyCoordinator(
             downloadQueueManager: self.downloadQueueManager,

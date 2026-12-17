@@ -8,14 +8,28 @@ import SwiftUI
 
 struct TVControllerSettingsView: View {
     let controllerProfilePreference: PControllerProfilePreference
+    let analogSticksPreference: PAnalogSticksPreference
+    let rumblePreference: PRumblePreference
     @State private var controllerProfile: ControllerProfile
     @State private var swapFaceButtons: Bool
+    @State private var analogSticksEnabled: Bool
+    @State private var rumbleEnabled: Bool
+    @State private var rumbleIntensity: RumbleIntensity
     @State private var connectedLayout: ControllerLayout?
 
-    init(controllerProfilePreference: PControllerProfilePreference) {
+    init(
+        controllerProfilePreference: PControllerProfilePreference,
+        analogSticksPreference: PAnalogSticksPreference,
+        rumblePreference: PRumblePreference
+    ) {
         self.controllerProfilePreference = controllerProfilePreference
+        self.analogSticksPreference = analogSticksPreference
+        self.rumblePreference = rumblePreference
         self._controllerProfile = State(initialValue: controllerProfilePreference.profile)
         self._swapFaceButtons = State(initialValue: controllerProfilePreference.isSwapped)
+        self._analogSticksEnabled = State(initialValue: analogSticksPreference.isEnabled)
+        self._rumbleEnabled = State(initialValue: rumblePreference.isEnabled)
+        self._rumbleIntensity = State(initialValue: rumblePreference.intensity)
     }
 
     /// What the hotkey labels below follow: the profile's own layout, or the
@@ -47,6 +61,39 @@ struct TVControllerSettingsView: View {
             } footer: {
                 // tvOS reads the pad itself outside a game.
                 Text("Automatic picks the layout from the connected controller, the swap flips A/B and X/Y on top. Only affects games, menus use the system layout")
+                    .font(RommTypography.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                TVSettingsToggleRow(title: "Analog Sticks", isOn: $analogSticksEnabled)
+                    .onChange(of: analogSticksEnabled) { _, newValue in
+                        analogSticksPreference.isEnabled = newValue
+                    }
+                TVSettingsToggleRow(title: "Rumble", isOn: $rumbleEnabled)
+                    .onChange(of: rumbleEnabled) { _, newValue in
+                        rumblePreference.isEnabled = newValue
+                    }
+                Menu {
+                    Picker("Rumble Intensity", selection: $rumbleIntensity) {
+                        ForEach(RumbleIntensity.allCases) { intensity in
+                            Text(intensity.displayName).tag(intensity)
+                        }
+                    }
+                } label: {
+                    TVSettingsRowLabel(title: "Rumble Intensity", value: rumbleIntensity.displayName)
+                }
+                .disabled(!rumbleEnabled)
+                .onChange(of: rumbleIntensity) { _, newValue in
+                    rumblePreference.intensity = newValue
+                }
+            } header: {
+                Text("DualShock (PlayStation)")
+            } footer: {
+                // A running session already picks the analog switch up live
+                // (see `TVPauseMenuView`); this screen is reached from outside
+                // a game, so both toggles only take effect on the next start.
+                Text("Lets PlayStation games use both analog sticks and controller rumble. Applies on next start, or right away from the in-game Settings menu for analog sticks")
                     .font(RommTypography.caption)
                     .foregroundStyle(.secondary)
             }
