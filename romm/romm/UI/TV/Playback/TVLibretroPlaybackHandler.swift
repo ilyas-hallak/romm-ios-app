@@ -95,6 +95,8 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         return TVPlayback(
             romFileURL: fileURL,
             romId: rom.id,
+            romName: rom.name,
+            romCoverURL: rom.listCoverURL.flatMap(URL.init),
             core: core,
             resumeSlot: resumeSlot,
             cloudSync: makeCloudSync(rom, core, batteryFileName),

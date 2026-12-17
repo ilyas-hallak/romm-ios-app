@@ -40,6 +40,8 @@ struct TVDownloadsView: View {
             TVLibretroPlayerView(
                 romFileURL: playback.romFileURL,
                 romId: playback.romId,
+                romName: playback.romName,
+                romCoverURL: playback.romCoverURL,
                 core: playback.core,
                 cloudSync: playback.cloudSync,
                 getLastSyncUseCase: viewModel.getLastSyncUseCase,
