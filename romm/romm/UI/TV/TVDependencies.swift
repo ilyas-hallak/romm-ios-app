@@ -34,6 +34,7 @@ final class TVDependencies {
     let getLastSyncUseCase: PGetLastSyncUseCase
     let controllerProfilePreference: PControllerProfilePreference = UserDefaultsControllerProfilePreferenceStore()
     let platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
+    let recentSearchesStore: PTVRecentSearchesStore = UserDefaultsTVRecentSearchesStore()
     let favoriteStatusStore = TVFavoriteStatusStore()
     lazy var platformCoverStore = TVPlatformCoverStore(getRomsWithFiltersUseCase: makeGetRomsWithFiltersUseCase())
 
@@ -97,6 +98,10 @@ final class TVDependencies {
 
     func makeGetRecommendationsUseCase() -> GetRecommendationsUseCase {
         GetRecommendationsUseCase(romsRepository: romsRepository)
+    }
+
+    func makeSearchRomsUseCase() -> SearchRomsUseCase {
+        SearchRomsUseCase(romsRepository: romsRepository)
     }
 
     /// Fresh each call: cheap, and the detail screen never keeps one across
