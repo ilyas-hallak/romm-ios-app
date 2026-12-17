@@ -15,6 +15,7 @@ final class LibretroSession: NSObject {
     let screenPositionPreference: PEmulatorScreenPositionPreference
     private let rumblePreference: PRumblePreference?
     private let analogSticksPreference: PAnalogSticksPreference?
+    private let ps1ResolutionPreference: PPS1ResolutionPreference?
     private let cloudSync: CloudSaveSyncService?
     private let frontend = LibretroFrontend.shared
 
@@ -50,6 +51,10 @@ final class LibretroSession: NSObject {
     private var usesAnalogSticks: Bool { false }
     private static func usesAnalogSticks(core: LibretroCore, analogSticksPreference: PAnalogSticksPreference?) -> Bool { false }
     #endif
+
+    /// Whether the pause menu offers the 1x/2x internal-resolution choice.
+    /// PlayStation only, same gate as the aspect ratio preference above.
+    var offersPS1ResolutionChoice: Bool { core == .pcsxRearmed }
 
     var onMenuRequested: (() -> Void)?
     /// Menu steps from player one's pad while the menu is open. The other
@@ -137,6 +142,7 @@ final class LibretroSession: NSObject {
         faceButtonSwap: PGamepadFaceButtonSwap? = nil,
         rumblePreference: PRumblePreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
+        ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
         cloudSync: CloudSaveSyncService? = nil
     ) {
         self.gameURL = gameURL
@@ -148,6 +154,7 @@ final class LibretroSession: NSObject {
         self.screenPositionPreference = screenPositionPreference
         self.rumblePreference = rumblePreference
         self.analogSticksPreference = analogSticksPreference
+        self.ps1ResolutionPreference = ps1ResolutionPreference
         self.cloudSync = cloudSync
         #if !os(tvOS)
         self.externalRenderTarget = nil
@@ -401,6 +408,9 @@ final class LibretroSession: NSObject {
                 self?.displayRefreshRateMatcher.coreFPSChanged(to: fps)
             }
             #endif
+
+            frontend.ps1EnhancedResolution = offersPS1ResolutionChoice
+                && (ps1ResolutionPreference?.isEnhanced(forRomId: romId) ?? false)
 
             try frontend.load(
                 corePath: corePath,

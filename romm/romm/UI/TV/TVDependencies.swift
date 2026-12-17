@@ -33,6 +33,7 @@ final class TVDependencies {
     let localDeviceManager = LocalDeviceManager.shared
     let getLastSyncUseCase: PGetLastSyncUseCase
     let controllerProfilePreference: PControllerProfilePreference = UserDefaultsControllerProfilePreferenceStore()
+    let ps1ResolutionPreference: PPS1ResolutionPreference = UserDefaultsPS1ResolutionPreferenceStore()
     let platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
     let recentSearchesStore: PTVRecentSearchesStore = UserDefaultsTVRecentSearchesStore()
     let favoriteStatusStore = TVFavoriteStatusStore()
@@ -71,7 +72,8 @@ final class TVDependencies {
             biosSync: biosSync,
             makeCloudSync: cloudSync.make,
             recordLastPlayed: RecordLocalLastPlayedUseCase(localROMRepository: self.localROMRepository),
-            controllerProfilePreference: controllerProfilePreference
+            controllerProfilePreference: controllerProfilePreference,
+            ps1ResolutionPreference: ps1ResolutionPreference
         )
         self.gameReadyCoordinator = TVGameReadyCoordinator(
             downloadQueueManager: self.downloadQueueManager,

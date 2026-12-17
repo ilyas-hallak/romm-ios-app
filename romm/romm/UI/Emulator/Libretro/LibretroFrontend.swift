@@ -26,6 +26,11 @@ final class LibretroFrontend {
     var pixelFormat: LibretroABI.PixelFormat = .rgb1555
     var systemDir: String = ""
     var saveDir: String = ""
+    /// Set by `LibretroSession` before `load()`. Answers pcsx_rearmed's
+    /// "Enhanced Resolution" and "RGB32 output" options together, one 1x/2x
+    /// choice per ROM. RGB32 only applies on the next `retro_load_game` (the
+    /// core's own limitation), so this is read once here and not updated live.
+    var ps1EnhancedResolution = false
     private var displayLink: DisplayLinkDriver?
     /// Carries leftover display time between ticks so a core whose rate differs
     /// from the screen's still runs at its own speed.
