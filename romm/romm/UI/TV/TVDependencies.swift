@@ -41,7 +41,10 @@ final class TVDependencies {
     /// to on here, unlike the iPhone: every gamepad already has both sticks,
     /// there is no touch overlay whose layout would need to change for it.
     let analogSticksPreference: PAnalogSticksPreference = UserDefaultsAnalogSticksPreferenceStore(defaultValue: true)
-    let rumblePreference: PRumblePreference = UserDefaultsRumblePreferenceStore()
+    /// Also on by default here: it only ever buzzes a controller the current
+    /// game actually asked for, there is no ambient haptic to opt out of the
+    /// way there is on the iPhone.
+    let rumblePreference: PRumblePreference = UserDefaultsRumblePreferenceStore(defaultValue: true)
     let platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
     let recentSearchesStore: PTVRecentSearchesStore = UserDefaultsTVRecentSearchesStore()
     let favoriteStatusStore = TVFavoriteStatusStore()
