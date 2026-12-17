@@ -70,7 +70,6 @@ struct TVTabView: View {
             Tab("Settings", systemImage: "gearshape", value: .settings) {
                 NavigationStack {
                     TVSettingsView(
-                        accountLabel: accountLabel,
                         controllerProfilePreference: dependencies.controllerProfilePreference,
                         platformVisibilityPreference: dependencies.platformVisibilityPreference,
                         dependencies: dependencies,
@@ -98,10 +97,5 @@ struct TVTabView: View {
         .onAppear {
             tabSwitcher.onStep = { delta in selection = selection.stepped(by: delta) }
         }
-    }
-
-    private var accountLabel: String? {
-        guard let config = dependencies.setupRepository.getSetupConfiguration() else { return nil }
-        return "\(config.username) · \(config.serverURL)"
     }
 }
