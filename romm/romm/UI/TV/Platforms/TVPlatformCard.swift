@@ -3,8 +3,8 @@
 //  romm
 //
 //  The grid cell for one platform, shared between the Home screen's platform
-//  shelf and the Platforms tab. A 16:9 tile with a dimmed mosaic of a few of
-//  the platform's covers behind its logo, the system card lift and parallax
+//  shelf and the Platforms tab. A 16:9 tile in RomM's purple, holding only
+//  the platform's own logo, the system card lift and parallax
 //  (`.buttonStyle(.card)`) instead of a hand-made scale, and a calm caption
 //  underneath that never moves.
 //
@@ -18,7 +18,6 @@ struct TVPlatformCard: View {
     var onFocusChange: (Bool) -> Void = { _ in }
 
     @FocusState private var isFocused: Bool
-    @State private var covers: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 3) {
@@ -37,7 +36,7 @@ struct TVPlatformCard: View {
             .buttonStyle(.card)
             .focused($isFocused)
 
-            Text(row.platform.displayName)
+            Text(PlatformShortName.shortName(forSlug: row.platform.slug, fallback: row.platform.displayName))
                 .font(RommTypography.body)
                 .fontWeight(.semibold)
                 .foregroundStyle(isFocused ? .primary : .secondary)
@@ -49,18 +48,13 @@ struct TVPlatformCard: View {
                 .lineLimit(1)
         }
         .zIndex(isFocused ? 1 : 0)
-        .task(id: row.platform.id) {
-            covers = await dependencies.platformCoverStore.covers(forPlatformId: row.platform.id)
-        }
         .onChange(of: isFocused) { _, focused in
             onFocusChange(focused)
         }
     }
 
     private var countLine: String {
-        let games = "\(row.platform.romCount) game\(row.platform.romCount == 1 ? "" : "s")"
-        guard row.downloadedCount > 0 else { return games }
-        return "\(games) \u{00B7} \(row.downloadedCount) on this Apple TV"
+        "\(row.platform.romCount) game\(row.platform.romCount == 1 ? "" : "s")"
     }
 
     /// `GeometryReader` wraps the whole tile, with `.aspectRatio(.fit)` applied to the reader
@@ -70,10 +64,9 @@ struct TVPlatformCard: View {
     private var tile: some View {
         GeometryReader { _ in
             ZStack {
-                TVCoverMosaic(covers: covers)
-                Color.black.opacity(0.45)
+                RommColors.accent
                 platformIcon
-                    .padding(28)
+                    .padding(36)
 
                 if !row.hasCore {
                     notPlayableLabel
