@@ -63,6 +63,13 @@ final class LibretroSession: NSObject {
     /// Reports whether the on-screen touch controls are currently hidden, so the
     /// SwiftUI layer can show a standalone menu button in their place.
     var onControlsHiddenChanged: ((Bool) -> Void)?
+    /// A Select-held hotkey just fired, so the player sees a brief confirmation.
+    var onHotkeyFeedback: ((ControllerHotkeyFeedback) -> Void)?
+    /// Opts player one's pad into the Select-held hotkeys (quick save on
+    /// Select+R1, quick load on Select+L1, hold Select+R2 to fast forward).
+    /// Off by default: this is a tvOS convenience for a physical-controller-only
+    /// player, not something an iOS session should pick up unasked.
+    private let enableControllerHotkeys: Bool
 
     let viewController: LibretroGameViewController
 
@@ -143,7 +150,8 @@ final class LibretroSession: NSObject {
         rumblePreference: PRumblePreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
         ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
-        cloudSync: CloudSaveSyncService? = nil
+        cloudSync: CloudSaveSyncService? = nil,
+        enableControllerHotkeys: Bool = false
     ) {
         self.gameURL = gameURL
         self.core = core
@@ -156,6 +164,7 @@ final class LibretroSession: NSObject {
         self.analogSticksPreference = analogSticksPreference
         self.ps1ResolutionPreference = ps1ResolutionPreference
         self.cloudSync = cloudSync
+        self.enableControllerHotkeys = enableControllerHotkeys
         #if !os(tvOS)
         self.externalRenderTarget = nil
         #endif
@@ -214,6 +223,9 @@ final class LibretroSession: NSObject {
         }
         controllerInputs[0].onMenuCommand = { [weak self] command in
             self?.onMenuCommand?(command)
+        }
+        if enableControllerHotkeys {
+            controllerInputs[0].hotkeys = self
         }
 
         // Wire connect/disconnect so the input bridge stays in sync.
@@ -643,6 +655,17 @@ final class LibretroSession: NSObject {
 
     func hasUndoSave(slot: Int) -> Bool { saveStates.hasUndoSave(romId: romId, slot: slot) }
     func hasUndoLoad() -> Bool { saveStates.hasUndoLoad(romId: romId) }
+
+    /// The slot most recently touched, by its content rather than just when it
+    /// was last opened. The pause menu pre-selects this slot, and the
+    /// Select-held quick save/load hotkeys act on it too, so a player never has
+    /// to open the menu first to see which save is "active".
+    var mostRecentSlot: Int {
+        (0...20).compactMap { slot -> (slot: Int, date: Date)? in
+            guard let date = stateModifiedAt(slot: slot) else { return nil }
+            return (slot, date)
+        }.max(by: { $0.date < $1.date })?.slot ?? 0
+    }
 
     func saveState(slot: Int) throws {
         guard let data = frontend.saveStateData() else {
@@ -1152,3 +1175,36 @@ extension LibretroSession: PSecondPlayerInput {
     }
 }
 #endif
+
+// MARK: - Controller hotkeys
+
+extension LibretroSession: PControllerHotkeyActions {
+    func quickSave() {
+        do {
+            try saveState(slot: mostRecentSlot)
+            onHotkeyFeedback?(.saved)
+        } catch {
+            print("[Libretro] quick save failed: \(error.localizedDescription)")
+        }
+    }
+
+    func quickLoad() {
+        // `loadState` silently no-ops on an empty slot instead of throwing, so
+        // check first: otherwise a Select+L1 on a fresh game would still flash
+        // "Loaded" for a load that never happened.
+        guard hasState(slot: mostRecentSlot) else { return }
+        do {
+            try loadState(slot: mostRecentSlot)
+            onHotkeyFeedback?(.loaded)
+        } catch {
+            print("[Libretro] quick load failed: \(error.localizedDescription)")
+        }
+    }
+
+    func setFastForwarding(_ active: Bool) {
+        frontend.setFastForwarding(active)
+        if active {
+            onHotkeyFeedback?(.fastForwardStarted)
+        }
+    }
+}

@@ -682,6 +682,12 @@ final class LibretroFrontend {
         return isFastForwarding
     }
 
+    /// Used by the hold-to-fast-forward controller hotkey, which knows
+    /// whether it is turning the speed up or back down rather than toggling.
+    func setFastForwarding(_ active: Bool) {
+        isFastForwarding = active
+    }
+
     // MARK: - Symbol resolution
 
     private func resolveSymbols() throws {

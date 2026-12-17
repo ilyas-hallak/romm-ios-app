@@ -31,6 +31,16 @@ final class LibretroControllerInput {
     /// Fired for every menu step while `isNavigatingMenu` is on.
     var onMenuCommand: ((EmulatorMenuCommand) -> Void)?
 
+    /// Set after construction, same as `onMenuRequested` above, because it
+    /// also needs `self` from the owning session. `nil` on every platform and
+    /// call site that doesn't opt in, which leaves Select exactly as before:
+    /// a plain button straight to the core.
+    var hotkeys: PControllerHotkeyActions?
+    private var hotkeyEngine = ControllerHotkeyEngine()
+    /// Cancelled on every Select release and on detach, so a stale timeout
+    /// can never fire a press into a core that moved on in the meantime.
+    private var selectHotkeyTimeoutTask: Task<Void, Never>?
+
     /// While on, the pad steers the in-game menu and nothing reaches the core,
     /// which would otherwise still read the buttons while paused. Turning it on
     /// lifts whatever was held, so no button is left stuck down in the core.
@@ -41,6 +51,13 @@ final class LibretroControllerInput {
             stickY.reset()
             if isNavigatingMenu {
                 frontend?.clearAllButtons(player: player)
+                // `send` skips the hotkey engine entirely while navigating the
+                // menu, so a Select-held combo in flight when the menu opens
+                // (reached via the Menu button, independent of this pad's own
+                // bindings) would otherwise never see its matching release and
+                // could leave fast forward stuck on, or a stale claim still
+                // armed, after the menu closes.
+                resetHotkeyState()
             }
         }
     }
@@ -126,6 +143,7 @@ final class LibretroControllerInput {
         // A face button held while the swap lands would send its release to the
         // newly mapped button and leave the old one stuck down in the core.
         releaseFaceButtons()
+        resetHotkeyState()
         guard let pad = controller?.extendedGamepad else { return }
         self.pad = pad
         installButtonHandlers(on: pad)
@@ -140,13 +158,11 @@ final class LibretroControllerInput {
     func pollPad() {
         guard !isNavigatingMenu, let pad else { return }
         for binding in buttonBindings where binding.element.isPressed != pressedButtons.contains(binding.button) {
-            let pressed = binding.element.isPressed
-            frontend?.setButton(binding.button, pressed: pressed, player: player)
-            if pressed {
-                pressedButtons.insert(binding.button)
-            } else {
-                pressedButtons.remove(binding.button)
-            }
+            // Routed through `send`, the same place the value-changed handlers
+            // go, so a poll that catches a change first still applies the
+            // hotkey engine instead of handing Select/L1/R1/R2 straight to the
+            // core.
+            send(binding.button, pressed: binding.element.isPressed)
         }
         pollStick(.left, pad.leftThumbstick)
         pollStick(.right, pad.rightThumbstick)
@@ -162,7 +178,19 @@ final class LibretroControllerInput {
         comboLatched = false
         stickX.reset()
         stickY.reset()
+        resetHotkeyState()
         frontend?.clearAllButtons(player: player)
+    }
+
+    /// Drops whatever Select was in the middle of doing and turns fast
+    /// forward back off if the hold-to-fast-forward combo was active, so a
+    /// detach or a preference reload never leaves the game stuck at speed.
+    private func resetHotkeyState() {
+        selectHotkeyTimeoutTask?.cancel()
+        selectHotkeyTimeoutTask = nil
+        if case .endFastForward = hotkeyEngine.selectReleased() {
+            hotkeys?.setFastForwarding(false)
+        }
     }
 
     /// The menu step behind a libretro button, or `nil` when it does nothing in
@@ -309,7 +337,7 @@ final class LibretroControllerInput {
             if pressed, let command {
                 onMenuCommand?(command)
             }
-        } else {
+        } else if !handleAsHotkey(button, pressed: pressed) {
             frontend?.setButton(button, pressed: pressed, player: player)
         }
         if pressed {
@@ -318,6 +346,85 @@ final class LibretroControllerInput {
             pressedButtons.remove(button)
         }
         updateMenuCombo()
+    }
+
+    /// Routes Select and the three buttons its combos use (L1, R1, R2) through
+    /// `hotkeyEngine`. Every other button, and these three whenever Select
+    /// isn't acting as a modifier, pass straight through untouched.
+    /// - Returns: whether this press/release was handled here, so `send`
+    ///   skips its own forward to the core.
+    private func handleAsHotkey(_ button: LibretroABI.JoypadButton, pressed: Bool) -> Bool {
+        guard let hotkeys else { return false }
+        if button == .select {
+            handleSelectHotkey(pressed: pressed, hotkeys: hotkeys)
+            return true
+        }
+        guard let hotkeyButton = Self.hotkeyButton(for: button) else { return false }
+        if pressed {
+            guard let action = hotkeyEngine.buttonPressed(hotkeyButton) else { return false }
+            perform(action, with: hotkeys)
+            return true
+        }
+        let (consumed, action) = hotkeyEngine.buttonReleased(hotkeyButton)
+        if let action {
+            perform(action, with: hotkeys)
+        }
+        return consumed
+    }
+
+    private func handleSelectHotkey(pressed: Bool, hotkeys: PControllerHotkeyActions) {
+        if pressed {
+            if hotkeyEngine.selectPressed() {
+                scheduleHotkeyComboWindowTimeout()
+            }
+            return
+        }
+        selectHotkeyTimeoutTask?.cancel()
+        selectHotkeyTimeoutTask = nil
+        switch hotkeyEngine.selectReleased() {
+        case .nothing:
+            break
+        case .tap:
+            frontend?.setButton(.select, pressed: true, player: player)
+            frontend?.setButton(.select, pressed: false, player: player)
+        case .release:
+            frontend?.setButton(.select, pressed: false, player: player)
+        case .endFastForward:
+            hotkeys.setFastForwarding(false)
+        }
+    }
+
+    /// Fires once `ControllerHotkeyEngine.comboWindow` has passed with Select
+    /// still down and no combo claimed, forwarding it to the core as a real
+    /// press. A no-op if Select was released or a combo fired first, since
+    /// `comboWindowElapsed()` checks the engine is still waiting.
+    private func scheduleHotkeyComboWindowTimeout() {
+        selectHotkeyTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: ControllerHotkeyEngine.comboWindow)
+            guard !Task.isCancelled, let self else { return }
+            guard self.hotkeyEngine.comboWindowElapsed() else { return }
+            self.frontend?.setButton(.select, pressed: true, player: self.player)
+        }
+    }
+
+    private func perform(_ action: ControllerHotkeyEngine.Action, with hotkeys: PControllerHotkeyActions) {
+        switch action {
+        case .quickSave: hotkeys.quickSave()
+        case .quickLoad: hotkeys.quickLoad()
+        case .setFastForwarding(let active): hotkeys.setFastForwarding(active)
+        }
+    }
+
+    /// The libretro buttons Select can combine with. `l2` isn't here yet: it
+    /// is reserved for hold-to-rewind, which waits on `LibretroSession`
+    /// gaining a rewind engine to call.
+    private static func hotkeyButton(for button: LibretroABI.JoypadButton) -> ControllerHotkeyEngine.HotkeyButton? {
+        switch button {
+        case .r: return .r1
+        case .l: return .l1
+        case .r2: return .r2
+        default: return nil
+        }
     }
 
     /// Fires once when every button of the configured combo is held. Outside the

@@ -42,6 +42,18 @@ struct TVControllerSettingsView: View {
                     .font(RommTypography.caption)
                     .foregroundStyle(.secondary)
             }
+
+            Section {
+                TVSettingsRowLabel(title: "Select + R1", value: "Quick Save")
+                TVSettingsRowLabel(title: "Select + L1", value: "Quick Load")
+                TVSettingsRowLabel(title: "Select + R2 (hold)", value: "Fast Forward")
+            } header: {
+                Text("In-Game Hotkeys")
+            } footer: {
+                Text("Hold Select and press the other button. A short Select press on its own still reaches the game")
+                    .font(RommTypography.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .background(RommColors.background)
     }
