@@ -82,6 +82,49 @@ final class LibretroSession: NSObject {
     /// file is lying around as this game's progress.
     private var isBatteryStaged = false
 
+    // MARK: - Display refresh rate (tvOS)
+    // Matches the TV's panel rate to the core (PAL 50 Hz games): iOS has no
+    // system display to retime, so only tvOS actually drives this. The public
+    // members below stay un-guarded: `TV/` views live in a shared source
+    // group and compile on both platforms, so they need a symbol to call on
+    // iOS too, even though nothing there ever uses it.
+    #if os(tvOS)
+    private let displayRefreshRateMatcher = DisplayRefreshRateMatcher(
+        matcher: SystemDisplayCriteriaMatcher(),
+        hintPreference: UserDefaultsPALFrameRateHintPreferenceStore()
+    )
+    #endif
+
+    /// Whether the one-time "turn on Match Frame Rate" hint is worth showing
+    /// in the pause menu right now. Always `false` on iOS.
+    var shouldShowPALFrameRateHint: Bool {
+        #if os(tvOS)
+        displayRefreshRateMatcher.shouldShowHint
+        #else
+        false
+        #endif
+    }
+
+    func dismissPALFrameRateHint() {
+        #if os(tvOS)
+        displayRefreshRateMatcher.dismissHint()
+        #endif
+    }
+
+    /// Called when the app leaves the foreground: the game keeps running, it
+    /// just shouldn't hold the TV in a display mode behind another app.
+    func suspendPALFrameRateMatch() {
+        #if os(tvOS)
+        displayRefreshRateMatcher.suspend()
+        #endif
+    }
+
+    func resumePALFrameRateMatchIfNeeded() {
+        #if os(tvOS)
+        displayRefreshRateMatcher.resumeIfNeeded()
+        #endif
+    }
+
     init(
         gameURL: URL,
         core: LibretroCore,
@@ -351,6 +394,14 @@ final class LibretroSession: NSObject {
             let portDevice = LibretroABI.DEVICE_JOYPAD
             #endif
 
+            #if os(tvOS)
+            // Must be wired before `load()`: it already fires this once for
+            // the core's starting rate, before this call returns.
+            frontend.onCoreFPSChanged = { [weak self] fps in
+                self?.displayRefreshRateMatcher.coreFPSChanged(to: fps)
+            }
+            #endif
+
             try frontend.load(
                 corePath: corePath,
                 gamePath: gameURL.path,
@@ -549,6 +600,8 @@ final class LibretroSession: NSObject {
         frontend.stop()
         #if !os(tvOS)
         rumbleOutput.stop()
+        #else
+        displayRefreshRateMatcher.reset()
         #endif
         isRumbleActive = false
         flushBatteryFromSaveDir(pushesUnchanged: true)
