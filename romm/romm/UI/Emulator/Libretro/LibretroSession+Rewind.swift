@@ -34,6 +34,15 @@ final class LibretroRewindController {
     /// window in sustained high-motion scenes, never to unbounded growth.
     static let maxBufferBytes = 64 * 1024 * 1024
 
+    /// How far a held rewind has gotten: seconds of game time undone so far,
+    /// and how much of the buffer captured when it started is still left to
+    /// step back through. `nil` means rewind isn't active right now, which
+    /// the TV overlay reads as "hide".
+    struct RewindProgress: Equatable {
+        let secondsRewound: Double
+        let bufferRemainingFraction: Double
+    }
+
     private let frontend: LibretroFrontend
     private var buffer = LibretroRewindBuffer(maxBytes: LibretroRewindController.maxBufferBytes)
     /// Full bytes of the most recently captured checkpoint, needed both to
@@ -45,6 +54,14 @@ final class LibretroRewindController {
     private var rewindCursor: Data?
     private var rewindDriver: DisplayLinkDriver?
     private(set) var isActive = false
+    /// How many entries the buffer held when this hold started, the
+    /// denominator for `RewindProgress.bufferRemainingFraction`.
+    private var startingEntryCount = 0
+    private var stepsPerformed = 0
+    /// `nil` while idle: the overlay this drives is hidden then.
+    var onProgress: ((RewindProgress?) -> Void)?
+    /// The combo fired but there is nothing captured yet to rewind to.
+    var onNothingToRewind: (() -> Void)?
 
     init(frontend: LibretroFrontend) {
         self.frontend = frontend
@@ -81,18 +98,23 @@ final class LibretroRewindController {
         if active {
             guard !buffer.isEmpty, let cursor = lastCapturedState else {
                 LibretroSignposts.frame.emitEvent("rewindGate", "bailed: entries=\(self.buffer.count) bytes=\(self.buffer.totalBytes) hasState=\(self.lastCapturedState != nil)")
+                onNothingToRewind?()
                 return
             }
             LibretroSignposts.frame.emitEvent("rewindGate", "engaged: entries=\(self.buffer.count) bytes=\(self.buffer.totalBytes)")
             isActive = true
             rewindCursor = cursor
+            startingEntryCount = buffer.count
+            stepsPerformed = 0
             frontend.pause()
+            onProgress?(RewindProgress(secondsRewound: 0, bufferRemainingFraction: 1))
             let driver = DisplayLinkDriver { [weak self] _ in self?.step() }
             rewindDriver = driver
             driver.start()
         } else {
             stopDriver()
             frontend.resume()
+            onProgress?(nil)
         }
     }
 
@@ -102,6 +124,7 @@ final class LibretroRewindController {
     func cancelWithoutResuming() {
         guard isActive else { return }
         stopDriver()
+        onProgress?(nil)
     }
 
     private func stopDriver() {
@@ -126,6 +149,10 @@ final class LibretroRewindController {
         _ = frontend.loadStateData(previous)
         frontend.stepOnce()
         frontend.flushAudio()
+        stepsPerformed += 1
+        let seconds = Double(stepsPerformed * Self.captureIntervalFrames) / frontend.currentFPS
+        let remaining = startingEntryCount > 0 ? Double(buffer.count) / Double(startingEntryCount) : 0
+        onProgress?(RewindProgress(secondsRewound: seconds, bufferRemainingFraction: remaining))
     }
 }
 
@@ -143,13 +170,6 @@ extension LibretroSession {
         // controller exists but its buffer gate still said no.
         LibretroSignposts.frame.emitEvent("rewindCombo", "active=\(active) controller=\(self.rewindController != nil)")
         rewindController?.setActive(active)
-        // Checked after the call, not before: `isRewinding` only turns true
-        // when the controller actually engaged (preference on, PS1 core,
-        // enough buffered history), so a toast never shows for a combo that
-        // silently did nothing.
-        if active, isRewinding {
-            onHotkeyFeedback?(.rewindStarted)
-        }
     }
 
     var isRewinding: Bool { rewindController?.isActive ?? false }
