@@ -10,7 +10,6 @@ import SwiftUI
 struct TVPlatformLibraryView: View {
     @State private var viewModel: TVPlatformLibraryViewModel
     let dependencies: TVDependencies
-    @State private var headerCovers: [String] = []
     @State private var backgroundCoverURL: String?
 
     private let columns = [GridItem(.adaptive(minimum: 220), spacing: RommSpacing.cardSpacing)]
@@ -77,18 +76,11 @@ struct TVPlatformLibraryView: View {
             .padding(.horizontal, RommSpacing.screenMarginHorizontal)
             .padding(.vertical, RommSpacing.screenMarginVertical)
         }
-        .background(TVFocusedCoverBackdrop(coverURL: backgroundCoverURL))
+        .background(TVFocusedCoverBackdrop(coverURL: backgroundCoverURL, dimOpacity: 0.9))
         .task { await viewModel.load() }
-        .task(id: viewModel.platform.id) {
-            headerCovers = await dependencies.platformCoverStore.covers(forPlatformId: viewModel.platform.id)
-        }
     }
 
-    /// Mosaic backdrop, logo and count, in place of a plain title.
-    ///
-    /// The mosaic and its dimming sit in `.background()`, with the caption as the primary
-    /// content: a Kingfisher image view placed as a `ZStack`/`.overlay()` *base*, with other
-    /// content layered after it, left that content invisible; backgrounding it instead does not.
+    /// Logo and count on a calm purple banner, in place of a plain title.
     private var header: some View {
         HStack(alignment: .center, spacing: 24) {
             platformIcon
@@ -119,15 +111,8 @@ struct TVPlatformLibraryView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .bottomLeading)
-        .frame(height: 280, alignment: .bottomLeading)
-        .background(
-            GeometryReader { _ in
-                ZStack {
-                    TVCoverMosaic(covers: headerCovers)
-                    Color.black.opacity(0.55)
-                }
-            }
-        )
+        .frame(height: 220, alignment: .bottomLeading)
+        .background(RommColors.accent)
         .clipShape(RoundedRectangle(cornerRadius: RommRadii.card, style: .continuous))
     }
 

@@ -11,6 +11,10 @@ import SwiftUI
 
 struct TVFocusedCoverBackdrop: View {
     let coverURL: String?
+    /// How strongly the blurred cover is dimmed towards `RommColors.background`. Raised above
+    /// the default on screens with a calm purple banner of their own, where the cover's colors
+    /// would otherwise fight it.
+    var dimOpacity: Double = 0.78
 
     var body: some View {
         ZStack {
@@ -19,7 +23,7 @@ struct TVFocusedCoverBackdrop: View {
                 TVCoverImage(url: URL(string: coverURL))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .blur(radius: 60)
-                    .overlay(RommColors.background.opacity(0.78))
+                    .overlay(RommColors.background.opacity(dimOpacity))
                     .id(coverURL)
                     .transition(.opacity)
             }
