@@ -18,22 +18,44 @@ struct DualShockAnalogSwitch {
     /// One retry covers the case where the pad was already in the target mode.
     private static let maxPresses = 2
 
+    /// Hard ceiling on one attempt, in emulated frames, whatever the core
+    /// does or doesn't report. Comfortably above the handful of frames a
+    /// normal attempt takes, short enough that a core that never confirms
+    /// the mode change still gives the player their pad back well within a
+    /// second, instead of leaving it blocked for the rest of the session.
+    /// Internal, not private, so tests can drive exactly this many frames.
+    static let maxActiveFrames = 30
+
     private var targetAnalog: Bool?
     private var presses = 0
     private var gapFrames = 0
     private var holdFrames = 0
+    private var activeFrames = 0
 
     /// True while the combo replaces the player's own buttons.
     var isPressingCombo: Bool { gapFrames == 0 && holdFrames > 0 }
 
     mutating func request(analog: Bool) {
+        // Already converging on this target: let that attempt run its
+        // course instead of restarting it. A caller that re-asks every
+        // frame (the pad swap and load-state paths) would otherwise keep
+        // re-arming a fresh one-frame press forever and lock the real
+        // buttons out for good.
+        guard targetAnalog != analog else { return }
         targetAnalog = analog
         presses = 0
+        activeFrames = 0
         press(afterGap: 0)
     }
 
     /// Advances the press by one emulated frame.
     mutating func frameDidRun() {
+        guard targetAnalog != nil else { return }
+        activeFrames += 1
+        guard activeFrames < Self.maxActiveFrames else {
+            finish()
+            return
+        }
         if gapFrames > 0 {
             gapFrames -= 1
         } else if holdFrames > 0 {
@@ -45,8 +67,7 @@ struct DualShockAnalogSwitch {
     mutating func coreReported(analog: Bool) {
         guard let target = targetAnalog else { return }
         if analog == target || presses >= Self.maxPresses {
-            targetAnalog = nil
-            holdFrames = 0
+            finish()
         } else {
             // The message comes from inside retro_run, so this frame's
             // frameDidRun still follows. A gap of 2 leaves one released frame.
@@ -68,5 +89,11 @@ struct DualShockAnalogSwitch {
         presses += 1
         gapFrames = gap
         holdFrames = 1
+    }
+
+    private mutating func finish() {
+        targetAnalog = nil
+        gapFrames = 0
+        holdFrames = 0
     }
 }

@@ -51,6 +51,11 @@ enum LibretroABI {
     /// As above, geometry only — timings stay.
     static let ENVIRONMENT_SET_GEOMETRY: UInt32 = 37
     static let ENVIRONMENT_GET_INPUT_BITMASKS: UInt32 = 51 | 0x10000
+    /// Richer sibling of `ENVIRONMENT_SET_MESSAGE`; PCSX ReARMed can use
+    /// either for its "ANALOG ON/OFF" toggle notice, so both feed
+    /// `coreDidShowMessage`. `retro_message_ext` starts with the same
+    /// `const char *msg` field as `retro_message`, so `Message` reads it too.
+    static let ENVIRONMENT_SET_MESSAGE_EXT: UInt32 = 60
 
     // MARK: - Memory types (retro_get_memory_data/size)
     static let MEMORY_SAVE_RAM: UInt32 = 0
