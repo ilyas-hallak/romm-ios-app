@@ -39,6 +39,12 @@ struct TVAboutView: View {
                         .font(RommTypography.body)
                         .foregroundStyle(.secondary)
                 }
+
+                NavigationLink {
+                    TVLicensesView()
+                } label: {
+                    TVSettingsRowLabel(title: "Licenses")
+                }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(.horizontal, RommSpacing.screenMarginHorizontal)
