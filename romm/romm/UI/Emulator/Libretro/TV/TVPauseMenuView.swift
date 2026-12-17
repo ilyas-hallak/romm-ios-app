@@ -21,6 +21,7 @@ struct TVPauseMenuView: View {
     /// Whether the iPhone's states for this game load here (same core).
     let sharesStatesWithIPhone: Bool
     let controllerProfilePreference: PControllerProfilePreference?
+    let ps1ResolutionPreference: PPS1ResolutionPreference?
     let onResume: () -> Void
     let onQuit: () -> Void
 
@@ -32,6 +33,7 @@ struct TVPauseMenuView: View {
     @State private var lastSync: SyncMetadata?
     @State private var controllerProfile = ControllerProfile.automatic
     @State private var swapFaceButtons = false
+    @State private var ps1EnhancedResolution = false
     @State private var hasPad = false
     @State private var isFastForwarding = false
     @State private var showPALFrameRateHint = false
@@ -47,6 +49,7 @@ struct TVPauseMenuView: View {
         getLastSyncUseCase: PGetLastSyncUseCase?,
         sharesStatesWithIPhone: Bool,
         controllerProfilePreference: PControllerProfilePreference?,
+        ps1ResolutionPreference: PPS1ResolutionPreference?,
         onResume: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
@@ -55,6 +58,7 @@ struct TVPauseMenuView: View {
         self.getLastSyncUseCase = getLastSyncUseCase
         self.sharesStatesWithIPhone = sharesStatesWithIPhone
         self.controllerProfilePreference = controllerProfilePreference
+        self.ps1ResolutionPreference = ps1ResolutionPreference
         self.onResume = onResume
         self.onQuit = onQuit
         // Pre-select the most recently touched slot, like the iPhone menu does.
@@ -77,6 +81,7 @@ struct TVPauseMenuView: View {
             lastSync = getLastSyncUseCase?.execute(romId: romId)
             controllerProfile = controllerProfilePreference?.profile ?? .automatic
             swapFaceButtons = controllerProfilePreference?.isSwapped ?? false
+            ps1EnhancedResolution = ps1ResolutionPreference?.isEnhanced(forRomId: romId) ?? false
             hasPad = GCController.controllers().contains { $0.extendedGamepad != nil }
             isFastForwarding = session?.isFastForwarding ?? false
             showPALFrameRateHint = session?.shouldShowPALFrameRateHint ?? false
@@ -146,6 +151,10 @@ struct TVPauseMenuView: View {
                                 .id(TVPauseMenuItem.controllerProfile)
                             swapFaceButtonsRow
                                 .id(TVPauseMenuItem.swapFaceButtons)
+                        }
+                        if offersPS1Resolution {
+                            ps1ResolutionRow
+                                .id(TVPauseMenuItem.ps1Resolution)
                         }
                         if showPALFrameRateHint {
                             palFrameRateHintRow
@@ -319,6 +328,19 @@ struct TVPauseMenuView: View {
         }
     }
 
+    /// PlayStation only. RGB32 output only takes effect on the next
+    /// `retro_load_game` (a pcsx_rearmed limitation), so this is remembered per
+    /// ROM and applied on the next start rather than live.
+    private var offersPS1Resolution: Bool {
+        ps1ResolutionPreference != nil && session?.offersPS1ResolutionChoice == true
+    }
+
+    private var ps1ResolutionRow: some View {
+        valueRow("Resolution", value: ps1EnhancedResolution ? "2x" : "1x", item: .ps1Resolution) { _ in
+            togglePS1Resolution()
+        }
+    }
+
     /// One-time hint that this game runs at a rate the TV's panel doesn't
     /// natively show (a PAL title at 50 Hz, say), with the system setting
     /// that would fix it off. Disappears for good once confirmed.
@@ -400,6 +422,12 @@ struct TVPauseMenuView: View {
         session?.reloadControllerPreferences()
     }
 
+    private func togglePS1Resolution() {
+        ps1EnhancedResolution.toggle()
+        ps1ResolutionPreference?.setEnhanced(ps1EnhancedResolution, forRomId: romId)
+        statusMessage = "Applies on next start"
+    }
+
     /// Dismisses the row for good; the preference behind it keeps it from
     /// coming back in a later session.
     private func dismissPALFrameRateHint() {
@@ -469,6 +497,10 @@ struct TVPauseMenuView: View {
             toggleSwapFaceButtons()
             return
         }
+        if current == .ps1Resolution, command == .left || command == .right {
+            togglePS1Resolution()
+            return
+        }
         if let next = TVPauseMenuNavigation.move(from: current, by: command, isAvailable: isAvailable) {
             focusedItem = next
         } else if command == .confirm {
@@ -486,6 +518,7 @@ struct TVPauseMenuView: View {
     private func isAvailable(_ item: TVPauseMenuItem) -> Bool {
         switch item {
         case .controllerProfile, .swapFaceButtons: controllerProfilePreference != nil
+        case .ps1Resolution: offersPS1Resolution
         case .palFrameRateHint: showPALFrameRateHint
         case .load: hasState
         case .undoSave: canUndoSave
@@ -499,6 +532,7 @@ struct TVPauseMenuView: View {
         switch item {
         case .controllerProfile: stepControllerProfile(by: 1)
         case .swapFaceButtons: toggleSwapFaceButtons()
+        case .ps1Resolution: togglePS1Resolution()
         case .palFrameRateHint: dismissPALFrameRateHint()
         case .resume: onResume()
         case .fastForward: toggleFastForward()

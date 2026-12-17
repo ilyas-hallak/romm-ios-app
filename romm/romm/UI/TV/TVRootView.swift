@@ -61,6 +61,7 @@ struct TVRootView: View {
                 getLastSyncUseCase: continuePlaying.getLastSyncUseCase,
                 sharesStatesWithIPhone: playback.sharesStatesWithIPhone,
                 controllerProfilePreference: playback.controllerProfilePreference,
+                ps1ResolutionPreference: playback.ps1ResolutionPreference,
                 onQuit: { continuePlaying.endPlayback() }
             )
         }
