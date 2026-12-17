@@ -25,16 +25,6 @@ struct TVPlatformLibraryView: View {
             VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {
                 header
 
-                if viewModel.showsLetterJumpBar {
-                    TVLibraryLetterJumpBar(
-                        letters: viewModel.availableJumpLetters,
-                        selectedLetter: viewModel.selectedChar,
-                        onLetterTapped: { letter in
-                            Task { await viewModel.jumpToLetter(letter) }
-                        }
-                    )
-                }
-
                 if viewModel.isLoading && viewModel.visibleRoms.isEmpty {
                     ProgressView().padding(.top, 60)
                 } else if let errorMessage = viewModel.errorMessage, viewModel.visibleRoms.isEmpty {
