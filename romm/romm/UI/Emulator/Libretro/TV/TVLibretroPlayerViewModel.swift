@@ -14,6 +14,7 @@ final class TVLibretroPlayerViewModel {
     var session: LibretroSession?
     var isLoading = true
     var onMenuRequested: (() -> Void)?
+    var onHotkeyFeedback: ((ControllerHotkeyFeedback) -> Void)?
 
     private let romFileURL: URL
     let romId: Int
@@ -67,9 +68,11 @@ final class TVLibretroPlayerViewModel {
             menuShortcutPreference: FixedL1R1MenuShortcutPreference(),
             faceButtonSwap: controllerProfilePreference,
             ps1ResolutionPreference: ps1ResolutionPreference,
-            cloudSync: cloudSync
+            cloudSync: cloudSync,
+            enableControllerHotkeys: true
         )
         s.onMenuRequested = { [weak self] in self?.onMenuRequested?() }
+        s.onHotkeyFeedback = { [weak self] feedback in self?.onHotkeyFeedback?(feedback) }
         session = s
         s.start(resumeSlot: resumeSlot)
         Task { @MainActor in

@@ -62,12 +62,7 @@ struct TVPauseMenuView: View {
         self.onResume = onResume
         self.onQuit = onQuit
         // Pre-select the most recently touched slot, like the iPhone menu does.
-        let slots = Array(0...20)
-        let mostRecent = slots.compactMap { slot -> (slot: Int, date: Date)? in
-            guard let date = session?.stateModifiedAt(slot: slot) else { return nil }
-            return (slot, date)
-        }.max(by: { $0.date < $1.date })?.slot ?? 0
-        self._selectedSlot = State(initialValue: mostRecent)
+        self._selectedSlot = State(initialValue: session?.mostRecentSlot ?? 0)
     }
 
     var body: some View {
