@@ -23,7 +23,8 @@ struct TVPlatformLibraryViewModelTests {
         let viewModel = TVPlatformLibraryViewModel(
             platform: makePlatform(),
             getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
-            localROMRepository: RecordingLocalROMRepository()
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
         )
 
         await viewModel.load()
@@ -39,7 +40,8 @@ struct TVPlatformLibraryViewModelTests {
         let viewModel = TVPlatformLibraryViewModel(
             platform: makePlatform(),
             getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
-            localROMRepository: RecordingLocalROMRepository()
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
         )
 
         await viewModel.load()
@@ -61,7 +63,8 @@ struct TVPlatformLibraryViewModelTests {
         let viewModel = TVPlatformLibraryViewModel(
             platform: makePlatform(),
             getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
-            localROMRepository: RecordingLocalROMRepository()
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
         )
 
         await viewModel.load()
@@ -79,7 +82,8 @@ struct TVPlatformLibraryViewModelTests {
         let viewModel = TVPlatformLibraryViewModel(
             platform: makePlatform(),
             getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
-            localROMRepository: RecordingLocalROMRepository()
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
         )
 
         await viewModel.load()
@@ -107,7 +111,8 @@ struct TVPlatformLibraryViewModelTests {
         let viewModel = TVPlatformLibraryViewModel(
             platform: makePlatform(),
             getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
-            localROMRepository: RecordingLocalROMRepository()
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
         )
 
         await viewModel.load()
@@ -141,7 +146,8 @@ struct TVPlatformLibraryViewModelTests {
         let viewModel = TVPlatformLibraryViewModel(
             platform: makePlatform(),
             getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
-            localROMRepository: RecordingLocalROMRepository()
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
         )
 
         await viewModel.load()
@@ -152,6 +158,188 @@ struct TVPlatformLibraryViewModelTests {
         #expect(viewModel.roms.count == 60)
         #expect(viewModel.roms.map(\.id) == Array(0..<60))
         #expect(viewModel.errorMessage != nil)
+    }
+
+    // MARK: - Sorting and filtering (#336)
+
+    @Test func defaultSortIsNameAscendingAndIsSentToTheServer() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 10
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+
+        await viewModel.load()
+
+        #expect(viewModel.sortOption == .nameAscending)
+        #expect(repository.orderByRequests == ["name"])
+        #expect(repository.orderDirRequests == ["asc"])
+    }
+
+    @Test func changingSortReloadsFromOffsetZeroWithTheNewOrder() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 150
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+
+        await viewModel.updateSort(.recentlyAdded)
+
+        #expect(viewModel.sortOption == .recentlyAdded)
+        #expect(viewModel.roms.count == 60)
+        #expect(repository.orderByRequests == ["name", "id"])
+        #expect(repository.orderDirRequests == ["asc", "desc"])
+        #expect(repository.pageRequests.last == PageRequest(offset: 0, limit: 60))
+    }
+
+    @Test func recentlyPlayedSortSendsTheLastPlayedFilterToTheServer() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 10
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+
+        await viewModel.updateSort(.recentlyPlayed)
+
+        #expect(repository.lastPlayedFilterRequests == [nil, true])
+    }
+
+    @Test func sortAndFilterChoicesArePersistedPerPlatform() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 10
+        let preferenceRepository = FakeSortFilterPreferenceRepository()
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: preferenceRepository
+        )
+        await viewModel.load()
+
+        await viewModel.updateSort(.rating)
+        await viewModel.updateFilters(TVLibraryFilterOptions(downloadedOnly: false, favouritesOnly: true))
+
+        #expect(preferenceRepository.savedSortOptionPlatformIds == [1])
+        #expect(preferenceRepository.savedSortOptionValues == [.rating])
+        #expect(preferenceRepository.savedFilterOptionPlatformIds == [1])
+        #expect(preferenceRepository.savedFilterOptionValues == [TVLibraryFilterOptions(favouritesOnly: true)])
+    }
+
+    @Test func loadReadsThePersistedSortAndFilterForThisPlatform() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 10
+        let preferenceRepository = FakeSortFilterPreferenceRepository()
+        preferenceRepository.sortOptionsByPlatformId[1] = .rating
+        preferenceRepository.filterOptionsByPlatformId[1] = TVLibraryFilterOptions(favouritesOnly: true)
+
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: preferenceRepository
+        )
+
+        #expect(viewModel.sortOption == .rating)
+        #expect(viewModel.filterOptions.favouritesOnly == true)
+
+        await viewModel.load()
+
+        #expect(repository.orderByRequests == ["average_rating"])
+        #expect(repository.favouriteFilterRequests == [true])
+    }
+
+    @Test func downloadedOnlyFilterShowsOnlyDownloadedRomsButKeepsTheFullListLoaded() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 10
+        let localRepository = RecordingLocalROMRepository()
+        localRepository.downloadedROMs = [makeDownloadedROM(id: 2), makeDownloadedROM(id: 5)]
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: localRepository,
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+
+        await viewModel.updateFilters(TVLibraryFilterOptions(downloadedOnly: true))
+
+        #expect(viewModel.roms.count == 10)
+        #expect(viewModel.visibleRoms.map(\.id) == [2, 5])
+    }
+
+    @Test func downloadedOnlyFilterKeepsFetchingPagesUntilAMatchAppears() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 180
+        let localRepository = RecordingLocalROMRepository()
+        // Only on the third page (offset 120..<180).
+        localRepository.downloadedROMs = [makeDownloadedROM(id: 125)]
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: localRepository,
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+
+        await viewModel.updateFilters(TVLibraryFilterOptions(downloadedOnly: true))
+
+        #expect(viewModel.visibleRoms.map(\.id) == [125])
+        #expect(viewModel.roms.count == 180)
+        #expect(repository.pageRequests == [
+            PageRequest(offset: 0, limit: 60), // the initial, unfiltered load()
+            PageRequest(offset: 0, limit: 60),
+            PageRequest(offset: 60, limit: 60),
+            PageRequest(offset: 120, limit: 60)
+        ])
+    }
+
+    @Test func downloadedOnlyFilterStopsFetchingOnceTheServerRunsOut() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 70
+        let localRepository = RecordingLocalROMRepository()
+        // No downloaded ROM exists at all, nothing to find.
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: localRepository,
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+
+        await viewModel.updateFilters(TVLibraryFilterOptions(downloadedOnly: true))
+
+        #expect(viewModel.visibleRoms.isEmpty)
+        #expect(viewModel.roms.count == 70)
+        #expect(repository.pageRequests == [
+            PageRequest(offset: 0, limit: 60), // the initial, unfiltered load()
+            PageRequest(offset: 0, limit: 60),
+            PageRequest(offset: 60, limit: 60)
+        ])
+    }
+
+    private func makeDownloadedROM(id: Int) -> DownloadedROM {
+        DownloadedROM(
+            id: id,
+            name: "Rom \(id)",
+            platformName: "SNES",
+            platformSlug: "snes",
+            downloadedAt: Date(),
+            totalSizeBytes: 0,
+            localDirectory: "snes/rom-\(id)",
+            files: [],
+            urlCover: nil
+        )
     }
 }
 
@@ -200,6 +388,10 @@ private final class FakePaginatedRomsRepository: PRomsRepository, @unchecked Sen
     var errorAtOffset: Int?
     var gate: RequestGate?
     private(set) var pageRequests: [PageRequest] = []
+    private(set) var orderByRequests: [String?] = []
+    private(set) var orderDirRequests: [String?] = []
+    private(set) var favouriteFilterRequests: [Bool?] = []
+    private(set) var lastPlayedFilterRequests: [Bool?] = []
 
     func getRomsWithFilters(
         platformId: Int?,
@@ -213,6 +405,10 @@ private final class FakePaginatedRomsRepository: PRomsRepository, @unchecked Sen
         filters: RomFilters
     ) async throws -> PaginatedRomsResponse {
         pageRequests.append(PageRequest(offset: offset, limit: limit))
+        orderByRequests.append(orderBy)
+        orderDirRequests.append(orderDir)
+        favouriteFilterRequests.append(filters.favourite)
+        lastPlayedFilterRequests.append(filters.lastPlayed)
 
         if let gate {
             await gate.waitToBeOpened()
@@ -239,4 +435,35 @@ private final class FakePaginatedRomsRepository: PRomsRepository, @unchecked Sen
     func searchRoms(query: String) async throws -> [Rom] { fatalError("not used in these tests") }
     func searchRomsLegacy(query: String) async throws -> [Rom] { fatalError("not used in these tests") }
     func getRecommendations(limit: Int) async throws -> [Recommendation] { fatalError("not used in these tests") }
+}
+
+/// In-memory `PTVLibrarySortFilterPreferenceRepository` double, also records every write so
+/// tests can check which platform id a choice was saved under.
+private final class FakeSortFilterPreferenceRepository: PTVLibrarySortFilterPreferenceRepository {
+    var sortOptionsByPlatformId: [Int: TVLibrarySortOption] = [:]
+    var filterOptionsByPlatformId: [Int: TVLibraryFilterOptions] = [:]
+    private(set) var savedSortOptionPlatformIds: [Int] = []
+    private(set) var savedSortOptionValues: [TVLibrarySortOption] = []
+    private(set) var savedFilterOptionPlatformIds: [Int] = []
+    private(set) var savedFilterOptionValues: [TVLibraryFilterOptions] = []
+
+    func sortOption(forPlatformId platformId: Int) -> TVLibrarySortOption {
+        sortOptionsByPlatformId[platformId] ?? .nameAscending
+    }
+
+    func setSortOption(_ option: TVLibrarySortOption, forPlatformId platformId: Int) {
+        sortOptionsByPlatformId[platformId] = option
+        savedSortOptionPlatformIds.append(platformId)
+        savedSortOptionValues.append(option)
+    }
+
+    func filterOptions(forPlatformId platformId: Int) -> TVLibraryFilterOptions {
+        filterOptionsByPlatformId[platformId] ?? .none
+    }
+
+    func setFilterOptions(_ options: TVLibraryFilterOptions, forPlatformId platformId: Int) {
+        filterOptionsByPlatformId[platformId] = options
+        savedFilterOptionPlatformIds.append(platformId)
+        savedFilterOptionValues.append(options)
+    }
 }

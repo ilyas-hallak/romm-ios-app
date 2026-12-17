@@ -19,9 +19,12 @@ final class TVPlatformLibraryViewModel {
     private(set) var errorMessage: String?
     /// ROM ids already on this Apple TV, so the grid can badge them like the home shelves do.
     private(set) var downloadedRomIds: Set<Int> = []
+    private(set) var sortOption: TVLibrarySortOption
+    private(set) var filterOptions: TVLibraryFilterOptions
 
     private let getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase
     private let localROMRepository: PLocalROMRepository
+    private let sortFilterPreferenceRepository: PTVLibrarySortFilterPreferenceRepository
     private static let pageSize = 60
     /// Within this many items of the end of the loaded list, the next page starts fetching.
     private static let loadMoreThreshold = 12
@@ -29,26 +32,54 @@ final class TVPlatformLibraryViewModel {
     private var offset = 0
     private var hasMoreRoms = true
 
+    /// Roms actually shown in the grid. "On this Apple TV" has no server-side equivalent, so it
+    /// filters the already server-sorted and server-paged results instead of its own fetch.
+    var visibleRoms: [Rom] {
+        guard filterOptions.downloadedOnly else { return roms }
+        return roms.filter { downloadedRomIds.contains($0.id) }
+    }
+
     init(
         platform: Platform,
         getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase,
-        localROMRepository: PLocalROMRepository
+        localROMRepository: PLocalROMRepository,
+        sortFilterPreferenceRepository: PTVLibrarySortFilterPreferenceRepository = UserDefaultsTVLibrarySortFilterPreferenceStore()
     ) {
         self.platform = platform
         self.getRomsWithFiltersUseCase = getRomsWithFiltersUseCase
         self.localROMRepository = localROMRepository
+        self.sortFilterPreferenceRepository = sortFilterPreferenceRepository
+        self.sortOption = sortFilterPreferenceRepository.sortOption(forPlatformId: platform.id)
+        self.filterOptions = sortFilterPreferenceRepository.filterOptions(forPlatformId: platform.id)
     }
 
     func load() async {
+        downloadedRomIds = Set((try? localROMRepository.getAllDownloadedROMs().map(\.id)) ?? [])
+        await reload()
+    }
+
+    func updateSort(_ option: TVLibrarySortOption) async {
+        guard option != sortOption else { return }
+        sortOption = option
+        sortFilterPreferenceRepository.setSortOption(option, forPlatformId: platform.id)
+        await reload()
+    }
+
+    func updateFilters(_ options: TVLibraryFilterOptions) async {
+        guard options != filterOptions else { return }
+        filterOptions = options
+        sortFilterPreferenceRepository.setFilterOptions(options, forPlatformId: platform.id)
+        await reload()
+    }
+
+    private func reload() async {
         isLoading = true
         errorMessage = nil
         offset = 0
         hasMoreRoms = true
-        downloadedRomIds = Set((try? localROMRepository.getAllDownloadedROMs().map(\.id)) ?? [])
+        roms = []
         do {
-            let response = try await fetchPage(offset: 0)
-            roms = response.roms
-            applyPaginationState(from: response)
+            try await loadPagesUntilVisibleGrowsOrExhausted()
         } catch {
             roms = []
             errorMessage = error.localizedDescription
@@ -63,18 +94,29 @@ final class TVPlatformLibraryViewModel {
 
         isLoadingMore = true
         do {
-            let response = try await fetchPage(offset: offset)
-            roms += response.roms
-            applyPaginationState(from: response)
+            try await loadPagesUntilVisibleGrowsOrExhausted()
         } catch {
             errorMessage = error.localizedDescription
         }
         isLoadingMore = false
     }
 
+    /// With the "on this Apple TV" filter active, a loaded page can contain no matches at all,
+    /// which would otherwise leave nothing on screen to scroll to and trigger a further load.
+    /// So this keeps fetching pages until the visible list grows or the server runs out.
+    private func loadPagesUntilVisibleGrowsOrExhausted() async throws {
+        let visibleCountBefore = visibleRoms.count
+        repeat {
+            let response = try await fetchPage(offset: offset)
+            roms += response.roms
+            applyPaginationState(from: response)
+        } while filterOptions.downloadedOnly && hasMoreRoms && visibleRoms.count == visibleCountBefore
+    }
+
     private func isNearEnd(_ rom: Rom) -> Bool {
-        guard let index = roms.firstIndex(where: { $0.id == rom.id }) else { return false }
-        return index >= roms.count - Self.loadMoreThreshold
+        let list = visibleRoms
+        guard let index = list.firstIndex(where: { $0.id == rom.id }) else { return false }
+        return index >= list.count - Self.loadMoreThreshold
     }
 
     private func fetchPage(offset: Int) async throws -> PaginatedRomsResponse {
@@ -82,8 +124,12 @@ final class TVPlatformLibraryViewModel {
             platformId: platform.id,
             limit: Self.pageSize,
             offset: offset,
-            orderBy: "name",
-            orderDir: "asc"
+            orderBy: sortOption.orderBy,
+            orderDir: sortOption.orderDir,
+            filters: RomFilters(
+                favourite: filterOptions.favouritesOnly ? true : nil,
+                lastPlayed: sortOption.requiresLastPlayedFilter ? true : nil
+            )
         )
     }
 
