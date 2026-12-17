@@ -16,17 +16,20 @@ final class TVGameDataLoader {
     private let listSavesUseCase: PListServerSavesUseCase
     private let stateSyncCoordinator: PStateSyncCoordinator
     private let saveStore: PSaveStore
+    private let coverURLResolver: CoverURLResolver
 
     init(
         listStatesUseCase: PListServerStatesUseCase,
         listSavesUseCase: PListServerSavesUseCase,
         stateSyncCoordinator: PStateSyncCoordinator,
-        saveStore: PSaveStore
+        saveStore: PSaveStore,
+        coverURLResolver: CoverURLResolver
     ) {
         self.listStatesUseCase = listStatesUseCase
         self.listSavesUseCase = listSavesUseCase
         self.stateSyncCoordinator = stateSyncCoordinator
         self.saveStore = saveStore
+        self.coverURLResolver = coverURLResolver
     }
 
     /// Lists every server state for this ROM, newest first, without
@@ -41,8 +44,10 @@ final class TVGameDataLoader {
     /// showing nothing.
     func loadStates(romId: Int, scope: StateCoreScope?) async throws -> [TVStateEntry] {
         let states = try await listStatesUseCase.execute(romId: romId)
-        return Self.buildStateEntries(states: states, scope: scope, saveStore: saveStore, romId: romId)
-            .sorted { $0.updatedAt > $1.updatedAt }
+        return Self.buildStateEntries(
+            states: states, scope: scope, saveStore: saveStore, romId: romId, coverURLResolver: coverURLResolver
+        )
+        .sorted { $0.updatedAt > $1.updatedAt }
     }
 
     /// Local-only fallback for `loadStates`, used once that call's server
@@ -62,7 +67,8 @@ final class TVGameDataLoader {
     }
 
     static func buildStateEntries(
-        states: [StateSchema], scope: StateCoreScope?, saveStore: PSaveStore, romId: Int
+        states: [StateSchema], scope: StateCoreScope?, saveStore: PSaveStore, romId: Int,
+        coverURLResolver: CoverURLResolver
     ) -> [TVStateEntry] {
         let loadable = StateSyncCoordinator.loadableStates(states, scope: scope)
         let (slotByStateId, _) = StateSlots.assign(loadable.map {
@@ -76,7 +82,7 @@ final class TVGameDataLoader {
                 id: state.id,
                 slot: slot,
                 updatedAt: state.updatedAt,
-                screenshotURLString: state.screenshot?.downloadPath,
+                screenshotURLString: coverURLResolver.absoluteURLString(for: state.screenshot?.downloadPath),
                 isLocal: slot.map(localSlots.contains) ?? false
             )
         }
@@ -92,7 +98,7 @@ final class TVGameDataLoader {
                 TVSaveEntry(
                     id: save.id,
                     updatedAt: save.updatedAt,
-                    screenshotURLString: save.screenshot?.downloadPath,
+                    screenshotURLString: coverURLResolver.absoluteURLString(for: save.screenshot?.downloadPath),
                     isLocal: localHash != nil && save.contentHash == localHash
                 )
             }

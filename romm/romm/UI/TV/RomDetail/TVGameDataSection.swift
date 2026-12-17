@@ -18,6 +18,7 @@ private enum TVGameDataTab: String, CaseIterable, Identifiable {
 /// to resume from, so the screen's layout doesn't reserve empty space.
 struct TVStateStrip: View {
     let viewModel: TVRomDetailViewModel
+    @State private var previewedEntry: TVStateEntry?
 
     var body: some View {
         if !viewModel.stateStrip.isEmpty {
@@ -30,11 +31,25 @@ struct TVStateStrip: View {
                             TVStateStripCard(entry: entry, isResolving: viewModel.resolvingStateId == entry.id)
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("View Screenshot", systemImage: "eye") { previewedEntry = entry }
+                        }
                     }
                 }
             }
             .scrollClipDisabled()
             .focusSection()
+            .tvStatePreview($previewedEntry)
+        }
+    }
+}
+
+extension View {
+    /// Shared across the state strip and the full states list: a full screen
+    /// look at whichever entry's context menu opened it.
+    func tvStatePreview(_ entry: Binding<TVStateEntry?>) -> some View {
+        fullScreenCover(item: entry) { entry in
+            TVScreenshotPreview(localData: entry.localThumbnailData, remoteURLString: entry.screenshotURLString)
         }
     }
 }
@@ -43,6 +58,7 @@ struct TVStateStrip: View {
 struct TVGameDataSection: View {
     let viewModel: TVRomDetailViewModel
     @State private var selectedTab: TVGameDataTab = .states
+    @State private var previewedEntry: TVStateEntry?
 
     var body: some View {
         VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 2) {
@@ -74,6 +90,7 @@ struct TVGameDataSection: View {
             }
         }
         .focusSection()
+        .tvStatePreview($previewedEntry)
     }
 
     @ViewBuilder
@@ -99,6 +116,9 @@ struct TVGameDataSection: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!entry.isSelectable)
+                    .contextMenu {
+                        Button("View Screenshot", systemImage: "eye") { previewedEntry = entry }
+                    }
                 }
             }
         }

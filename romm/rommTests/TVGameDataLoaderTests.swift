@@ -168,7 +168,8 @@ struct TVGameDataLoaderTests {
                 updateStateUseCase: FakeGameDataUpdateStateUseCase(),
                 downloadStateUseCase: statesRepository
             ),
-            saveStore: store
+            saveStore: store,
+            coverURLResolver: CoverURLResolver(serverURL: "https://romm.example.com")
         )
     }
 
