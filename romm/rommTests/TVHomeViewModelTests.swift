@@ -2,10 +2,11 @@
 //  TVHomeViewModelTests.swift
 //  rommTests
 //
-//  Covers TVHomeViewModel.load(): recentlyAdded/platformRows get filled
-//  from their fake sources, a failing recommendations call hides
-//  that section without setting a page-level error, and downloadedRomIds
-//  comes from the local ROM repository.
+//  Covers TVHomeViewModel.load(): recentlyAdded gets filled from its fake
+//  source, a failing recommendations call hides that section without an
+//  error, downloadedRomIds comes from the local ROM repository, and both
+//  shelves drop titles this Apple TV cannot play when that setting is on
+//  (#341, applied to Home as well as Search and the Platforms tab).
 //
 
 import Testing
@@ -17,50 +18,39 @@ struct TVHomeViewModelTests {
 
     private func makeViewModel(
         roms: FakeHomeRomsRepository = FakeHomeRomsRepository(),
-        platforms: FakeHomePlatformsRepository = FakeHomePlatformsRepository(),
-        localROMRepository: FakeHomeLocalROMRepository = FakeHomeLocalROMRepository()
+        localROMRepository: FakeHomeLocalROMRepository = FakeHomeLocalROMRepository(),
+        showOnlyPlayablePlatforms: Bool = false,
+        coreAvailable: Bool = true
     ) -> TVHomeViewModel {
         TVHomeViewModel(
-            getPlatformsUseCase: GetPlatformsUseCase(platformsRepository: platforms),
             getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: roms),
             getRecommendationsUseCase: GetRecommendationsUseCase(romsRepository: roms),
-            platformCores: TVPlatformCores(availability: FakeLibretroCoreAvailability()),
+            platformCores: TVPlatformCores(availability: FakeLibretroCoreAvailability(available: coreAvailable)),
             localROMRepository: localROMRepository,
-            platformVisibilityPreference: FakeHomePlatformVisibilityPreference(showOnlyPlayablePlatforms: false)
+            platformVisibilityPreference: FakeHomePlatformVisibilityPreference(showOnlyPlayablePlatforms: showOnlyPlayablePlatforms)
         )
     }
 
-    @Test func loadFillsRecentlyAddedAndPlatformRows() async {
+    @Test func loadFillsRecentlyAdded() async {
         let roms = FakeHomeRomsRepository()
-        roms.recentlyAdded = [Rom(id: 2, name: "Secret of Mana", platformId: 1)]
-        let platforms = FakeHomePlatformsRepository()
-        platforms.platforms = [
-            Platform(id: 1, name: "Game Boy", slug: "gb", romCount: 12),
-            Platform(id: 2, name: "Empty Platform", slug: "empty", romCount: 0)
-        ]
-        let viewModel = makeViewModel(roms: roms, platforms: platforms)
+        roms.recentlyAdded = [Rom(id: 2, name: "Secret of Mana", platformId: 1, platformSlug: "gb")]
+        let viewModel = makeViewModel(roms: roms)
 
         await viewModel.load()
 
         #expect(viewModel.recentlyAdded.map(\.id) == [2])
-        #expect(viewModel.platformRows.map(\.platform.id) == [1])
         #expect(viewModel.isLoadingRecentlyAdded == false)
-        #expect(viewModel.isLoadingPlatforms == false)
     }
 
     @Test func loadHidesRecommendationsWhenEndpointFailsWithoutSettingAPageError() async {
         let roms = FakeHomeRomsRepository()
         roms.recommendationsErrorToThrow = FakeHomeError()
-        let platforms = FakeHomePlatformsRepository()
-        platforms.platforms = [Platform(id: 1, name: "Game Boy", slug: "gb", romCount: 12)]
-        let viewModel = makeViewModel(roms: roms, platforms: platforms)
+        let viewModel = makeViewModel(roms: roms)
 
         await viewModel.load()
 
         #expect(viewModel.recommendations.isEmpty)
         #expect(viewModel.isLoadingRecommendations == false)
-        #expect(viewModel.errorMessage == nil)
-        #expect(viewModel.platformRows.map(\.platform.id) == [1])
     }
 
     @Test func loadReadsDownloadedRomIdsFromTheLocalRepository() async {
@@ -76,16 +66,44 @@ struct TVHomeViewModelTests {
         #expect(viewModel.downloadedRomIds == [1, 7])
     }
 
-    @Test func loadAnnotatesPlatformRowsWithTheDownloadedCountForTheirSlug() async {
-        let platforms = FakeHomePlatformsRepository()
-        platforms.platforms = [Platform(id: 1, name: "Game Boy", slug: "gb", romCount: 12)]
-        let localROMRepository = FakeHomeLocalROMRepository()
-        localROMRepository.downloadedROMs = [makeDownloadedROM(id: 1), makeDownloadedROM(id: 2)]
-        let viewModel = makeViewModel(platforms: platforms, localROMRepository: localROMRepository)
+    @Test func recentlyAddedDropsUnplayablePlatformsWhenTheSettingIsOn() async {
+        let roms = FakeHomeRomsRepository()
+        roms.recentlyAdded = [
+            Rom(id: 1, name: "Pokemon Red", platformId: 1, platformSlug: "gb"),
+            Rom(id: 2, name: "Gran Turismo 4", platformId: 2, platformSlug: "ps2")
+        ]
+        let viewModel = makeViewModel(roms: roms, showOnlyPlayablePlatforms: true)
 
         await viewModel.load()
 
-        #expect(viewModel.platformRows.first?.downloadedCount == 2)
+        #expect(viewModel.recentlyAdded.map(\.id) == [1])
+    }
+
+    @Test func recommendationsDropUnplayablePlatformsWhenTheSettingIsOn() async {
+        let roms = FakeHomeRomsRepository()
+        roms.recommendations = [
+            Recommendation(rom: Rom(id: 1, name: "Pokemon Red", platformId: 1, platformSlug: "gb"), seedRomName: nil),
+            Recommendation(rom: Rom(id: 2, name: "Gran Turismo 4", platformId: 2, platformSlug: "ps2"), seedRomName: nil)
+        ]
+        let viewModel = makeViewModel(roms: roms, showOnlyPlayablePlatforms: true)
+
+        await viewModel.load()
+
+        #expect(viewModel.recommendations.map(\.id) == [1])
+    }
+
+    @Test func bothShelvesKeepEveryTitleWhenTheSettingIsOff() async {
+        let roms = FakeHomeRomsRepository()
+        roms.recentlyAdded = [Rom(id: 2, name: "Gran Turismo 4", platformId: 2, platformSlug: "ps2")]
+        roms.recommendations = [
+            Recommendation(rom: Rom(id: 3, name: "Gran Turismo 4", platformId: 2, platformSlug: "ps2"), seedRomName: nil)
+        ]
+        let viewModel = makeViewModel(roms: roms, showOnlyPlayablePlatforms: false)
+
+        await viewModel.load()
+
+        #expect(viewModel.recentlyAdded.map(\.id) == [2])
+        #expect(viewModel.recommendations.map(\.id) == [3])
     }
 }
 
@@ -145,14 +163,6 @@ private final class FakeHomeRomsRepository: PRomsRepository, @unchecked Sendable
     }
 }
 
-private final class FakeHomePlatformsRepository: PPlatformsRepository, @unchecked Sendable {
-    var platforms: [Platform] = []
-
-    func getPlatforms() async throws -> [Platform] { platforms }
-    func addPlatform(name: String, slug: String) async throws -> Platform { fatalError("not used in these tests") }
-    func deletePlatform(id: Int) async throws { fatalError("not used in these tests") }
-}
-
 private final class FakeHomeLocalROMRepository: PLocalROMRepository, @unchecked Sendable {
     var downloadedROMs: [DownloadedROM] = []
     let romsBaseURL = URL(fileURLWithPath: "/tmp")
@@ -167,7 +177,8 @@ private final class FakeHomeLocalROMRepository: PLocalROMRepository, @unchecked 
 }
 
 private struct FakeLibretroCoreAvailability: PLibretroCoreAvailability {
-    func isAvailable(_ core: LibretroCore) -> Bool { false }
+    var available: Bool
+    func isAvailable(_ core: LibretroCore) -> Bool { available }
 }
 
 private final class FakeHomePlatformVisibilityPreference: PTVPlatformVisibilityPreference {
