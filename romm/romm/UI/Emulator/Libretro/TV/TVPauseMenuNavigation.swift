@@ -3,12 +3,12 @@ import Foundation
 /// The focusable entries of the tvOS pause menu. The last two only show while
 /// the menu asks to confirm a restart or quit.
 enum TVPauseMenuItem: Hashable {
-    case controllerProfile, swapFaceButtons, palFrameRateHint, resume, fastForward, slot, save, load, undoSave, undoLoad, reset, quit
+    case controllerProfile, swapFaceButtons, ps1Resolution, palFrameRateHint, resume, fastForward, slot, save, load, undoSave, undoLoad, reset, quit
     case cancelConfirmation, acceptConfirmation
 
     /// The main menu, in on-screen order.
     static let menu: [TVPauseMenuItem] = [
-        .controllerProfile, .swapFaceButtons, .palFrameRateHint, .resume, .fastForward, .slot, .save, .load,
+        .controllerProfile, .swapFaceButtons, .ps1Resolution, .palFrameRateHint, .resume, .fastForward, .slot, .save, .load,
         .undoSave, .undoLoad, .reset, .quit
     ]
     /// The confirmation, in on-screen order. Cancel comes first, so the safe

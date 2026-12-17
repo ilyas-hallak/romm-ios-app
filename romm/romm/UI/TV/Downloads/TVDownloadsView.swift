@@ -45,6 +45,7 @@ struct TVDownloadsView: View {
                 getLastSyncUseCase: viewModel.getLastSyncUseCase,
                 sharesStatesWithIPhone: playback.sharesStatesWithIPhone,
                 controllerProfilePreference: playback.controllerProfilePreference,
+                ps1ResolutionPreference: playback.ps1ResolutionPreference,
                 onQuit: { viewModel.endPlayback() }
             )
         }

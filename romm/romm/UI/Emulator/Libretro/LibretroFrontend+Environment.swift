@@ -199,6 +199,10 @@ extension LibretroFrontend {
             // Default — die vierte Instanz desselben Musters wie bei
             // ppsspp_internal_resolution.
             case "ppsspp_frame_duplication": answer = "enabled"
+            // Both change together under the pause menu's single 1x/2x choice
+            // (see `ps1EnhancedResolution`); cabinet measured them paired.
+            case "pcsx_rearmed_neon_enhancement_enable", "pcsx_rearmed_rgb32_output":
+                answer = ps1EnhancedResolution ? "enabled" : "disabled"
             #if os(tvOS)
             // Apple TV has CPU headroom to spare and a fixed, known core count,
             // unlike the range of iOS devices this frontend also runs on.

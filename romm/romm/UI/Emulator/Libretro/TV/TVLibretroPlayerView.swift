@@ -22,6 +22,7 @@ struct TVLibretroPlayerView: View {
     private let getLastSyncUseCase: PGetLastSyncUseCase?
     private let sharesStatesWithIPhone: Bool
     private let controllerProfilePreference: PControllerProfilePreference?
+    private let ps1ResolutionPreference: PPS1ResolutionPreference?
 
     init(
         romFileURL: URL,
@@ -32,6 +33,7 @@ struct TVLibretroPlayerView: View {
         getLastSyncUseCase: PGetLastSyncUseCase? = nil,
         sharesStatesWithIPhone: Bool = false,
         controllerProfilePreference: PControllerProfilePreference? = nil,
+        ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
         onQuit: @escaping () -> Void
     ) {
         self._viewModel = State(wrappedValue: TVLibretroPlayerViewModel(
@@ -40,12 +42,14 @@ struct TVLibretroPlayerView: View {
             core: core,
             resumeSlot: resumeSlot,
             cloudSync: cloudSync,
-            controllerProfilePreference: controllerProfilePreference
+            controllerProfilePreference: controllerProfilePreference,
+            ps1ResolutionPreference: ps1ResolutionPreference
         ))
         self.getLastSyncUseCase = getLastSyncUseCase
         self.onQuit = onQuit
         self.sharesStatesWithIPhone = sharesStatesWithIPhone
         self.controllerProfilePreference = controllerProfilePreference
+        self.ps1ResolutionPreference = ps1ResolutionPreference
     }
 
     var body: some View {
@@ -127,6 +131,7 @@ struct TVLibretroPlayerView: View {
                     getLastSyncUseCase: getLastSyncUseCase,
                     sharesStatesWithIPhone: sharesStatesWithIPhone,
                     controllerProfilePreference: controllerProfilePreference,
+                    ps1ResolutionPreference: ps1ResolutionPreference,
                     onResume: { showMenu = false },
                     onQuit: {
                         isQuitting = true
