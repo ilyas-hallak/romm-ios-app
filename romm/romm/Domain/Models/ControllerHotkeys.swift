@@ -1,12 +1,14 @@
 import Foundation
 
 /// A transient, one-off confirmation after a Select-held hotkey fires. The
-/// player sees it for a moment over the game, same idea as a toast.
+/// player sees it for a moment over the game, same idea as a toast. Rewind has
+/// its own persistent overlay instead (`LibretroRewindController.onProgress`),
+/// this only covers the combo firing with nothing captured yet to rewind to.
 enum ControllerHotkeyFeedback: Equatable {
     case saved
     case loaded
     case fastForwardStarted
-    case rewindStarted
+    case rewindUnavailable
 }
 
 /// What the Select-held hotkeys do, answered by whatever owns the running

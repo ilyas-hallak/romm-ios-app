@@ -15,6 +15,7 @@ final class TVLibretroPlayerViewModel {
     var isLoading = true
     var onMenuRequested: (() -> Void)?
     var onHotkeyFeedback: ((ControllerHotkeyFeedback) -> Void)?
+    var onRewindProgress: ((LibretroRewindController.RewindProgress?) -> Void)?
 
     private let romFileURL: URL
     let romId: Int
@@ -85,6 +86,7 @@ final class TVLibretroPlayerViewModel {
         )
         s.onMenuRequested = { [weak self] in self?.onMenuRequested?() }
         s.onHotkeyFeedback = { [weak self] feedback in self?.onHotkeyFeedback?(feedback) }
+        s.onRewindProgress = { [weak self] progress in self?.onRewindProgress?(progress) }
         session = s
         s.start(resumeSlot: resumeSlot)
         Task { @MainActor in

@@ -18,6 +18,7 @@ struct TVLibretroPlayerView: View {
     @State private var hasController = Self.anyExtendedGamepadConnected()
     @State private var hotkeyToast: String?
     @State private var hotkeyToastTask: Task<Void, Never>?
+    @State private var rewindProgress: LibretroRewindController.RewindProgress?
     @Environment(\.scenePhase) private var scenePhase
 
     private let romName: String
@@ -76,12 +77,14 @@ struct TVLibretroPlayerView: View {
                 // the remote have moved focus back onto the game behind it.
                 viewModel.onMenuRequested = { showMenu.toggle() }
                 viewModel.onHotkeyFeedback = { showHotkeyToast(for: $0) }
+                viewModel.onRewindProgress = { rewindProgress = $0 }
                 viewModel.bootstrap()
                 NotificationCenter.default.post(name: .tvLibretroSessionWillStart, object: nil)
             }
             .onDisappear {
                 viewModel.teardown()
                 hotkeyToastTask?.cancel()
+                rewindProgress = nil
                 NotificationCenter.default.post(name: .tvLibretroSessionDidEnd, object: nil)
             }
             .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
@@ -142,17 +145,22 @@ struct TVLibretroPlayerView: View {
                     .padding(24)
                     .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 16))
             }
-            if let hotkeyToast {
-                VStack {
-                    Text(hotkeyToast)
-                        .font(RommTypography.caption)
-                        .foregroundStyle(.white)
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 20)
-                        .background(.black.opacity(0.6), in: Capsule())
-                        .padding(.top, 48)
+            if hotkeyToast != nil || rewindProgress != nil {
+                VStack(spacing: 12) {
+                    if let hotkeyToast {
+                        Text(hotkeyToast)
+                            .font(RommTypography.caption)
+                            .foregroundStyle(.white)
+                            .padding(.vertical, 10)
+                            .padding(.horizontal, 20)
+                            .background(.black.opacity(0.6), in: Capsule())
+                    }
+                    if let rewindProgress {
+                        RewindIndicatorView(progress: rewindProgress)
+                    }
                     Spacer()
                 }
+                .padding(.top, 48)
                 .transition(.opacity)
                 .allowsHitTesting(false)
             }
@@ -183,6 +191,7 @@ struct TVLibretroPlayerView: View {
         .animation(.easeOut(duration: 0.25), value: viewModel.isLoading)
         .animation(.easeOut(duration: 0.2), value: showMenu)
         .animation(.easeOut(duration: 0.2), value: hotkeyToast)
+        .animation(.easeOut(duration: 0.2), value: rewindProgress)
     }
 
     /// Shows the confirmation for a Select-held hotkey and dismisses it on its
@@ -232,8 +241,47 @@ private extension ControllerHotkeyFeedback {
         case .saved: "Saved"
         case .loaded: "Loaded"
         case .fastForwardStarted: "Fast Forward"
-        case .rewindStarted: "Rewind"
+        case .rewindUnavailable: "Nothing to rewind yet"
         }
+    }
+}
+
+/// Shown for as long as Select+L2 is held: how far the rewind has gone and
+/// how much buffered history is left to keep going. Replaces the one-shot
+/// "Rewind" toast, which couldn't show either of those.
+private struct RewindIndicatorView: View {
+    let progress: LibretroRewindController.RewindProgress
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(Self.secondsLabel(progress.secondsRewound))
+                .font(RommTypography.headline)
+                .foregroundStyle(.white)
+                .monospacedDigit()
+            ProgressView(value: progress.bufferRemainingFraction)
+                .tint(RommColors.accent)
+                .frame(width: 240)
+        }
+        .padding(.vertical, 14)
+        .padding(.horizontal, 24)
+        .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    /// English-formatted regardless of the device's region, so the decimal
+    /// point never turns into a comma.
+    private static func secondsLabel(_ seconds: Double) -> String {
+        String(format: "-%.1f s", locale: Locale(identifier: "en_US_POSIX"), seconds)
+    }
+}
+
+#Preview {
+    ZStack {
+        Color.black.ignoresSafeArea()
+        VStack {
+            RewindIndicatorView(progress: .init(secondsRewound: 3.2, bufferRemainingFraction: 0.65))
+            Spacer()
+        }
+        .padding(.top, 48)
     }
 }
 

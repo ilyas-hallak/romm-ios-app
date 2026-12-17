@@ -65,6 +65,9 @@ final class LibretroSession: NSObject {
     var onControlsHiddenChanged: ((Bool) -> Void)?
     /// A Select-held hotkey just fired, so the player sees a brief confirmation.
     var onHotkeyFeedback: ((ControllerHotkeyFeedback) -> Void)?
+    /// How far along a held rewind is, for the TV overlay. `nil` while it
+    /// isn't active, which the overlay reads as "hide".
+    var onRewindProgress: ((LibretroRewindController.RewindProgress?) -> Void)?
     /// Opts player one's pad into the Select-held hotkeys (quick save on
     /// Select+R1, quick load on Select+L1, hold Select+R2 to fast forward).
     /// Off by default: this is a tvOS convenience for a physical-controller-only
@@ -452,7 +455,10 @@ final class LibretroSession: NSObject {
             // other cores later without changes here (see
             // `LibretroSession+Rewind.swift`).
             if core == .pcsxRearmed, rewindPreference?.isEnabled ?? true {
-                rewindController = LibretroRewindController(frontend: frontend)
+                let controller = LibretroRewindController(frontend: frontend)
+                controller.onProgress = { [weak self] progress in self?.onRewindProgress?(progress) }
+                controller.onNothingToRewind = { [weak self] in self?.onHotkeyFeedback?(.rewindUnavailable) }
+                rewindController = controller
             }
 
             switchPadToAnalogIfNeeded()
