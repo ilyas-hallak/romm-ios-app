@@ -2,82 +2,169 @@ import Testing
 @testable import romm
 
 struct TVPauseMenuNavigationTests {
+    // MARK: - Grid
+
     @Test(arguments: [
-        (TVPauseMenuItem.resume, EmulatorMenuCommand.down, TVPauseMenuItem.fastForward),
-        (.fastForward, .down, .slot),
-        (.slot, .down, .save),
-        (.save, .down, .load),
-        (.load, .down, .undoSave),
-        (.undoSave, .down, .undoLoad),
-        (.undoLoad, .down, .reset),
-        (.reset, .down, .quit),
-        (.quit, .down, .quit),
-        (.quit, .up, .reset),
-        (.reset, .up, .undoLoad),
-        (.undoLoad, .up, .undoSave),
-        (.undoSave, .up, .load),
-        (.load, .up, .save),
-        (.save, .up, .slot),
-        (.slot, .up, .fastForward),
+        (TVQuickMenuTile.resume, EmulatorMenuCommand.right, TVQuickMenuTile.saveState),
+        (.saveState, .right, .loadState),
+        (.loadState, .right, .undo),
+        (.undo, .right, .undo),
+        (.undo, .left, .loadState),
+        (.loadState, .left, .saveState),
+        (.saveState, .left, .resume),
+        (.resume, .left, .resume),
+        (.fastForward, .right, .settings),
+        (.settings, .right, .restart),
+        (.restart, .right, .quit),
+        (.quit, .right, .quit),
+        (.quit, .left, .restart),
+        (.restart, .left, .settings),
+        (.settings, .left, .fastForward),
+        (.fastForward, .left, .fastForward),
+        (.resume, .down, .fastForward),
+        (.saveState, .down, .settings),
+        (.loadState, .down, .restart),
+        (.undo, .down, .quit),
         (.fastForward, .up, .resume),
-        (.resume, .up, .palFrameRateHint),
+        (.settings, .up, .saveState),
+        (.restart, .up, .loadState),
+        (.quit, .up, .undo),
+        (.resume, .up, .resume),
+        (.fastForward, .down, .fastForward),
+    ])
+    func movesAcrossTheGridAndClampsAtTheEdges(from: TVQuickMenuTile, command: EmulatorMenuCommand, expected: TVQuickMenuTile) {
+        #expect(TVPauseMenuNavigation.moveGrid(from: from, by: command) == expected)
+    }
+
+    @Test(arguments: [EmulatorMenuCommand.confirm, .back])
+    func leavesGridFocusToTheCallerForNonMovementCommands(command: EmulatorMenuCommand) {
+        #expect(TVPauseMenuNavigation.moveGrid(from: .resume, by: command) == nil)
+    }
+
+    /// Undo and Restart can each be disabled; both are tested together and
+    /// alone, so a move skips one, the other, both, or neither.
+    @Test(arguments: [
+        Set<TVQuickMenuTile>(),
+        [.undo],
+        [.restart],
+        [.undo, .restart],
+    ])
+    func skipsDisabledTilesInTheGrid(unavailable: Set<TVQuickMenuTile>) {
+        let isAvailable = { (tile: TVQuickMenuTile) in !unavailable.contains(tile) }
+
+        // Left to right along row 0, landing only on available tiles.
+        var rightward: [TVQuickMenuTile] = [.resume]
+        while let next = TVPauseMenuNavigation.moveGrid(from: rightward.last!, by: .right, isAvailable: isAvailable),
+              next != rightward.last {
+            rightward.append(next)
+        }
+        #expect(rightward == [TVQuickMenuTile.resume, .saveState, .loadState, .undo].filter(isAvailable))
+
+        // Down only ever looks at the same column: with just two rows,
+        // there's nothing further to skip to, so a disabled tile directly
+        // below blocks the move and focus stays put.
+        #expect(TVPauseMenuNavigation.moveGrid(from: .undo, by: .down, isAvailable: isAvailable) == .quit)
+        if unavailable.contains(.restart) {
+            #expect(TVPauseMenuNavigation.moveGrid(from: .loadState, by: .down, isAvailable: isAvailable) == .loadState)
+        } else {
+            #expect(TVPauseMenuNavigation.moveGrid(from: .loadState, by: .down, isAvailable: isAvailable) == .restart)
+        }
+    }
+
+    // MARK: - Save State / Load State overlay
+
+    @Test(arguments: [
+        (TVStateOverlayItem.slot, EmulatorMenuCommand.down, true, TVStateOverlayItem.confirm),
+        (.slot, .down, false, .cancel),
+        (.confirm, .up, true, .slot),
+        (.cancel, .up, true, .slot),
+        (.confirm, .right, true, .cancel),
+        (.cancel, .left, true, .confirm),
+    ])
+    func movesInsideTheStateOverlay(
+        from: TVStateOverlayItem,
+        command: EmulatorMenuCommand,
+        confirmAvailable: Bool,
+        expected: TVStateOverlayItem
+    ) {
+        #expect(TVPauseMenuNavigation.moveStateOverlay(from: from, by: command, isConfirmAvailable: confirmAvailable) == expected)
+    }
+
+    @Test
+    func skipsConfirmInTheStateOverlayWhenTheSlotIsEmpty() {
+        #expect(TVPauseMenuNavigation.moveStateOverlay(from: .cancel, by: .left, isConfirmAvailable: false) == nil)
+    }
+
+    @Test(arguments: [EmulatorMenuCommand.left, .right, .confirm, .back])
+    func leavesTheSlotCarouselToTheCallerForEverythingButDown(command: EmulatorMenuCommand) {
+        guard command != .down else { return }
+        #expect(TVPauseMenuNavigation.moveStateOverlay(from: .slot, by: command, isConfirmAvailable: true) == nil)
+    }
+
+    // MARK: - Settings overlay
+
+    @Test(arguments: [
+        (TVSettingsOverlayItem.controllerProfile, EmulatorMenuCommand.down, TVSettingsOverlayItem.swapFaceButtons),
+        (.swapFaceButtons, .down, .ps1Resolution),
+        (.ps1Resolution, .down, .palFrameRateHint),
+        (.palFrameRateHint, .down, .close),
+        (.close, .down, .close),
+        (.close, .up, .palFrameRateHint),
         (.palFrameRateHint, .up, .ps1Resolution),
         (.ps1Resolution, .up, .swapFaceButtons),
         (.swapFaceButtons, .up, .controllerProfile),
         (.controllerProfile, .up, .controllerProfile),
-        (.controllerProfile, .down, .swapFaceButtons),
-        (.swapFaceButtons, .down, .ps1Resolution),
-        (.ps1Resolution, .down, .palFrameRateHint),
-        (.palFrameRateHint, .down, .resume),
     ])
-    func movesBetweenRowsAndClampsAtTheEnds(from: TVPauseMenuItem, command: EmulatorMenuCommand, expected: TVPauseMenuItem) {
-        #expect(TVPauseMenuNavigation.move(from: from, by: command) == expected)
+    func movesBetweenSettingsRows(from: TVSettingsOverlayItem, command: EmulatorMenuCommand, expected: TVSettingsOverlayItem) {
+        #expect(TVPauseMenuNavigation.moveSettingsOverlay(from: from, by: command) == expected)
     }
 
-    @Test(arguments: [EmulatorMenuCommand.left, .right, .confirm, .back])
-    func leavesFocusToTheCallerForNonMovementCommands(command: EmulatorMenuCommand) {
-        #expect(TVPauseMenuNavigation.move(from: .save, by: command) == nil)
-    }
-
-    @Test(arguments: [
-        (TVPauseMenuItem.cancelConfirmation, EmulatorMenuCommand.down, TVPauseMenuItem.acceptConfirmation),
-        (.acceptConfirmation, .down, .acceptConfirmation),
-        (.acceptConfirmation, .up, .cancelConfirmation),
-        (.cancelConfirmation, .up, .cancelConfirmation),
-    ])
-    func keepsFocusInsideTheConfirmation(from: TVPauseMenuItem, command: EmulatorMenuCommand, expected: TVPauseMenuItem) {
-        #expect(TVPauseMenuNavigation.move(from: from, by: command) == expected)
-    }
-
-    /// Every combination of the rows that can be missing: the two controller
-    /// rows without a preference, Load without a state, the undos without
-    /// data and Restart on a core without reset.
-    static let unavailableCombinations: [Set<TVPauseMenuItem>] = {
-        let optional: [[TVPauseMenuItem]] = [
-            [.controllerProfile, .swapFaceButtons], [.ps1Resolution], [.palFrameRateHint], [.load], [.undoSave], [.undoLoad], [.reset],
+    /// Every combination of the three toggles: the controller pair, PS1
+    /// resolution and the PAL hint.
+    static let hiddenSettingsCombinations: [Set<TVSettingsOverlayItem>] = {
+        let optional: [[TVSettingsOverlayItem]] = [
+            [.controllerProfile, .swapFaceButtons], [.ps1Resolution], [.palFrameRateHint],
         ]
         return (0..<(1 << optional.count)).map { mask in
             Set(optional.indices.filter { mask & (1 << $0) != 0 }.flatMap { optional[$0] })
         }
     }()
 
-    @Test(arguments: unavailableCombinations)
-    func walksDownToQuitAndBackUpOverEveryAvailableRow(unavailable: Set<TVPauseMenuItem>) {
-        let isAvailable = { (item: TVPauseMenuItem) in !unavailable.contains(item) }
-        let expected = TVPauseMenuItem.menu.filter(isAvailable)
+    @Test(arguments: hiddenSettingsCombinations)
+    func walksDownToCloseAndBackUpOverEveryVisibleSettingsRow(hidden: Set<TVSettingsOverlayItem>) {
+        let isAvailable = { (item: TVSettingsOverlayItem) in !hidden.contains(item) }
+        // Close is never hidden, so it is always the last visible row.
+        let expected = TVSettingsOverlayItem.order.filter(isAvailable)
 
-        var down: [TVPauseMenuItem] = [.resume]
-        while let next = TVPauseMenuNavigation.move(from: down.last!, by: .down, isAvailable: isAvailable),
+        var down: [TVSettingsOverlayItem] = [expected.first!]
+        while let next = TVPauseMenuNavigation.moveSettingsOverlay(from: down.last!, by: .down, isAvailable: isAvailable),
               next != down.last {
             down.append(next)
         }
-        #expect(down == Array(expected.drop { $0 != .resume }))
+        #expect(down == expected)
 
-        var up: [TVPauseMenuItem] = [.quit]
-        while let next = TVPauseMenuNavigation.move(from: up.last!, by: .up, isAvailable: isAvailable),
+        var up: [TVSettingsOverlayItem] = [.close]
+        while let next = TVPauseMenuNavigation.moveSettingsOverlay(from: up.last!, by: .up, isAvailable: isAvailable),
               next != up.last {
             up.append(next)
         }
         #expect(up == expected.reversed())
+    }
+
+    // MARK: - Restart / Quit confirmation
+
+    @Test(arguments: [
+        (TVConfirmOverlayItem.cancel, EmulatorMenuCommand.down, TVConfirmOverlayItem.accept),
+        (.accept, .down, .accept),
+        (.accept, .up, .cancel),
+        (.cancel, .up, .cancel),
+    ])
+    func keepsFocusInsideTheConfirmation(from: TVConfirmOverlayItem, command: EmulatorMenuCommand, expected: TVConfirmOverlayItem) {
+        #expect(TVPauseMenuNavigation.moveConfirmOverlay(from: from, by: command) == expected)
+    }
+
+    @Test(arguments: [EmulatorMenuCommand.left, .right, .confirm, .back])
+    func leavesConfirmationFocusToTheCallerForNonMovementCommands(command: EmulatorMenuCommand) {
+        #expect(TVPauseMenuNavigation.moveConfirmOverlay(from: .cancel, by: command) == nil)
     }
 }

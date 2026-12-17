@@ -3,17 +3,25 @@
 //  romm-tv
 //
 
+import GameController
 import SwiftUI
 
 struct TVControllerSettingsView: View {
     let controllerProfilePreference: PControllerProfilePreference
     @State private var controllerProfile: ControllerProfile
     @State private var swapFaceButtons: Bool
+    @State private var connectedLayout: ControllerLayout?
 
     init(controllerProfilePreference: PControllerProfilePreference) {
         self.controllerProfilePreference = controllerProfilePreference
         self._controllerProfile = State(initialValue: controllerProfilePreference.profile)
         self._swapFaceButtons = State(initialValue: controllerProfilePreference.isSwapped)
+    }
+
+    /// What the hotkey labels below follow: the profile's own layout, or the
+    /// connected pad's while the profile is `automatic`.
+    private var layout: ControllerLayout {
+        controllerProfile.layout(detected: connectedLayout)
     }
 
     var body: some View {
@@ -44,10 +52,9 @@ struct TVControllerSettingsView: View {
             }
 
             Section {
-                TVSettingsRowLabel(title: "Select + R1", value: "Quick Save")
-                TVSettingsRowLabel(title: "Select + L1", value: "Quick Load")
-                TVSettingsRowLabel(title: "Select + R2 (hold)", value: "Fast Forward")
-                TVSettingsRowLabel(title: "Select + L2 (hold)", value: "Rewind")
+                ForEach(TVHotkeyReference.rows(for: layout).dropLast()) { row in
+                    TVSettingsRowLabel(title: row.combo, value: row.title)
+                }
             } header: {
                 Text("In-Game Hotkeys")
             } footer: {
@@ -57,5 +64,18 @@ struct TVControllerSettingsView: View {
             }
         }
         .background(RommColors.background)
+        .onAppear { connectedLayout = Self.detectConnectedLayout() }
+        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
+            connectedLayout = Self.detectConnectedLayout()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in
+            connectedLayout = Self.detectConnectedLayout()
+        }
+    }
+
+    /// The Pause/Back row (the Menu button) belongs on the quick menu's
+    /// hotkey bar but not here, it's a system press, not a setting.
+    private static func detectConnectedLayout() -> ControllerLayout? {
+        GCController.controllers().lazy.compactMap { ControllerLayout.detect($0) }.first
     }
 }

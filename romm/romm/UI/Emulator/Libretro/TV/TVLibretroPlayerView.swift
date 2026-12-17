@@ -20,6 +20,8 @@ struct TVLibretroPlayerView: View {
     @State private var hotkeyToastTask: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
 
+    private let romName: String
+    private let romCoverURL: URL?
     private let onQuit: () -> Void
     private let getLastSyncUseCase: PGetLastSyncUseCase?
     private let sharesStatesWithIPhone: Bool
@@ -29,6 +31,8 @@ struct TVLibretroPlayerView: View {
     init(
         romFileURL: URL,
         romId: Int,
+        romName: String = "",
+        romCoverURL: URL? = nil,
         core: LibretroCore,
         resumeSlot: Int? = nil,
         cloudSync: CloudSaveSyncService? = nil,
@@ -49,6 +53,8 @@ struct TVLibretroPlayerView: View {
             ps1ResolutionPreference: ps1ResolutionPreference,
             rewindPreference: rewindPreference
         ))
+        self.romName = romName
+        self.romCoverURL = romCoverURL
         self.getLastSyncUseCase = getLastSyncUseCase
         self.onQuit = onQuit
         self.sharesStatesWithIPhone = sharesStatesWithIPhone
@@ -148,6 +154,8 @@ struct TVLibretroPlayerView: View {
                 TVPauseMenuView(
                     session: viewModel.session,
                     romId: viewModel.romId,
+                    romName: romName,
+                    romCoverURL: romCoverURL,
                     getLastSyncUseCase: getLastSyncUseCase,
                     sharesStatesWithIPhone: sharesStatesWithIPhone,
                     controllerProfilePreference: controllerProfilePreference,

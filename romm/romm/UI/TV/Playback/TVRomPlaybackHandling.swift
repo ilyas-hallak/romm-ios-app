@@ -13,6 +13,8 @@ struct TVPlayback: Identifiable {
     let id = UUID()
     let romFileURL: URL
     let romId: Int
+    var romName: String = ""
+    var romCoverURL: URL? = nil
     let core: LibretroCore
     /// Save-state slot to load once the game runs, `nil` to start fresh.
     let resumeSlot: Int?

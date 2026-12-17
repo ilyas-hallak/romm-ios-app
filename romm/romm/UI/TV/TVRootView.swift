@@ -55,6 +55,8 @@ struct TVRootView: View {
             TVLibretroPlayerView(
                 romFileURL: playback.romFileURL,
                 romId: playback.romId,
+                romName: playback.romName,
+                romCoverURL: playback.romCoverURL,
                 core: playback.core,
                 resumeSlot: playback.resumeSlot,
                 cloudSync: playback.cloudSync,

@@ -1,15 +1,17 @@
 import GameController
 import SwiftUI
 
-/// Pause menu for the tvOS player: resume, fast forward, a save-slot picker,
-/// load/save and undo on the selected slot, restart, quit.
+/// Pause menu for the tvOS player: a card with a 4x2 grid of tiles (Resume,
+/// Save State, Load State, Undo, Fast Forward, Settings, Restart, Quit), a
+/// hotkey bar below it, and three overlays the tiles open (the slot picker
+/// for Save/Load State, Settings, and the Restart/Quit confirmation).
 ///
-/// Navigation works two ways at once. The Siri Remote drives `focusedItem`
-/// through tvOS's own focus engine for free, since every item below is a
-/// plain focusable `Button`. A physical game controller is already bridged by
-/// `LibretroSession` into `EmulatorMenuCommand`s while the menu is open (the
-/// same mechanism the iOS pause menu uses), so `handle(_:)` moves the same
-/// `focusedItem` from there too.
+/// Navigation works two ways at once. The Siri Remote drives `focusedTile`
+/// (and the overlays' own `@FocusState`) through tvOS's own focus engine for
+/// free, since every item below is a plain focusable `Button`. A physical
+/// game controller is already bridged by `LibretroSession` into
+/// `EmulatorMenuCommand`s while the menu is open (the same mechanism the
+/// iOS pause menu uses), so `handle(_:)` moves the same focus from there too.
 ///
 /// Restart and Quit ask inside the card instead of a system dialog: a dialog
 /// is its own view controller, where tvOS would read the pad's buttons as
@@ -17,6 +19,8 @@ import SwiftUI
 struct TVPauseMenuView: View {
     let session: LibretroSession?
     let romId: Int
+    let romName: String
+    let romCoverURL: URL?
     let getLastSyncUseCase: PGetLastSyncUseCase?
     /// Whether the iPhone's states for this game load here (same core).
     let sharesStatesWithIPhone: Bool
@@ -25,11 +29,15 @@ struct TVPauseMenuView: View {
     let onResume: () -> Void
     let onQuit: () -> Void
 
-    @FocusState private var focusedItem: TVPauseMenuItem?
+    @FocusState private var focusedTile: TVQuickMenuTile?
+    @FocusState private var focusedStateItem: TVStateOverlayItem?
+    @FocusState private var focusedSettingsItem: TVSettingsOverlayItem?
+    @FocusState private var focusedConfirmItem: TVConfirmOverlayItem?
+
+    @State private var overlay: TVQuickMenuOverlay?
     @State private var selectedSlot: Int
     @State private var statusMessage: String?
     @State private var refreshTick = 0
-    @State private var pendingConfirmation: TVPauseMenuConfirmation?
     @State private var lastSync: SyncMetadata?
     @State private var controllerProfile = ControllerProfile.automatic
     @State private var swapFaceButtons = false
@@ -39,13 +47,15 @@ struct TVPauseMenuView: View {
     @State private var showPALFrameRateHint = false
 
     /// Same 21-slot layout the iPhone menu offers. 0-based to match the
-    /// on-disk files (`slot0.state`…) the save-state storage and cloud sync
-    /// already use.
+    /// on-disk files (`slot0.state`...) the save-state storage and cloud
+    /// sync already use.
     private let slots = Array(0...20)
 
     init(
         session: LibretroSession?,
         romId: Int,
+        romName: String,
+        romCoverURL: URL?,
         getLastSyncUseCase: PGetLastSyncUseCase?,
         sharesStatesWithIPhone: Bool,
         controllerProfilePreference: PControllerProfilePreference?,
@@ -55,6 +65,8 @@ struct TVPauseMenuView: View {
     ) {
         self.session = session
         self.romId = romId
+        self.romName = romName
+        self.romCoverURL = romCoverURL
         self.getLastSyncUseCase = getLastSyncUseCase
         self.sharesStatesWithIPhone = sharesStatesWithIPhone
         self.controllerProfilePreference = controllerProfilePreference
@@ -71,7 +83,7 @@ struct TVPauseMenuView: View {
             menuCard
         }
         .onAppear {
-            focusedItem = .resume
+            focusedTile = .resume
             session?.onMenuCommand = { handle($0) }
             lastSync = getLastSyncUseCase?.execute(romId: romId)
             controllerProfile = controllerProfilePreference?.profile ?? .automatic
@@ -87,32 +99,31 @@ struct TVPauseMenuView: View {
         // The Siri Remote's Menu button. A pad never gets here, its buttons
         // stay out of UIKit while the player is up.
         .onExitCommand { handle(.back) }
-        // Runs once the rows of the new state are on screen, so focus has
-        // somewhere to land.
-        .onChange(of: pendingConfirmation) { previous, pending in
-            if pending != nil {
-                focusedItem = .cancelConfirmation
-            } else {
-                focusedItem = previous == .restart ? .reset : .quit
+        .onChange(of: overlay) { previous, new in
+            switch new {
+            case .saveState, .loadState: focusedStateItem = .slot
+            case .settings: focusedSettingsItem = firstAvailableSettingsItem()
+            case .confirmRestart, .confirmQuit: focusedConfirmItem = .cancel
+            case nil: focusedTile = tile(opening: previous)
             }
         }
     }
 
     /// A rounded, glassy card instead of a bare full-screen overlay, so the
     /// menu reads as part of this app rather than a generic tvOS sheet.
-    ///
-    /// Scrolls rather than growing: nine action rows plus the slot preview no
-    /// longer fit a 1080p screen, so the card now has a fixed size and the
-    /// focused row is kept on screen by scrolling to its `id` instead.
     private var menuCard: some View {
         Group {
-            if let pendingConfirmation {
-                confirmationContent(pendingConfirmation)
-                    .padding(48)
-            } else {
-                menuList
+            switch overlay {
+            case .saveState: stateOverlayContent(mode: .save)
+            case .loadState: stateOverlayContent(mode: .load)
+            case .settings: settingsOverlayContent
+            case .confirmRestart: confirmOverlayContent(.restart)
+            case .confirmQuit: confirmOverlayContent(.quit)
+            case nil: gridContent
             }
         }
+        .padding(RommSpacing.cardSpacing)
+        .frame(maxWidth: 1350)
         .background(
             RoundedRectangle(cornerRadius: RommRadii.card)
                 .fill(Color.black.opacity(0.75))
@@ -120,186 +131,120 @@ struct TVPauseMenuView: View {
         .padding(60)
     }
 
-    private var menuList: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(spacing: 28) {
-                    Text("Paused")
-                        .font(RommTypography.heading)
-                    if let statusMessage {
-                        Text(statusMessage)
-                            .font(RommTypography.body)
-                            .foregroundStyle(.secondary)
-                    }
-                    if !sharesStatesWithIPhone {
-                        Text("Save states from iPhone can't be loaded here, in-game saves sync")
-                            .font(RommTypography.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    syncStatusLine
-                    if hasPad {
-                        buttonHints
-                    }
-                    VStack(spacing: 18) {
-                        if controllerProfilePreference != nil {
-                            controllerProfilePicker
-                                .id(TVPauseMenuItem.controllerProfile)
-                            swapFaceButtonsRow
-                                .id(TVPauseMenuItem.swapFaceButtons)
-                        }
-                        if offersPS1Resolution {
-                            ps1ResolutionRow
-                                .id(TVPauseMenuItem.ps1Resolution)
-                        }
-                        if showPALFrameRateHint {
-                            palFrameRateHintRow
-                                .id(TVPauseMenuItem.palFrameRateHint)
-                        }
-                        menuButton("Resume", item: .resume, action: onResume)
-                            .id(TVPauseMenuItem.resume)
-                        menuButton(isFastForwarding ? "Fast Forward: On" : "Fast Forward: Off", item: .fastForward, action: toggleFastForward)
-                            .id(TVPauseMenuItem.fastForward)
-                        slotPicker
-                            .id(TVPauseMenuItem.slot)
-                        menuButton("Save State", item: .save, action: save)
-                            .id(TVPauseMenuItem.save)
-                        menuButton("Load State", item: .load, disabled: !hasState, action: load)
-                            .id(TVPauseMenuItem.load)
-                        menuButton("Undo Save", item: .undoSave, disabled: !canUndoSave, action: undoSave)
-                            .id(TVPauseMenuItem.undoSave)
-                        menuButton("Undo Load", item: .undoLoad, disabled: !canUndoLoad, action: undoLoad)
-                            .id(TVPauseMenuItem.undoLoad)
-                        menuButton("Restart Game", item: .reset, role: .destructive, disabled: !supportsReset) {
-                            pendingConfirmation = .restart
-                        }
-                        .id(TVPauseMenuItem.reset)
-                        menuButton("Quit", item: .quit, role: .destructive) { pendingConfirmation = .quit }
-                            .id(TVPauseMenuItem.quit)
-                    }
-                }
-                .padding(48)
-            }
-            .onChange(of: focusedItem) { _, item in
-                guard let item else { return }
-                withAnimation { proxy.scrollTo(item) }
-            }
+    // MARK: - Grid
+
+    private var gridContent: some View {
+        VStack(spacing: RommSpacing.sectionSpacing) {
+            header
+            tileGrid
+            if hasPad { hotkeyBar }
         }
     }
 
-    private func confirmationContent(_ confirmation: TVPauseMenuConfirmation) -> some View {
-        VStack(spacing: 28) {
-            Text(confirmation == .restart ? "Restart Game?" : "Quit Game?")
-                .font(RommTypography.heading)
-            Text("Unsaved progress will be lost.")
-                .font(RommTypography.body)
-                .foregroundStyle(.secondary)
-            VStack(spacing: 18) {
-                menuButton("Cancel", item: .cancelConfirmation) { pendingConfirmation = nil }
-                menuButton(confirmation == .restart ? "Restart" : "Quit", item: .acceptConfirmation, role: .destructive) {
-                    accept(confirmation)
-                }
-            }
-        }
-    }
-
-    /// The highlight tracks `focusedItem` rather than the style's own focus
-    /// state, so the Siri Remote and the controller-driven focus
-    /// (`handle(_:)`) always agree on what's highlighted.
-    private func menuButton(
-        _ title: String,
-        item: TVPauseMenuItem,
-        role: ButtonRole? = nil,
-        disabled: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(title, role: role, action: action)
-            .buttonStyle(TVPauseMenuButtonStyle(isHighlighted: focusedItem == item))
-            .disabled(disabled)
-            .opacity(disabled ? 0.4 : 1)
-            .focused($focusedItem, equals: item)
-    }
-
-    /// Preview, timestamp and a left/right stepper for the slot the Save and
-    /// Load buttons below act on. A plain focusable view, not a `Button`: it
-    /// needs `onMoveCommand` to turn the Siri Remote's left/right swipe into a
-    /// value change instead of a focus move, which also means it has to move
-    /// focus up/down itself (see `handle(_:)` for the controller equivalent).
-    private var slotPicker: some View {
-        let isFocused = focusedItem == .slot
-        return VStack(spacing: 14) {
-            slotPreview
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 20) {
-                Image(systemName: "chevron.left")
-                    .opacity(isFocused ? 1 : 0.3)
-                VStack(spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text("Slot \(selectedSlot)")
-                            .font(RommTypography.body.weight(.semibold))
-                        if hasState {
-                            Circle().fill(RommColors.success).frame(width: 8, height: 8)
-                        }
-                    }
-                    if let date = session?.stateModifiedAt(slot: selectedSlot) {
-                        Text(date.formatted(date: .abbreviated, time: .shortened))
-                            .font(RommTypography.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("Empty slot")
-                            .font(RommTypography.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                TVCoverImage(url: romCoverURL, cornerRadius: RommRadii.thumbnail)
+                    .frame(width: 90, height: 120)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Paused")
+                        .font(RommTypography.caption)
+                        .foregroundStyle(.secondary)
+                    Text(romName)
+                        .font(RommTypography.heading)
+                        .lineLimit(1)
                 }
-                Image(systemName: "chevron.right")
-                    .opacity(isFocused ? 1 : 0.3)
+                Spacer()
+                syncStatusLine
             }
-        }
-        .padding(.vertical, 14)
-        .padding(.horizontal, 32)
-        .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: RommRadii.field)
-                .fill(isFocused ? RommColors.accent : Color.white.opacity(0.08))
-        )
-        .focusable()
-        .focused($focusedItem, equals: .slot)
-        .onMoveCommand { direction in
-            switch direction {
-            case .left: adjustSlot(by: -1)
-            case .right: adjustSlot(by: 1)
-            case .up: moveFocus(from: .slot, by: .up)
-            case .down: moveFocus(from: .slot, by: .down)
-            @unknown default: break
+            if let statusMessage {
+                Text(statusMessage)
+                    .font(RommTypography.body)
+                    .foregroundStyle(.secondary)
             }
-        }
-        .id(refreshTick)
-    }
-
-    @ViewBuilder
-    private var slotPreview: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: RommRadii.thumbnail)
-                .fill(Color.white.opacity(0.05))
-            if let image = session?.thumbnail(slot: selectedSlot) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: RommRadii.thumbnail))
-            } else {
-                Image(systemName: "photo.on.rectangle")
-                    .font(.system(size: 32))
+            if !sharesStatesWithIPhone {
+                Text("Save states from iPhone can't be loaded here, in-game saves sync")
+                    .font(RommTypography.caption)
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(height: 220)
     }
 
-    private var hasState: Bool { session?.hasState(slot: selectedSlot) == true }
-    private var canUndoSave: Bool { session?.hasUndoSave(slot: selectedSlot) == true }
-    private var canUndoLoad: Bool { session?.hasUndoLoad() == true }
-    private var supportsReset: Bool { session?.supportsReset == true }
+    @ViewBuilder
+    private var syncStatusLine: some View {
+        if let lastSync {
+            Label("Saved to server", systemImage: "checkmark.circle.fill")
+                .font(RommTypography.caption)
+                .foregroundStyle(RommColors.success)
+                .help(lastSync.date.formatted(.relative(presentation: .named)))
+        } else {
+            Label("Not synced yet", systemImage: "icloud.slash")
+                .font(RommTypography.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
 
-    private func adjustSlot(by delta: Int) {
-        selectedSlot = min(max(selectedSlot + delta, slots.first!), slots.last!)
+    private var tileGrid: some View {
+        Grid(horizontalSpacing: 20, verticalSpacing: 20) {
+            ForEach(Array(TVQuickMenuTile.grid.enumerated()), id: \.offset) { _, row in
+                GridRow {
+                    ForEach(row, id: \.self) { tile in
+                        tileButton(tile)
+                    }
+                }
+            }
+        }
+    }
+
+    private func tileButton(_ tile: TVQuickMenuTile) -> some View {
+        let available = isAvailable(tile)
+        return Button {
+            activate(tile)
+        } label: {
+            VStack(spacing: 12) {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: tile.symbolName)
+                        .font(.system(size: 40))
+                    if tile == .fastForward, isFastForwarding {
+                        Text("ON")
+                            .font(RommTypography.caption.weight(.bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(RommColors.success))
+                            .offset(x: 14, y: -10)
+                    }
+                }
+                Text(tile.title)
+                    .font(RommTypography.body)
+            }
+        }
+        .buttonStyle(TVQuickMenuTileStyle(isHighlighted: focusedTile == tile, isDestructive: tile.isDestructive))
+        .disabled(!available)
+        .opacity(available ? 1 : 0.4)
+        .focused($focusedTile, equals: tile)
+        .aspectRatio(1 / 0.82, contentMode: .fit)
+    }
+
+    private var hotkeyBar: some View {
+        HStack(spacing: 14) {
+            ForEach(TVHotkeyReference.rows(for: controllerLayout)) { row in
+                hotkeyChip(row)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func hotkeyChip(_ row: TVHotkeyReference.Row) -> some View {
+        HStack(spacing: 6) {
+            Text(row.combo).fontWeight(.semibold)
+            Text("\u{2192}")
+            Text(row.title)
+        }
+        .font(RommTypography.caption)
+        .foregroundStyle(.secondary)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 14)
+        .background(Capsule().fill(Color.white.opacity(0.08)))
     }
 
     /// What the face buttons and symbols follow right now.
@@ -307,77 +252,282 @@ struct TVPauseMenuView: View {
         controllerProfile.layout(detected: session?.playerOneControllerLayout)
     }
 
-    /// A left/right stepper like the slot picker, so a pad can change it too.
-    /// A change applies at once and is kept for every game.
-    private var controllerProfilePicker: some View {
-        let value = controllerProfile == .automatic
-            ? "Automatic (\(controllerLayout.title))"
-            : controllerProfile.title
-        return valueRow("Controller", value: value, item: .controllerProfile) { stepControllerProfile(by: $0) }
+    private var hasState: Bool { session?.hasState(slot: selectedSlot) == true }
+    private var canUndoSave: Bool { session?.hasUndoSave(slot: selectedSlot) == true }
+    private var canUndoLoad: Bool { session?.hasUndoLoad() == true }
+    private var supportsReset: Bool { session?.supportsReset == true }
+
+    private func isAvailable(_ tile: TVQuickMenuTile) -> Bool {
+        switch tile {
+        case .undo: canUndoSave || canUndoLoad
+        case .restart: supportsReset
+        case .resume, .saveState, .loadState, .fastForward, .settings, .quit: true
+        }
     }
 
-    /// Swaps on top of the profile, the symbols stay the profile's.
-    private var swapFaceButtonsRow: some View {
-        valueRow("Swap A/B and X/Y", value: swapFaceButtons ? "On" : "Off", item: .swapFaceButtons) { _ in
-            toggleSwapFaceButtons()
+    private func tile(opening overlay: TVQuickMenuOverlay?) -> TVQuickMenuTile {
+        switch overlay {
+        case .saveState: .saveState
+        case .loadState: .loadState
+        case .settings: .settings
+        case .confirmRestart: .restart
+        case .confirmQuit: .quit
+        case nil: .resume
+        }
+    }
+
+    private func activate(_ tile: TVQuickMenuTile) {
+        switch tile {
+        case .resume: onResume()
+        case .saveState: overlay = .saveState
+        case .loadState: overlay = .loadState
+        case .undo: performUndo()
+        case .fastForward: toggleFastForward()
+        case .settings: overlay = .settings
+        case .restart where supportsReset: overlay = .confirmRestart
+        case .restart: break
+        case .quit: overlay = .confirmQuit
+        }
+    }
+
+    private func closeOverlay() {
+        overlay = nil
+    }
+
+    private func adjustSlot(by delta: Int) {
+        selectedSlot = min(max(selectedSlot + delta, slots.first!), slots.last!)
+    }
+
+    private func toggleFastForward() {
+        isFastForwarding = session?.toggleFastForward() ?? false
+    }
+
+    private func performUndo() {
+        do {
+            if canUndoLoad {
+                try session?.undoLoad()
+                onResume()
+            } else if canUndoSave {
+                try session?.undoSave(slot: selectedSlot)
+                statusMessage = "Save for slot \(selectedSlot) undone"
+                refreshTick += 1
+            }
+        } catch {
+            statusMessage = "Error: \(error.localizedDescription)"
+        }
+    }
+
+    private func reset() {
+        session?.reset()
+        onResume()
+    }
+
+    // MARK: - Save State / Load State overlay
+
+    private enum StateOverlayMode {
+        case save, load
+
+        var title: String { self == .save ? "Save State" : "Load State" }
+        var confirmTitle: String { self == .save ? "Save" : "Load" }
+    }
+
+    private var isStateOverlayConfirmAvailable: Bool {
+        overlay == .loadState ? hasState : true
+    }
+
+    private func stateOverlayContent(mode: StateOverlayMode) -> some View {
+        VStack(spacing: RommSpacing.sectionSpacing) {
+            Text(mode.title)
+                .font(RommTypography.heading)
+            if let statusMessage {
+                Text(statusMessage)
+                    .font(RommTypography.body)
+                    .foregroundStyle(.secondary)
+            }
+            slotCarousel
+            HStack(spacing: 18) {
+                stateOverlayButton(mode.confirmTitle, item: .confirm, disabled: !isStateOverlayConfirmAvailable) {
+                    confirmStateOverlay(mode: mode)
+                }
+                stateOverlayButton("Cancel", item: .cancel) { closeOverlay() }
+            }
+        }
+    }
+
+    private var slotCarousel: some View {
+        let isFocused = focusedStateItem == .slot
+        return ScrollViewReader { proxy in
+            VStack(spacing: 14) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 16) {
+                        ForEach(slots, id: \.self) { slot in
+                            slotCard(slot, isCurrent: slot == selectedSlot)
+                                .id(slot)
+                        }
+                    }
+                    .padding(.horizontal, 48)
+                }
+                .onAppear { proxy.scrollTo(selectedSlot, anchor: .center) }
+                .onChange(of: selectedSlot) { _, slot in
+                    withAnimation { proxy.scrollTo(slot, anchor: .center) }
+                }
+                Text("Slot \(selectedSlot)")
+                    .font(RommTypography.body.weight(.semibold))
+            }
+            .padding(.vertical, 14)
+            .background(
+                RoundedRectangle(cornerRadius: RommRadii.field)
+                    .fill(isFocused ? RommColors.accent.opacity(0.25) : Color.clear)
+            )
+            .focusable()
+            .focused($focusedStateItem, equals: .slot)
+            .onMoveCommand { direction in
+                switch direction {
+                case .left: adjustSlot(by: -1)
+                case .right: adjustSlot(by: 1)
+                case .down: focusedStateItem = isStateOverlayConfirmAvailable ? .confirm : .cancel
+                case .up: break
+                @unknown default: break
+                }
+            }
+            .id(refreshTick)
+        }
+    }
+
+    private func slotCard(_ slot: Int, isCurrent: Bool) -> some View {
+        VStack(spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: RommRadii.thumbnail)
+                    .fill(Color.white.opacity(0.05))
+                if let image = session?.thumbnail(slot: slot) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: RommRadii.thumbnail))
+                } else {
+                    Image(systemName: "photo.on.rectangle")
+                        .font(.system(size: 28))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .aspectRatio(4.0 / 3.0, contentMode: .fit)
+            .frame(width: 180)
+            HStack(spacing: 6) {
+                Text("Slot \(slot)")
+                    .font(RommTypography.caption.weight(.semibold))
+                if session?.hasState(slot: slot) == true {
+                    Circle().fill(RommColors.success).frame(width: 6, height: 6)
+                }
+            }
+            if let date = session?.stateModifiedAt(slot: slot) {
+                Text(date.formatted(date: .abbreviated, time: .shortened))
+                    .font(RommTypography.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Empty slot")
+                    .font(RommTypography.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: RommRadii.field)
+                .fill(isCurrent ? RommColors.accent.opacity(0.25) : Color.clear)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: RommRadii.field)
+                .stroke(isCurrent ? RommColors.accent : Color.clear, lineWidth: 3)
+        )
+    }
+
+    private func stateOverlayButton(
+        _ title: String,
+        item: TVStateOverlayItem,
+        disabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(title, action: action)
+            .buttonStyle(TVPauseMenuButtonStyle(isHighlighted: focusedStateItem == item))
+            .disabled(disabled)
+            .opacity(disabled ? 0.4 : 1)
+            .focused($focusedStateItem, equals: item)
+    }
+
+    private func confirmStateOverlay(mode: StateOverlayMode) {
+        switch mode {
+        case .save: save()
+        case .load: load()
+        }
+    }
+
+    private func save() {
+        do {
+            try session?.saveState(slot: selectedSlot)
+            statusMessage = "Slot \(selectedSlot) saved"
+            refreshTick += 1
+            closeOverlay()
+        } catch {
+            statusMessage = "Error: \(error.localizedDescription)"
+        }
+    }
+
+    private func load() {
+        guard hasState else { return }
+        do {
+            try session?.loadState(slot: selectedSlot)
+            onResume()
+        } catch {
+            statusMessage = "Error: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Settings overlay
+
+    private var settingsOverlayContent: some View {
+        VStack(spacing: RommSpacing.cardSpacing) {
+            Text("Settings")
+                .font(RommTypography.heading)
+            VStack(spacing: 18) {
+                if controllerProfilePreference != nil {
+                    settingsValueRow(
+                        "Controller",
+                        value: controllerProfile == .automatic ? "Automatic (\(controllerLayout.title))" : controllerProfile.title,
+                        item: .controllerProfile
+                    ) { stepControllerProfile(by: $0) }
+                    settingsValueRow("Swap A/B and X/Y", value: swapFaceButtons ? "On" : "Off", item: .swapFaceButtons) { _ in
+                        toggleSwapFaceButtons()
+                    }
+                }
+                if offersPS1Resolution {
+                    settingsValueRow("Resolution", value: ps1EnhancedResolution ? "2x" : "1x", item: .ps1Resolution) { _ in
+                        togglePS1Resolution()
+                    }
+                }
+                if showPALFrameRateHint {
+                    palFrameRateHintRow
+                }
+                settingsCloseButton
+            }
         }
     }
 
     /// PlayStation only. RGB32 output only takes effect on the next
-    /// `retro_load_game` (a pcsx_rearmed limitation), so this is remembered per
-    /// ROM and applied on the next start rather than live.
+    /// `retro_load_game` (a pcsx_rearmed limitation), so this is remembered
+    /// per ROM and applied on the next start rather than live.
     private var offersPS1Resolution: Bool {
         ps1ResolutionPreference != nil && session?.offersPS1ResolutionChoice == true
-    }
-
-    private var ps1ResolutionRow: some View {
-        valueRow("Resolution", value: ps1EnhancedResolution ? "2x" : "1x", item: .ps1Resolution) { _ in
-            togglePS1Resolution()
-        }
-    }
-
-    /// One-time hint that this game runs at a rate the TV's panel doesn't
-    /// natively show (a PAL title at 50 Hz, say), with the system setting
-    /// that would fix it off. Disappears for good once confirmed.
-    private var palFrameRateHintRow: some View {
-        let isFocused = focusedItem == .palFrameRateHint
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("This game runs at a different rate than your TV. For a smoother picture, turn on Settings \u{2192} Video and Audio \u{2192} Match Content \u{2192} Match Frame Rate.")
-                .font(RommTypography.caption)
-                .multilineTextAlignment(.leading)
-            Text("Don't show this again")
-                .font(RommTypography.caption.weight(.semibold))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 14)
-        .padding(.horizontal, 32)
-        .background(
-            RoundedRectangle(cornerRadius: RommRadii.field)
-                .fill(isFocused ? RommColors.accent : Color.white.opacity(0.08))
-        )
-        .focusable()
-        .focused($focusedItem, equals: .palFrameRateHint)
-        .onTapGesture { dismissPALFrameRateHint() }
-        .onMoveCommand { direction in
-            switch direction {
-            case .up: moveFocus(from: .palFrameRateHint, by: .up)
-            case .down: moveFocus(from: .palFrameRateHint, by: .down)
-            case .left, .right: break
-            @unknown default: break
-            }
-        }
     }
 
     /// A focusable row with a value that left/right, a click or the pad's
     /// confirm changes. `onMoveCommand` takes every direction, so up/down go
     /// through `TVPauseMenuNavigation` here, the same as for the pad.
-    private func valueRow(
+    private func settingsValueRow(
         _ title: String,
         value: String,
-        item: TVPauseMenuItem,
+        item: TVSettingsOverlayItem,
         onStep: @escaping (Int) -> Void
     ) -> some View {
-        let isFocused = focusedItem == item
+        let isFocused = focusedSettingsItem == item
         return HStack(spacing: 20) {
             Text(title)
             Spacer()
@@ -398,17 +548,74 @@ struct TVPauseMenuView: View {
                 .fill(isFocused ? RommColors.accent : Color.white.opacity(0.08))
         )
         .focusable()
-        .focused($focusedItem, equals: item)
+        .focused($focusedSettingsItem, equals: item)
         .onMoveCommand { direction in
             switch direction {
             case .left: onStep(-1)
             case .right: onStep(1)
-            case .up: moveFocus(from: item, by: .up)
-            case .down: moveFocus(from: item, by: .down)
+            case .up: moveSettingsFocus(from: item, by: .up)
+            case .down: moveSettingsFocus(from: item, by: .down)
             @unknown default: break
             }
         }
         .onTapGesture { onStep(1) }
+    }
+
+    /// One-time hint that this game runs at a rate the TV's panel doesn't
+    /// natively show (a PAL title at 50 Hz, say), with the system setting
+    /// that would fix it off. Disappears for good once confirmed.
+    private var palFrameRateHintRow: some View {
+        let isFocused = focusedSettingsItem == .palFrameRateHint
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("This game runs at a different rate than your TV. For a smoother picture, turn on Settings \u{2192} Video and Audio \u{2192} Match Content \u{2192} Match Frame Rate.")
+                .font(RommTypography.caption)
+                .multilineTextAlignment(.leading)
+            Text("Don't show this again")
+                .font(RommTypography.caption.weight(.semibold))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 14)
+        .padding(.horizontal, 32)
+        .background(
+            RoundedRectangle(cornerRadius: RommRadii.field)
+                .fill(isFocused ? RommColors.accent : Color.white.opacity(0.08))
+        )
+        .focusable()
+        .focused($focusedSettingsItem, equals: .palFrameRateHint)
+        .onTapGesture { dismissPALFrameRateHint() }
+        .onMoveCommand { direction in
+            switch direction {
+            case .up: moveSettingsFocus(from: .palFrameRateHint, by: .up)
+            case .down: moveSettingsFocus(from: .palFrameRateHint, by: .down)
+            case .left, .right: break
+            @unknown default: break
+            }
+        }
+    }
+
+    private var settingsCloseButton: some View {
+        Button("Close") { closeOverlay() }
+            .buttonStyle(TVPauseMenuButtonStyle(isHighlighted: focusedSettingsItem == .close))
+            .focused($focusedSettingsItem, equals: .close)
+    }
+
+    private func moveSettingsFocus(from item: TVSettingsOverlayItem, by command: EmulatorMenuCommand) {
+        if let next = TVPauseMenuNavigation.moveSettingsOverlay(from: item, by: command, isAvailable: isSettingsItemAvailable) {
+            focusedSettingsItem = next
+        }
+    }
+
+    private func isSettingsItemAvailable(_ item: TVSettingsOverlayItem) -> Bool {
+        switch item {
+        case .controllerProfile, .swapFaceButtons: controllerProfilePreference != nil
+        case .ps1Resolution: offersPS1Resolution
+        case .palFrameRateHint: showPALFrameRateHint
+        case .close: true
+        }
+    }
+
+    private func firstAvailableSettingsItem() -> TVSettingsOverlayItem {
+        TVSettingsOverlayItem.order.first(where: isSettingsItemAvailable) ?? .close
     }
 
     private func toggleSwapFaceButtons() {
@@ -428,7 +635,7 @@ struct TVPauseMenuView: View {
     private func dismissPALFrameRateHint() {
         session?.dismissPALFrameRateHint()
         showPALFrameRateHint = false
-        if focusedItem == .palFrameRateHint { focusedItem = .resume }
+        if focusedSettingsItem == .palFrameRateHint { focusedSettingsItem = firstAvailableSettingsItem() }
     }
 
     /// Releases whatever face button is held and rebinds the pad, the same
@@ -439,49 +646,111 @@ struct TVPauseMenuView: View {
         session?.reloadControllerPreferences()
     }
 
-    private var buttonHints: some View {
-        HStack(spacing: 36) {
-            Label("Select", systemImage: controllerLayout.confirmSymbol)
-            Label("Back", systemImage: controllerLayout.backSymbol)
-            Text("\(controllerLayout.shoulderButtons)  Resume")
-        }
-        .font(RommTypography.caption)
-        .foregroundStyle(.secondary)
+    // MARK: - Restart / Quit confirmation
+
+    private enum ConfirmKind {
+        case restart, quit
+
+        var title: String { self == .restart ? "Restart Game?" : "Quit Game?" }
+        var acceptTitle: String { self == .restart ? "Restart" : "Quit" }
     }
 
-    @ViewBuilder
-    private var syncStatusLine: some View {
-        if let lastSync {
-            Label("Saved to server", systemImage: "checkmark.circle.fill")
-                .font(RommTypography.caption)
-                .foregroundStyle(RommColors.success)
-                .help(lastSync.date.formatted(.relative(presentation: .named)))
-        } else {
-            Label("Not synced yet", systemImage: "icloud.slash")
-                .font(RommTypography.caption)
+    private func confirmOverlayContent(_ kind: ConfirmKind) -> some View {
+        VStack(spacing: 28) {
+            Text(kind.title)
+                .font(RommTypography.heading)
+            Text("Unsaved progress will be lost.")
+                .font(RommTypography.body)
                 .foregroundStyle(.secondary)
+            VStack(spacing: 18) {
+                confirmOverlayButton("Cancel", item: .cancel) { closeOverlay() }
+                confirmOverlayButton(kind.acceptTitle, item: .accept, role: .destructive) {
+                    accept(kind)
+                }
+            }
         }
     }
+
+    private func confirmOverlayButton(
+        _ title: String,
+        item: TVConfirmOverlayItem,
+        role: ButtonRole? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(title, role: role, action: action)
+            .buttonStyle(TVPauseMenuButtonStyle(isHighlighted: focusedConfirmItem == item))
+            .focused($focusedConfirmItem, equals: item)
+    }
+
+    private func accept(_ kind: ConfirmKind) {
+        switch kind {
+        case .restart: reset()
+        case .quit: onQuit()
+        }
+    }
+
+    // MARK: - Controller/Siri Remote command routing
 
     /// Moves the same focus a Siri Remote would, so the two input methods
-    /// never disagree about which item is selected. The slot's left/right is
-    /// handled here directly, mirroring `onMoveCommand` above, since
-    /// `TVPauseMenuNavigation` only ever moves focus up/down.
+    /// never disagree about which item is selected. Routes to whichever
+    /// overlay is open, or the grid when none is.
     private func handle(_ command: EmulatorMenuCommand) {
+        switch overlay {
+        case nil: handleGrid(command)
+        case .saveState, .loadState: handleStateOverlay(command)
+        case .settings: handleSettingsOverlay(command)
+        case .confirmRestart, .confirmQuit: handleConfirmOverlay(command)
+        }
+    }
+
+    private func handleGrid(_ command: EmulatorMenuCommand) {
         if command == .back {
-            if pendingConfirmation != nil {
-                pendingConfirmation = nil
-            } else {
-                onResume()
-            }
+            onResume()
             return
         }
-        guard let current = focusedItem else {
-            focusedItem = pendingConfirmation == nil ? .resume : .cancelConfirmation
+        guard let current = focusedTile else {
+            focusedTile = .resume
+            return
+        }
+        if let next = TVPauseMenuNavigation.moveGrid(from: current, by: command, isAvailable: isAvailable) {
+            focusedTile = next
+        } else if command == .confirm {
+            activate(current)
+        }
+    }
+
+    private func handleStateOverlay(_ command: EmulatorMenuCommand) {
+        if command == .back {
+            closeOverlay()
+            return
+        }
+        guard let current = focusedStateItem else {
+            focusedStateItem = .slot
             return
         }
         if current == .slot, command == .left || command == .right {
             adjustSlot(by: command == .left ? -1 : 1)
+            return
+        }
+        if let next = TVPauseMenuNavigation.moveStateOverlay(from: current, by: command, isConfirmAvailable: isStateOverlayConfirmAvailable) {
+            focusedStateItem = next
+        } else if command == .confirm {
+            switch current {
+            case .slot: break
+            case .confirm where isStateOverlayConfirmAvailable: confirmStateOverlay(mode: overlay == .loadState ? .load : .save)
+            case .confirm: break
+            case .cancel: closeOverlay()
+            }
+        }
+    }
+
+    private func handleSettingsOverlay(_ command: EmulatorMenuCommand) {
+        if command == .back {
+            closeOverlay()
+            return
+        }
+        guard let current = focusedSettingsItem else {
+            focusedSettingsItem = firstAvailableSettingsItem()
             return
         }
         if current == .controllerProfile, command == .left || command == .right {
@@ -496,114 +765,41 @@ struct TVPauseMenuView: View {
             togglePS1Resolution()
             return
         }
-        if let next = TVPauseMenuNavigation.move(from: current, by: command, isAvailable: isAvailable) {
-            focusedItem = next
+        if let next = TVPauseMenuNavigation.moveSettingsOverlay(from: current, by: command, isAvailable: isSettingsItemAvailable) {
+            focusedSettingsItem = next
         } else if command == .confirm {
-            activate(current)
+            switch current {
+            case .controllerProfile: stepControllerProfile(by: 1)
+            case .swapFaceButtons: toggleSwapFaceButtons()
+            case .ps1Resolution: togglePS1Resolution()
+            case .palFrameRateHint: dismissPALFrameRateHint()
+            case .close: closeOverlay()
+            }
         }
     }
 
-    private func moveFocus(from item: TVPauseMenuItem, by command: EmulatorMenuCommand) {
-        if let next = TVPauseMenuNavigation.move(from: item, by: command, isAvailable: isAvailable) {
-            focusedItem = next
+    private func handleConfirmOverlay(_ command: EmulatorMenuCommand) {
+        if command == .back {
+            closeOverlay()
+            return
         }
-    }
-
-    /// Whether a row is on screen and enabled right now, so focus can land on it.
-    private func isAvailable(_ item: TVPauseMenuItem) -> Bool {
-        switch item {
-        case .controllerProfile, .swapFaceButtons: controllerProfilePreference != nil
-        case .ps1Resolution: offersPS1Resolution
-        case .palFrameRateHint: showPALFrameRateHint
-        case .load: hasState
-        case .undoSave: canUndoSave
-        case .undoLoad: canUndoLoad
-        case .reset: supportsReset
-        case .resume, .fastForward, .slot, .save, .quit, .cancelConfirmation, .acceptConfirmation: true
+        guard let current = focusedConfirmItem else {
+            focusedConfirmItem = .cancel
+            return
         }
-    }
-
-    private func activate(_ item: TVPauseMenuItem) {
-        switch item {
-        case .controllerProfile: stepControllerProfile(by: 1)
-        case .swapFaceButtons: toggleSwapFaceButtons()
-        case .ps1Resolution: togglePS1Resolution()
-        case .palFrameRateHint: dismissPALFrameRateHint()
-        case .resume: onResume()
-        case .fastForward: toggleFastForward()
-        case .slot: break
-        case .save: save()
-        case .load: load()
-        case .undoSave where canUndoSave: undoSave()
-        case .undoSave: break
-        case .undoLoad where canUndoLoad: undoLoad()
-        case .undoLoad: break
-        case .reset where supportsReset: pendingConfirmation = .restart
-        case .reset: break
-        case .quit: pendingConfirmation = .quit
-        case .cancelConfirmation: pendingConfirmation = nil
-        case .acceptConfirmation: pendingConfirmation.map(accept)
-        }
-    }
-
-    private func accept(_ confirmation: TVPauseMenuConfirmation) {
-        switch confirmation {
-        case .restart: reset()
-        case .quit: onQuit()
-        }
-    }
-
-    private func save() {
-        do {
-            try session?.saveState(slot: selectedSlot)
-            statusMessage = "Slot \(selectedSlot) saved"
-            refreshTick += 1
-        } catch {
-            statusMessage = "Error: \(error.localizedDescription)"
-        }
-    }
-
-    private func load() {
-        guard hasState else { return }
-        do {
-            try session?.loadState(slot: selectedSlot)
-            onResume()
-        } catch {
-            statusMessage = "Error: \(error.localizedDescription)"
-        }
-    }
-
-    private func reset() {
-        session?.reset()
-        onResume()
-    }
-
-    private func toggleFastForward() {
-        isFastForwarding = session?.toggleFastForward() ?? false
-    }
-
-    private func undoSave() {
-        do {
-            try session?.undoSave(slot: selectedSlot)
-            statusMessage = "Save for slot \(selectedSlot) undone"
-            refreshTick += 1
-        } catch {
-            statusMessage = "Error: \(error.localizedDescription)"
-        }
-    }
-
-    private func undoLoad() {
-        do {
-            try session?.undoLoad()
-            onResume()
-        } catch {
-            statusMessage = "Error: \(error.localizedDescription)"
+        if let next = TVPauseMenuNavigation.moveConfirmOverlay(from: current, by: command) {
+            focusedConfirmItem = next
+        } else if command == .confirm {
+            switch current {
+            case .cancel: closeOverlay()
+            case .accept: accept(overlay == .confirmRestart ? .restart : .quit)
+            }
         }
     }
 }
 
-/// A custom style, because `.plain` adds tvOS's own focus platter on top of
-/// the accent fill and darkens the label on it.
+/// A pill-shaped row style for text buttons inside an overlay (Save/Cancel,
+/// Close, Restart/Quit confirmation).
 private struct TVPauseMenuButtonStyle: ButtonStyle {
     let isHighlighted: Bool
 
@@ -627,5 +823,33 @@ private struct TVPauseMenuButtonStyle: ButtonStyle {
     /// red on the accent fill would be hard to read.
     private func labelColor(role: ButtonRole?) -> Color {
         role == .destructive && !isHighlighted ? .red : .white
+    }
+}
+
+/// A larger, glassy tile style for the quick menu's 4x2 grid. A custom
+/// style, because `.plain` adds tvOS's own focus platter on top of the
+/// accent fill and darkens the label on it.
+private struct TVQuickMenuTileStyle: ButtonStyle {
+    let isHighlighted: Bool
+    let isDestructive: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(labelColor)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(16)
+            .background(
+                RoundedRectangle(cornerRadius: RommRadii.field)
+                    .fill(isHighlighted ? RommColors.accent : Color.white.opacity(0.08))
+            )
+            .shadow(color: .black.opacity(isHighlighted ? 0.35 : 0), radius: 16, y: 8)
+            .scaleEffect(isHighlighted ? 1.06 : 1)
+            .offset(y: isHighlighted ? -4 : 0)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.15), value: isHighlighted)
+    }
+
+    private var labelColor: Color {
+        isDestructive && !isHighlighted ? .red : .white
     }
 }

@@ -42,4 +42,38 @@ extension ControllerLayout {
         case .nintendo: "L + R"
         }
     }
+
+    /// The individual shoulder/trigger buttons, as the family prints them,
+    /// for the Select-held in-game hotkeys (see `TVHotkeyReference`).
+    var l1Label: String {
+        switch self {
+        case .xbox: "LB"
+        case .playStation: "L1"
+        case .nintendo: "L"
+        }
+    }
+
+    var r1Label: String {
+        switch self {
+        case .xbox: "RB"
+        case .playStation: "R1"
+        case .nintendo: "R"
+        }
+    }
+
+    var l2Label: String {
+        switch self {
+        case .xbox: "LT"
+        case .playStation: "L2"
+        case .nintendo: "ZL"
+        }
+    }
+
+    var r2Label: String {
+        switch self {
+        case .xbox: "RT"
+        case .playStation: "R2"
+        case .nintendo: "ZR"
+        }
+    }
 }
