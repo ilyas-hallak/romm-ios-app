@@ -98,6 +98,53 @@ void hwRenderSetupFramebufferEx(int width, int height, bool depth, bool stencil)
 /// Top-Left-Konvention der View ankommt.
 bool hwRenderReadbackCurrentFBO(void *out, int width, int height);
 
+// --- Zero-Copy-Pfad: IOSurface-gestuetztes Farb-Attachment, gemeinsam von GL
+// und Metal genutzt, kein glReadPixels mehr pro Frame. ---
+//
+// `hwRenderCurrentFramebuffer` liefert, sobald dieser Pfad aktiv ist, das FBO
+// des Zero-Copy-Ziels statt `gFBO`; die uebrigen Callbacks und
+// `hwRenderSetupFramebufferEx` bleiben unveraendert der Fallback-Pfad.
+
+/// Baut `bufferCount` FBOs auf, deren Farb-Attachment je eine GL-Textur ist,
+/// die dieselbe IOSurface wie eine Metal-Textur nutzt (CVOpenGLESTextureCache
+/// bzw. CVMetalTextureCache auf einem gemeinsamen CVPixelBuffer,
+/// kCVPixelFormatType_32BGRA). Erfordert einen zuvor via hwRenderMakeContext
+/// erzeugten, aktuellen EAGL-Kontext. `device` ist ein `__bridge void*` fuer
+/// ein `id<MTLDevice>`. Gibt bei jedem Fehlschlag (Simulator, CVReturn-Fehler,
+/// unvollstaendiges FBO) false zurueck und raeumt vollstaendig auf; der
+/// Aufrufer faellt dann auf hwRenderSetupFramebufferEx zurueck.
+bool hwRenderSetupZeroCopyTarget(void *device, int width, int height, bool depth, bool stencil, int bufferCount);
+
+/// True, solange ein Ziel aus hwRenderSetupZeroCopyTarget steht (bis zum
+/// naechsten hwRenderTeardownZeroCopyTarget bzw. einem Fehlschlag).
+bool hwRenderZeroCopyIsActive(void);
+
+/// Geometrie, mit der das aktuelle Zero-Copy-Ziel aufgebaut wurde. 0x0, wenn
+/// keins aktiv ist.
+void hwRenderZeroCopyGeometry(int *outWidth, int *outHeight);
+
+/// Einmal pro Frame, nachdem der Core per video_refresh
+/// RETRO_HW_FRAME_BUFFER_VALID gemeldet hat: wartet per glFinish auf die
+/// GL-Arbeit am gerade fertigen Puffer, verpackt ihn als Metal-Textur und
+/// schaltet auf den naechsten Puffer um, damit der Core den naechsten Frame
+/// rendern kann, waehrend Metal noch diesen liest. Liefert eine mit
+/// `CFBridgingRetain` um +1 erhoehte `id<MTLTexture>` als CFTypeRef (der
+/// Aufrufer uebernimmt den Besitz, in Swift per
+/// `Unmanaged<AnyObject>.fromOpaque(ptr).takeRetainedValue() as! MTLTexture`),
+/// oder NULL bei einem Fehler dieses einen Frames (der Frame wird dann
+/// verworfen, das Ziel bleibt aktiv).
+void *hwRenderZeroCopyFinishFrameAndAdvance(void);
+
+/// CPU-Kopie des zuletzt fertigen Zero-Copy-Frames nach `out`
+/// (width*height*4 Bytes aus hwRenderZeroCopyGeometry), Zeile 0 oben, genau
+/// wie hwRenderReadbackCurrentFBO. Nur fuer einen Save-State-Thumbnail bzw.
+/// einen Spiegel-Frame auf einem externen Display, nie pro Frame.
+bool hwRenderZeroCopyReadbackLastFrame(void *out);
+
+/// Gibt FBOs, Texturen, CVPixelBuffer und Texture-Caches des Zero-Copy-Ziels
+/// frei. No-op, wenn keins aktiv ist.
+void hwRenderTeardownZeroCopyTarget(void);
+
 #ifdef __cplusplus
 }
 #endif
