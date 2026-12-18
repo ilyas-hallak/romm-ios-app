@@ -15,40 +15,36 @@ struct TVBIOSSettingsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
-                if viewModel.isLoading && viewModel.sections.isEmpty {
-                    ProgressView()
-                }
+        List {
+            if viewModel.isLoading && viewModel.sections.isEmpty {
+                ProgressView()
+            }
 
-                ForEach(viewModel.sections) { section in
-                    VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 2) {
-                        Text(section.core.displayName)
-                            .font(RommTypography.headline)
-
-                        if section.statuses.isEmpty {
-                            Text("No BIOS requirements configured.")
-                                .font(RommTypography.caption)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(section.statuses) { status in
-                                TVBIOSRow(status: status) {
-                                    Task { await viewModel.download(status, in: section.core) }
-                                }
+            ForEach(viewModel.sections) { section in
+                Section {
+                    if section.statuses.isEmpty {
+                        Text("No BIOS requirements configured.")
+                            .font(RommTypography.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(section.statuses) { status in
+                            TVBIOSRow(status: status) {
+                                Task { await viewModel.download(status, in: section.core) }
                             }
                         }
                     }
+                } header: {
+                    Text(section.core.displayName)
                 }
+            }
 
-                if let errorMessage = viewModel.errorMessage {
+            if let errorMessage = viewModel.errorMessage {
+                Section {
                     Text(errorMessage)
                         .font(RommTypography.caption)
                         .foregroundStyle(.secondary)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .padding(.horizontal, RommSpacing.screenMarginHorizontal)
-            .padding(.vertical, RommSpacing.screenMarginVertical)
         }
         .background(RommColors.background)
         .task { await viewModel.refresh() }
@@ -60,19 +56,9 @@ private struct TVBIOSRow: View {
     let onDownload: () -> Void
 
     var body: some View {
-        HStack(spacing: RommSpacing.cardSpacing / 2) {
+        HStack(spacing: RommSpacing.rowSpacing) {
             statusIcon
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(status.requirement.fileName)
-                    .font(RommTypography.body)
-                Text(detailText)
-                    .font(RommTypography.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
+            TVSettingsRowLabel(title: status.requirement.fileName, value: statusText)
             if !status.existsLocally && status.canDownload {
                 Button("Download", action: onDownload)
                     .buttonStyle(.bordered)
@@ -93,20 +79,20 @@ private struct TVBIOSRow: View {
         }
     }
 
-    private var detailText: String {
+    private var statusText: String {
         switch status.local {
         case .missing:
             switch status.server {
             case .available(_, let size, _, _):
-                return "Missing locally · Server: \(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .binary))"
+                return "Missing · \(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .binary))"
             case .missing:
-                return "Missing locally · File unavailable on the server."
+                return "Unavailable on server"
             case .unknown:
-                return "Missing locally · Platform not found on the RomM server."
+                return "Platform not found"
             }
         case .present(_, let size):
             let formatted = ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .binary)
-            return status.localHashLooksValid ? "Local \(formatted) · Hash verified" : "Local \(formatted) · Hash unverified"
+            return status.localHashLooksValid ? "\(formatted) · Verified" : "\(formatted) · Unverified"
         }
     }
 }
