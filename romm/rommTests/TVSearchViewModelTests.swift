@@ -20,14 +20,16 @@ struct TVSearchViewModelTests {
         localROMRepository: RecordingLocalROMRepository = RecordingLocalROMRepository(),
         showOnlyPlayablePlatforms: Bool = false,
         availableCores: Set<LibretroCore> = [],
-        recentSearchesStore: FakeRecentSearchesStore = FakeRecentSearchesStore()
+        recentSearchesStore: FakeRecentSearchesStore = FakeRecentSearchesStore(),
+        clock: PTVSearchDebounceClock = ManualTestClock()
     ) -> TVSearchViewModel {
         TVSearchViewModel(
             searchRomsUseCase: SearchRomsUseCase(romsRepository: repository),
             localROMRepository: localROMRepository,
             platformCores: TVPlatformCores(availability: FakeSearchCoreAvailability(availableCores: availableCores)),
             platformVisibilityPreference: FakeSearchPlatformVisibilityPreference(showOnlyPlayablePlatforms: showOnlyPlayablePlatforms),
-            recentSearchesStore: recentSearchesStore
+            recentSearchesStore: recentSearchesStore,
+            clock: clock
         )
     }
 
@@ -44,12 +46,14 @@ struct TVSearchViewModelTests {
     @Test func debouncedSearchOnlyReachesTheServerOnceForRapidTyping() async {
         let repository = FakeSearchRomsRepository()
         repository.romsToReturn = [makeRom(id: 1, name: "Chrono Trigger", platformSlug: "snes")]
-        let viewModel = makeViewModel(repository: repository)
+        let clock = ManualTestClock()
+        let viewModel = makeViewModel(repository: repository, clock: clock)
 
         viewModel.scheduleSearch(query: "c")
         viewModel.scheduleSearch(query: "ch")
         viewModel.scheduleSearch(query: "chrono")
 
+        await clock.waitForAWaiterThenAdvance()
         let found = await waitUntil(timeout: .seconds(1)) { !viewModel.results.isEmpty }
 
         #expect(found)
@@ -147,12 +151,16 @@ struct TVSearchViewModelTests {
     @Test func clearResultsCancelsAPendingSearch() async {
         let repository = FakeSearchRomsRepository()
         repository.romsToReturn = [makeRom(id: 1, name: "Chrono Trigger", platformSlug: "snes")]
-        let viewModel = makeViewModel(repository: repository)
+        let clock = ManualTestClock()
+        let viewModel = makeViewModel(repository: repository, clock: clock)
 
         viewModel.scheduleSearch(query: "chrono")
         viewModel.clearResults()
 
-        try? await Task.sleep(for: .milliseconds(500))
+        await Task.yield()
+        await Task.yield()
+        clock.advance()
+        await Task.yield()
 
         #expect(viewModel.results.isEmpty)
         #expect(repository.searchedQueries.isEmpty)
@@ -228,6 +236,54 @@ private final class FakeSearchCoreAvailability: PLibretroCoreAvailability, @unch
     }
 
     func isAvailable(_ core: LibretroCore) -> Bool { availableCores.contains(core) }
+}
+
+/// A debounce clock that never waits on real time: `sleep(for:)` suspends until `advance()`
+/// releases it, or returns immediately if the calling task is already cancelled.
+private final class ManualTestClock: PTVSearchDebounceClock, @unchecked Sendable {
+    private let lock = NSLock()
+    private var waiters: [UUID: CheckedContinuation<Void, Error>] = [:]
+
+    func sleep(for duration: Duration) async throws {
+        try Task.checkCancellation()
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                lock.lock()
+                waiters[id] = continuation
+                lock.unlock()
+            }
+        } onCancel: {
+            lock.lock()
+            let continuation = waiters.removeValue(forKey: id)
+            lock.unlock()
+            continuation?.resume(throwing: CancellationError())
+        }
+    }
+
+    func advance() {
+        lock.lock()
+        let pending = waiters
+        waiters = [:]
+        lock.unlock()
+        for continuation in pending.values {
+            continuation.resume()
+        }
+    }
+
+    /// Yields until at least one call is actually waiting on `sleep(for:)`, then releases it.
+    /// Needed because the debounce `Task` only reaches `sleep` after the caller's synchronous
+    /// code (e.g. several rapid `scheduleSearch` calls) has returned.
+    func waitForAWaiterThenAdvance() async {
+        while true {
+            lock.lock()
+            let hasWaiter = !waiters.isEmpty
+            lock.unlock()
+            if hasWaiter { break }
+            await Task.yield()
+        }
+        advance()
+    }
 }
 
 private final class FakeRecentSearchesStore: PTVRecentSearchesStore {
