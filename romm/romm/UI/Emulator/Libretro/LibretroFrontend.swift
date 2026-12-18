@@ -89,11 +89,24 @@ final class LibretroFrontend {
     private func setupZeroCopyTarget(width: Int32, height: Int32, depth: Bool, stencil: Bool) {
         zeroCopyWantsDepth = depth
         zeroCopyWantsStencil = stencil
-        guard let device = MTLCreateSystemDefaultDevice() else {
-            print("[Libretro] hw render: no Metal device, falling back to glReadPixels")
+
+        let device = MTLCreateSystemDefaultDevice()
+        var debugOverride: HWRenderBackend?
+        #if DEBUG
+        debugOverride = HWRenderPathDecision.debugOverride(environment: ProcessInfo.processInfo.environment)
+        #endif
+        let backend = HWRenderPathDecision.initialBackend(hasMetalDevice: device != nil, debugOverride: debugOverride)
+
+        guard backend == .zeroCopy, let device else {
+            if debugOverride == .readback {
+                print("[Libretro] hw render: ROMM_HW_RENDER_PATH=readback, forcing glReadPixels")
+            } else {
+                print("[Libretro] hw render: no Metal device, falling back to glReadPixels")
+            }
             hwRenderSetupFramebufferEx(width, height, depth, stencil)
             return
         }
+
         let devicePtr = Unmanaged.passUnretained(device as AnyObject).toOpaque()
         if hwRenderSetupZeroCopyTarget(devicePtr, width, height, depth, stencil, Self.zeroCopyBufferCount) {
             print("[Libretro] hw render: zero-copy IOSurface target active (\(width)x\(height))")

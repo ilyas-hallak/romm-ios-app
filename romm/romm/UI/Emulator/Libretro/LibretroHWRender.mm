@@ -362,15 +362,54 @@ void hwRenderInvokeContextReset(void) {
         NSLog(@"[HWRender] context_reset: Core hat keinen gesetzt, uebersprungen");
         return;
     }
-    if (gGLContext == nil || gFBO == 0) {
-        NSLog(@"[HWRender] context_reset uebersprungen: Kontext oder FBO fehlt");
+    if (gGLContext == nil) {
+        NSLog(@"[HWRender] context_reset uebersprungen: kein GL-Kontext");
         return;
     }
+
+    // hwRenderCurrentFramebuffer() kennt beide Pfade (gFBO bzw. gZCFBOs); ein
+    // direkter Blick auf gFBO allein uebersah den Zero-Copy-Pfad komplett --
+    // dort blieb gFBO 0, der Guard darunter schlug an und context_reset
+    // wurde nie aufgerufen. Der Core bekam dadurch nie die
+    // Gelegenheit, seine GL-Ressourcen anzulegen, und griff beim ersten
+    // retro_run ins Leere.
+    [EAGLContext setCurrentContext:gGLContext];
+    GLuint fbo = (GLuint)hwRenderCurrentFramebuffer();
+    if (fbo == 0) {
+        NSLog(@"[HWRender] context_reset uebersprungen: kein FBO (weder Fallback noch Zero-Copy)");
+        return;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+
+    // Letzte Instanz vor der Uebergabe an den Core: ein unvollstaendiges FBO
+    // darf ihn nie erreichen, ganz gleich auf welchem Pfad es entstand. Faellt
+    // der Zero-Copy-Check hier doch noch durch (z.B. ein CVReturn-Fehler, der
+    // erst nach dem Setup-Check auftrat), auf den glReadPixels-Pfad zurueck,
+    // statt den Core mit einem kaputten Rendertarget zu starten.
+    GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (status != GL_FRAMEBUFFER_COMPLETE) {
+        NSLog(@"[HWRender] context_reset: FBO unvollstaendig status=0x%04X (zeroCopy=%d)",
+              status, gZCActive ? 1 : 0);
+        if (gZCActive) {
+            int width = gZCWidth;
+            int height = gZCHeight;
+            bool depth = gWantsDepth;
+            bool stencil = gWantsStencil;
+            NSLog(@"[HWRender] context_reset: Zero-Copy-Ziel unvollstaendig, falle auf glReadPixels zurueck");
+            hwRenderTeardownZeroCopyTarget();
+            hwRenderSetupFramebufferEx(width, height, depth, stencil);
+        }
+        fbo = (GLuint)hwRenderCurrentFramebuffer();
+        if (fbo == 0 || glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            NSLog(@"[HWRender] context_reset abgebrochen: auch der Fallback liefert kein vollstaendiges FBO");
+            return;
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    }
+
     // Muss auf dem Thread laufen, auf dem der Kontext current ist -- das ist
     // derselbe Main-Thread, der spaeter retro_run treibt.
-    [EAGLContext setCurrentContext:gGLContext];
-    glBindFramebuffer(GL_FRAMEBUFFER, gFBO);
-    NSLog(@"[HWRender] context_reset -> Core");
+    NSLog(@"[HWRender] context_reset -> Core (fbo=%u, zeroCopy=%d)", fbo, gZCActive ? 1 : 0);
     gContextReset();
     NSLog(@"[HWRender] context_reset zurueck");
 }
