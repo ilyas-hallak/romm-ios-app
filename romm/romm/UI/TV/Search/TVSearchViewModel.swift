@@ -10,6 +10,17 @@
 import Foundation
 import Observation
 
+/// Lets tests replace the debounce wait with a manually advanceable clock instead of real time.
+protocol PTVSearchDebounceClock: Sendable {
+    func sleep(for duration: Duration) async throws
+}
+
+struct ContinuousTVSearchDebounceClock: PTVSearchDebounceClock {
+    func sleep(for duration: Duration) async throws {
+        try await Task.sleep(for: duration)
+    }
+}
+
 @Observable
 @MainActor
 final class TVSearchViewModel {
@@ -26,6 +37,7 @@ final class TVSearchViewModel {
     private let platformCores: TVPlatformCores
     private let platformVisibilityPreference: PTVPlatformVisibilityPreference
     private let recentSearchesStore: PTVRecentSearchesStore
+    private let clock: PTVSearchDebounceClock
 
     private var searchTask: Task<Void, Never>?
     private static let debounce: Duration = .milliseconds(300)
@@ -37,13 +49,15 @@ final class TVSearchViewModel {
         localROMRepository: PLocalROMRepository,
         platformCores: TVPlatformCores,
         platformVisibilityPreference: PTVPlatformVisibilityPreference,
-        recentSearchesStore: PTVRecentSearchesStore
+        recentSearchesStore: PTVRecentSearchesStore,
+        clock: PTVSearchDebounceClock = ContinuousTVSearchDebounceClock()
     ) {
         self.searchRomsUseCase = searchRomsUseCase
         self.localROMRepository = localROMRepository
         self.platformCores = platformCores
         self.platformVisibilityPreference = platformVisibilityPreference
         self.recentSearchesStore = recentSearchesStore
+        self.clock = clock
     }
 
     /// Debounced search, call on every keystroke from `.searchable`.
@@ -57,7 +71,7 @@ final class TVSearchViewModel {
 
         searchTask = Task {
             do {
-                try await Task.sleep(for: Self.debounce)
+                try await clock.sleep(for: Self.debounce)
             } catch {
                 return
             }
