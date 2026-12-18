@@ -68,6 +68,7 @@ final class CoreSpikeViewController: UIViewController {
         frontend.videoSink = videoView
         do {
             try frontend.load(
+                core: core,
                 corePath: corePath,
                 gamePath: game.path,
                 systemDir: storage.appendingPathComponent("LibretroSystem").path,

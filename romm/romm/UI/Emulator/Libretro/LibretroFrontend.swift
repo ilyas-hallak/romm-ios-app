@@ -27,6 +27,9 @@ final class LibretroFrontend {
     var pixelFormat: LibretroABI.PixelFormat = .rgb1555
     var systemDir: String = ""
     var saveDir: String = ""
+    /// Set by `load()`, read by `setupZeroCopyTarget` to force the readback
+    /// path for a core on `HWRenderPathDecision.readbackOnlyCores`.
+    private(set) var activeCore: LibretroCore?
     /// Set by `LibretroSession` before `load()`. Answers pcsx_rearmed's
     /// "Enhanced Resolution" and "RGB32 output" options together, one 1x/2x
     /// choice per ROM. RGB32 only applies on the next `retro_load_game` (the
@@ -97,11 +100,13 @@ final class LibretroFrontend {
         #if DEBUG
         debugOverride = HWRenderPathDecision.debugOverride(environment: ProcessInfo.processInfo.environment)
         #endif
-        let backend = HWRenderPathDecision.initialBackend(hasMetalDevice: device != nil, debugOverride: debugOverride)
+        let backend = HWRenderPathDecision.initialBackend(hasMetalDevice: device != nil, debugOverride: debugOverride, coreIdentifier: activeCore?.rawValue)
 
         guard backend == .zeroCopy, let device else {
             if debugOverride == .readback {
                 print("[Libretro] hw render: ROMM_HW_RENDER_PATH=readback, forcing glReadPixels")
+            } else if debugOverride == nil, let activeCore, backend == .readback, device != nil {
+                print("[Libretro] hw render: \(activeCore.rawValue) is readback-only, falling back to glReadPixels")
             } else {
                 print("[Libretro] hw render: no Metal device, falling back to glReadPixels")
             }
@@ -372,6 +377,7 @@ final class LibretroFrontend {
     ///   constants are main-actor isolated, and a default argument is evaluated
     ///   in the caller's (nonisolated) context.
     func load(
+        core: LibretroCore,
         corePath: String,
         gamePath: String,
         systemDir: String,
@@ -379,6 +385,7 @@ final class LibretroFrontend {
         sramURL: URL,
         portDevice: UInt32
     ) throws {
+        activeCore = core
         guard FileManager.default.fileExists(atPath: corePath) else {
             throw FrontendError.dylibNotFound(corePath)
         }
@@ -695,6 +702,7 @@ final class LibretroFrontend {
         onFrameDidRun = nil
         analogSwitch = DualShockAnalogSwitch()
         declaredOptionDefaults = [:]
+        activeCore = nil
         retro_init = nil; retro_deinit = nil
         retro_get_system_info = nil; retro_get_system_av_info = nil
         retro_set_environment = nil; retro_set_video_refresh = nil

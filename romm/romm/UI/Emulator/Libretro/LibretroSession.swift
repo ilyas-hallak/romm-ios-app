@@ -425,6 +425,7 @@ final class LibretroSession: NSObject {
                 && (ps1ResolutionPreference?.isEnhanced(forRomId: romId) ?? false)
 
             try frontend.load(
+                core: core,
                 corePath: corePath,
                 gamePath: gameURL.path,
                 systemDir: systemDir,

@@ -27,6 +27,34 @@ struct HWRenderPathDecisionTests {
         #expect(backend == .zeroCopy)
     }
 
+    @Test func mupen64plusAlwaysGetsReadbackEvenWithMetalDevice() {
+        let backend = HWRenderPathDecision.initialBackend(
+            hasMetalDevice: true, debugOverride: nil, coreIdentifier: LibretroCore.mupen64plusNext.rawValue
+        )
+        #expect(backend == .readback)
+    }
+
+    @Test func pcsxRearmedStillGetsZeroCopyWithMetalDevice() {
+        let backend = HWRenderPathDecision.initialBackend(
+            hasMetalDevice: true, debugOverride: nil, coreIdentifier: LibretroCore.pcsxRearmed.rawValue
+        )
+        #expect(backend == .zeroCopy)
+    }
+
+    @Test func ppsspStillGetsZeroCopyWithMetalDevice() {
+        let backend = HWRenderPathDecision.initialBackend(
+            hasMetalDevice: true, debugOverride: nil, coreIdentifier: LibretroCore.ppsspp.rawValue
+        )
+        #expect(backend == .zeroCopy)
+    }
+
+    @Test func debugOverrideWinsOverMupen64plusReadbackOnlyRule() {
+        let backend = HWRenderPathDecision.initialBackend(
+            hasMetalDevice: true, debugOverride: .zeroCopy, coreIdentifier: LibretroCore.mupen64plusNext.rawValue
+        )
+        #expect(backend == .zeroCopy)
+    }
+
     #if DEBUG
     @Test func environmentReadbackParsesToReadback() {
         #expect(HWRenderPathDecision.debugOverride(environment: ["ROMM_HW_RENDER_PATH": "readback"]) == .readback)
