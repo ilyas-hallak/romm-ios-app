@@ -67,36 +67,5 @@ enum LibretroVideoShader {
             return float4(0.0, 0.0, 0.0, 1.0);
         }
     }
-
-    // Zero-copy HW-render path: the shared IOSurface-backed texture already
-    // holds exactly the pixels to show (BGRA8, matching the drawable), so this
-    // samples it directly instead of unpacking a byte layout.
-    struct LibretroHWVertexOut {
-        float4 position [[position]];
-    };
-
-    vertex LibretroHWVertexOut libretroHWVertex(uint vertexID [[vertex_id]]) {
-        float2 corner = float2((vertexID << 1) & 2, vertexID & 2);
-        LibretroHWVertexOut out;
-        out.position = float4(corner * 2.0 - 1.0, 0.0, 1.0);
-        return out;
-    }
-
-    // `position.xy` are target-pixel coordinates, (0,0) at the top left, same
-    // convention `libretroFragment` above relies on for `frame`. Row 0 of
-    // `source` is the top of the picture exactly when the core already
-    // compensates for GL's bottom-up framebuffer storage (bottom_left_origin
-    // == false); the other case needs the row read from the bottom instead,
-    // `flipped` carries that bit over instead of paying for a CPU-side row
-    // flip (see hwRenderReadbackCurrentFBO's gBottomLeftOrigin handling).
-    fragment float4 libretroHWFragment(
-        LibretroHWVertexOut in [[stage_in]],
-        texture2d<float, access::read> source [[texture(0)]],
-        constant uint &flipped [[buffer(0)]]
-    ) {
-        uint2 pixel = uint2(in.position.xy);
-        uint y = flipped != 0 ? (source.get_height() - 1 - pixel.y) : pixel.y;
-        return source.read(uint2(pixel.x, y));
-    }
     """
 }

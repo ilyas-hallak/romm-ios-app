@@ -62,59 +62,7 @@ struct LibretroMetalRendererTests {
         #expect(last.makeImage() != nil)
     }
 
-    // MARK: - Zero-copy HW passthrough
-
-    /// The zero-copy path hands `drawHW` an already-BGRA8 texture (the shared
-    /// IOSurface) instead of a CPU buffer, so there is no byte layout to
-    /// unpack here, just a direct sample.
-    @Test func hwPassthroughSamplesSourceDirectly() throws {
-        let renderer = try #require(LibretroMetalRenderer())
-        let black = BGRA(b: 0, g: 0, r: 0)
-        let source = try makeSourceTexture(
-            device: renderer.device, pixels: [red, green, blue, black], width: 4, height: 1
-        )
-        let target = try makeTarget(device: renderer.device, width: 4, height: 1)
-        let commandBuffer = renderer.drawHW(source, flipped: false, into: target)
-        try #require(commandBuffer != nil)
-        commandBuffer?.waitUntilCompleted()
-        let pixels = try readBack(target, device: renderer.device)
-        #expect(pixels == [red, green, blue, black])
-    }
-
-    /// `flipped` matches `hwRenderBottomLeftOrigin()`: when the core did not
-    /// already compensate for GL's bottom-up framebuffer storage, row 0 of the
-    /// shared texture is the bottom of the picture and has to be read in
-    /// reverse, instead of paying for a CPU-side row flip.
-    @Test func hwPassthroughFlipsRowsWhenFlipped() throws {
-        let renderer = try #require(LibretroMetalRenderer())
-        let source = try makeSourceTexture(device: renderer.device, pixels: [red, blue], width: 1, height: 2)
-        let target = try makeTarget(device: renderer.device, width: 1, height: 2)
-        let commandBuffer = renderer.drawHW(source, flipped: true, into: target)
-        try #require(commandBuffer != nil)
-        commandBuffer?.waitUntilCompleted()
-        let pixels = try readBack(target, device: renderer.device)
-        #expect(pixels == [blue, red])
-    }
-
     // MARK: - Helpers
-
-    private func makeSourceTexture(device: MTLDevice, pixels: [BGRA], width: Int, height: Int) throws -> MTLTexture {
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: LibretroMetalRenderer.targetPixelFormat, width: width, height: height, mipmapped: false
-        )
-        descriptor.usage = .shaderRead
-        descriptor.storageMode = .shared
-        let texture = try #require(device.makeTexture(descriptor: descriptor))
-        var bytes: [UInt8] = []
-        for pixel in pixels { bytes.append(contentsOf: [pixel.b, pixel.g, pixel.r, 255]) }
-        bytes.withUnsafeBytes { raw in
-            texture.replace(
-                region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0,
-                withBytes: raw.baseAddress!, bytesPerRow: width * 4
-            )
-        }
-        return texture
-    }
 
     private func render<Pixel>(
         _ pixels: [Pixel],
