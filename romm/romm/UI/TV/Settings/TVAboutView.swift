@@ -20,8 +20,8 @@ struct TVAboutView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
-                VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 2) {
+            VStack(alignment: .leading, spacing: RommSpacing.settingsSectionSpacing) {
+                VStack(alignment: .leading, spacing: RommSpacing.settingsGroupSpacing) {
                     Text("App")
                         .font(RommTypography.headline)
                     Text("Version \(appVersion) (\(buildNumber))")
@@ -29,7 +29,7 @@ struct TVAboutView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 2) {
+                VStack(alignment: .leading, spacing: RommSpacing.settingsGroupSpacing) {
                     Text("Server")
                         .font(RommTypography.headline)
                     Text(serverURL ?? "Not set")
