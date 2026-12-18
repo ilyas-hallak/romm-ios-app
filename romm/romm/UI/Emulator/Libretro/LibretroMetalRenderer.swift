@@ -23,6 +23,7 @@ final class LibretroMetalRenderer {
     let device: MTLDevice
     private let commandQueue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
+    private let hwPassthroughPipeline: MTLRenderPipelineState
     private let framesInFlight = DispatchSemaphore(value: maxFramesInFlight)
     private var buffers: [MTLBuffer] = []
     private var nextBuffer = 0
@@ -40,9 +41,17 @@ final class LibretroMetalRenderer {
         descriptor.fragmentFunction = library.makeFunction(name: "libretroFragment")
         descriptor.colorAttachments[0].pixelFormat = Self.targetPixelFormat
         guard let pipeline = try? device.makeRenderPipelineState(descriptor: descriptor) else { return nil }
+
+        let hwDescriptor = MTLRenderPipelineDescriptor()
+        hwDescriptor.vertexFunction = library.makeFunction(name: "libretroHWVertex")
+        hwDescriptor.fragmentFunction = library.makeFunction(name: "libretroHWFragment")
+        hwDescriptor.colorAttachments[0].pixelFormat = Self.targetPixelFormat
+        guard let hwPipeline = try? device.makeRenderPipelineState(descriptor: hwDescriptor) else { return nil }
+
         self.device = device
         self.commandQueue = commandQueue
         self.pipeline = pipeline
+        self.hwPassthroughPipeline = hwPipeline
     }
 
     /// Draws `frame` into `target`, which has to be exactly as large as the
@@ -86,6 +95,34 @@ final class LibretroMetalRenderer {
             data: UnsafeRawPointer(buffer.contents()), width: frame.width, height: frame.height,
             pitch: frame.pitch, pixelFormat: frame.pixelFormat
         )
+        return commandBuffer
+    }
+
+    /// Draws a HW-rendered `texture` straight into `target`, no CPU copy: the
+    /// texture already sits in `targetPixelFormat`, shared with the core's GL
+    /// framebuffer via IOSurface (see `LibretroHWRender.mm`'s zero-copy path).
+    /// Unlike `draw(_:into:presenting:)` this needs no `framesInFlight` guard:
+    /// the zero-copy target's own buffer rotation already keeps GL from
+    /// overwriting a buffer Metal is still reading.
+    @discardableResult
+    func drawHW(_ texture: MTLTexture, flipped: Bool, into target: MTLTexture, presenting drawable: MTLDrawable? = nil) -> MTLCommandBuffer? {
+        guard let commandBuffer = commandQueue.makeCommandBuffer() else { return nil }
+
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = target
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+
+        var flippedFlag: UInt32 = flipped ? 1 : 0
+        encoder.setRenderPipelineState(hwPassthroughPipeline)
+        encoder.setFragmentTexture(texture, index: 0)
+        encoder.setFragmentBytes(&flippedFlag, length: MemoryLayout<UInt32>.stride, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+
+        if let drawable { commandBuffer.present(drawable) }
+        commandBuffer.commit()
         return commandBuffer
     }
 

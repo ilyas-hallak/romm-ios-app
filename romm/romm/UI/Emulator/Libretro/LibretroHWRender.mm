@@ -9,6 +9,9 @@
 #import <Foundation/Foundation.h>
 #import <OpenGLES/EAGL.h>
 #import <OpenGLES/ES3/gl.h>
+#import <OpenGLES/ES3/glext.h>
+#import <CoreVideo/CoreVideo.h>
+#import <Metal/Metal.h>
 
 #import <dlfcn.h>
 #import <vector>
@@ -38,6 +41,25 @@ static retro_hw_context_reset_t gContextDestroy = nullptr;
 // Wiederverwendeter Zwischenpuffer fuer den gespiegelten Readback, damit pro
 // Frame nichts alloziert wird.
 static std::vector<uint8_t> gReadbackScratch;
+
+// --- Zero-Copy-Pfad (IOSurface, geteilt zwischen GL und Metal) ---
+// Eigener globaler Zustand, komplett getrennt von gFBO/gColorTexture: der
+// Fallback-Pfad (hwRenderSetupFramebufferEx) bleibt dadurch unangetastet, egal
+// ob der Zero-Copy-Pfad gerade aktiv ist oder nicht.
+static const int kZeroCopyMaxBuffers = 4;
+
+static bool gZCActive = false;
+static int gZCBufferCount = 0;
+static int gZCWidth = 0;
+static int gZCHeight = 0;
+static int gZCCurrentIndex = 0;
+static int gZCLastCompletedIndex = -1;
+static GLuint gZCFBOs[kZeroCopyMaxBuffers];
+static GLuint gZCDepthStencilRB = 0;
+static CVPixelBufferRef gZCPixelBuffers[kZeroCopyMaxBuffers];
+static CVOpenGLESTextureRef gZCGLTextures[kZeroCopyMaxBuffers];
+static CVOpenGLESTextureCacheRef gZCGLTextureCache = nullptr;
+static CVMetalTextureCacheRef gZCMetalTextureCache = nullptr;
 
 bool hwRenderMakeContext(void) {
     // Apples EAGL/OpenGLES3, bewusst NICHT ANGLE. Jedes reale Zielgeraet dieser
@@ -237,6 +259,7 @@ void hwRenderTeardown(void) {
     if (gGLContext) {
         [EAGLContext setCurrentContext:gGLContext];
     }
+    hwRenderTeardownZeroCopyTarget();
     if (gFBO != 0) { glDeleteFramebuffers(1, &gFBO); gFBO = 0; }
     if (gColorTexture != 0) { glDeleteTextures(1, &gColorTexture); gColorTexture = 0; }
     if (gDepthStencilRB != 0) { glDeleteRenderbuffers(1, &gDepthStencilRB); gDepthStencilRB = 0; }
@@ -263,6 +286,12 @@ void hwRenderTeardown(void) {
 // --- libretro-Callbacks ---
 
 uintptr_t hwRenderCurrentFramebuffer(void) {
+    // Zero-Copy-Pfad aktiv: der Core soll in den Puffer rendern, auf den
+    // hwRenderSetupZeroCopyTarget bzw. hwRenderZeroCopyFinishFrameAndAdvance
+    // zuletzt umgeschaltet haben, nicht in gFBO.
+    if (gZCActive) {
+        return (uintptr_t)gZCFBOs[gZCCurrentIndex];
+    }
     return (uintptr_t)gFBO;
 }
 
@@ -346,6 +375,51 @@ void hwRenderInvokeContextReset(void) {
     NSLog(@"[HWRender] context_reset zurueck");
 }
 
+/// Liest das gebundene (bereits vollstaendige) FBO per glReadPixels nach `out`
+/// und spiegelt zeilenweise, wenn `flipVertically`, sodass Zeile 0 immer oben
+/// liegt. Gemeinsam genutzt von hwRenderReadbackCurrentFBO (Fallback-Pfad,
+/// gegen gFBO) und hwRenderZeroCopyReadbackLastFrame (Zero-Copy-Pfad, gegen
+/// dessen zuletzt fertigen Puffer).
+static bool hwRenderReadbackBoundFBO(void *out, int width, int height, bool flipVertically) {
+    const size_t bytesPerRow = (size_t)width * 4;
+    const size_t total = bytesPerRow * (size_t)height;
+
+    while (glGetError() != GL_NO_ERROR) { /* drain */ }
+
+    // GL_RGBA/GL_UNSIGNED_BYTE ist die einzige auf GLES garantierte
+    // Format/Typ-Kombination fuer glReadPixels. GL_PACK_ALIGNMENT=1, damit
+    // Zeilen ohne Padding gepackt werden.
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+
+    uint8_t *dstBase = (uint8_t *)out;
+
+    if (!flipVertically) {
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, dstBase);
+    } else {
+        // GL-Konvention (unten-links): ueber einen wiederverwendeten
+        // Zwischenpuffer lesen und zeilenweise gespiegelt kopieren, sodass
+        // Zeile 0 oben liegt.
+        if (gReadbackScratch.size() < total) {
+            gReadbackScratch.resize(total);
+        }
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, gReadbackScratch.data());
+    }
+
+    GLenum err = glGetError();
+    if (err != GL_NO_ERROR) {
+        NSLog(@"[HWRender] glReadPixels error=0x%04X", err);
+        return false;
+    }
+
+    if (flipVertically) {
+        for (int y = 0; y < height; ++y) {
+            const uint8_t *src = gReadbackScratch.data() + (size_t)(height - 1 - y) * bytesPerRow;
+            memcpy(dstBase + (size_t)y * bytesPerRow, src, bytesPerRow);
+        }
+    }
+    return true;
+}
+
 bool hwRenderReadbackCurrentFBO(void *out, int width, int height) {
     if (gGLContext == nil || out == nullptr || width <= 0 || height <= 0) {
         return false;
@@ -379,43 +453,201 @@ bool hwRenderReadbackCurrentFBO(void *out, int width, int height) {
         return false;
     }
 
-    const size_t bytesPerRow = (size_t)width * 4;
-    const size_t total = bytesPerRow * (size_t)height;
+    return hwRenderReadbackBoundFBO(out, width, height, gBottomLeftOrigin);
+}
 
-    while (glGetError() != GL_NO_ERROR) { /* drain */ }
+// --- Zero-Copy-Pfad ---
 
-    // GL_RGBA/GL_UNSIGNED_BYTE ist die einzige auf GLES garantierte
-    // Format/Typ-Kombination fuer glReadPixels. GL_PACK_ALIGNMENT=1, damit
-    // Zeilen ohne Padding gepackt werden.
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+void hwRenderTeardownZeroCopyTarget(void) {
+    for (int i = 0; i < gZCBufferCount; ++i) {
+        if (gZCFBOs[i] != 0) { glDeleteFramebuffers(1, &gZCFBOs[i]); gZCFBOs[i] = 0; }
+        if (gZCGLTextures[i] != nullptr) { CFRelease(gZCGLTextures[i]); gZCGLTextures[i] = nullptr; }
+        if (gZCPixelBuffers[i] != nullptr) { CVPixelBufferRelease(gZCPixelBuffers[i]); gZCPixelBuffers[i] = nullptr; }
+    }
+    if (gZCDepthStencilRB != 0) { glDeleteRenderbuffers(1, &gZCDepthStencilRB); gZCDepthStencilRB = 0; }
+    if (gZCGLTextureCache != nullptr) { CFRelease(gZCGLTextureCache); gZCGLTextureCache = nullptr; }
+    if (gZCMetalTextureCache != nullptr) { CFRelease(gZCMetalTextureCache); gZCMetalTextureCache = nullptr; }
+    gZCActive = false;
+    gZCBufferCount = 0;
+    gZCWidth = 0;
+    gZCHeight = 0;
+    gZCCurrentIndex = 0;
+    gZCLastCompletedIndex = -1;
+}
 
-    uint8_t *dstBase = (uint8_t *)out;
-
-    if (!gBottomLeftOrigin) {
-        // Core rendert bereits in libretro-Konvention (oben-links) -- direkt
-        // in den Zielpuffer lesen, kein Flip noetig.
-        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, dstBase);
-    } else {
-        // GL-Konvention (unten-links): ueber einen wiederverwendeten
-        // Zwischenpuffer lesen und zeilenweise gespiegelt kopieren, sodass
-        // Zeile 0 oben liegt.
-        if (gReadbackScratch.size() < total) {
-            gReadbackScratch.resize(total);
-        }
-        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, gReadbackScratch.data());
+bool hwRenderSetupZeroCopyTarget(void *device, int width, int height, bool depth, bool stencil, int bufferCount) {
+    if (gGLContext == nil) {
+        NSLog(@"[HWRender] zero-copy setup abgebrochen: kein GL-Kontext");
+        return false;
+    }
+    if (device == nullptr || width <= 0 || height <= 0 || bufferCount <= 0 || bufferCount > kZeroCopyMaxBuffers) {
+        NSLog(@"[HWRender] zero-copy setup abgebrochen: ungueltige Parameter %dx%d count=%d", width, height, bufferCount);
+        return false;
+    }
+    // Nur Depth allein oder Depth+Stencil sind gueltig, wie bei hwRenderSetupFramebufferEx.
+    if (stencil && !depth) {
+        stencil = false;
+    }
+    if (gZCActive) {
+        hwRenderTeardownZeroCopyTarget();
     }
 
-    GLenum err = glGetError();
-    if (err != GL_NO_ERROR) {
-        NSLog(@"[HWRender] glReadPixels error=0x%04X", err);
+    [EAGLContext setCurrentContext:gGLContext];
+    id<MTLDevice> mtlDevice = (__bridge id<MTLDevice>)device;
+
+    CVReturn glCacheResult = CVOpenGLESTextureCacheCreate(kCFAllocatorDefault, NULL, gGLContext, NULL, &gZCGLTextureCache);
+    if (glCacheResult != kCVReturnSuccess) {
+        NSLog(@"[HWRender] zero-copy: CVOpenGLESTextureCacheCreate err=%d", glCacheResult);
+        hwRenderTeardownZeroCopyTarget();
+        return false;
+    }
+    CVReturn metalCacheResult = CVMetalTextureCacheCreate(kCFAllocatorDefault, NULL, mtlDevice, NULL, &gZCMetalTextureCache);
+    if (metalCacheResult != kCVReturnSuccess) {
+        NSLog(@"[HWRender] zero-copy: CVMetalTextureCacheCreate err=%d", metalCacheResult);
+        hwRenderTeardownZeroCopyTarget();
         return false;
     }
 
-    if (gBottomLeftOrigin) {
-        for (int y = 0; y < height; ++y) {
-            const uint8_t *src = gReadbackScratch.data() + (size_t)(height - 1 - y) * bytesPerRow;
-            memcpy(dstBase + (size_t)y * bytesPerRow, src, bytesPerRow);
+    NSDictionary *pixelBufferAttrs = @{
+        (NSString *)kCVPixelBufferIOSurfacePropertiesKey: @{},
+        (NSString *)kCVPixelBufferMetalCompatibilityKey: @YES,
+        (NSString *)kCVPixelBufferOpenGLESCompatibilityKey: @YES,
+    };
+
+    for (int i = 0; i < bufferCount; ++i) {
+        // Vor jedem Schritt hochzaehlen: schlaegt einer fehl, raeumt
+        // hwRenderTeardownZeroCopyTarget trotzdem genau die Puffer [0..i] weg,
+        // die schon existieren, statt sie wegen gZCBufferCount==0 zu leaken.
+        gZCBufferCount = i + 1;
+
+        CVPixelBufferRef pixelBuffer = NULL;
+        CVReturn pr = CVPixelBufferCreate(kCFAllocatorDefault, (size_t)width, (size_t)height,
+                                           kCVPixelFormatType_32BGRA,
+                                           (__bridge CFDictionaryRef)pixelBufferAttrs, &pixelBuffer);
+        if (pr != kCVReturnSuccess || pixelBuffer == NULL) {
+            NSLog(@"[HWRender] zero-copy: CVPixelBufferCreate err=%d (Puffer %d)", pr, i);
+            hwRenderTeardownZeroCopyTarget();
+            return false;
+        }
+        gZCPixelBuffers[i] = pixelBuffer;
+
+        CVOpenGLESTextureRef glTexture = NULL;
+        CVReturn tr = CVOpenGLESTextureCacheCreateTextureFromImage(
+            kCFAllocatorDefault, gZCGLTextureCache, pixelBuffer, NULL,
+            GL_TEXTURE_2D, GL_RGBA, width, height, GL_BGRA, GL_UNSIGNED_BYTE, 0, &glTexture);
+        if (tr != kCVReturnSuccess || glTexture == NULL) {
+            NSLog(@"[HWRender] zero-copy: CVOpenGLESTextureCacheCreateTextureFromImage err=%d (Puffer %d)", tr, i);
+            hwRenderTeardownZeroCopyTarget();
+            return false;
+        }
+        gZCGLTextures[i] = glTexture;
+
+        GLuint fbo = 0;
+        glGenFramebuffers(1, &fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glBindTexture(CVOpenGLESTextureGetTarget(glTexture), CVOpenGLESTextureGetName(glTexture));
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                CVOpenGLESTextureGetTarget(glTexture), CVOpenGLESTextureGetName(glTexture), 0);
+        gZCFBOs[i] = fbo;
+    }
+
+    if (depth) {
+        glGenRenderbuffers(1, &gZCDepthStencilRB);
+        glBindRenderbuffer(GL_RENDERBUFFER, gZCDepthStencilRB);
+        if (stencil) {
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
+        } else {
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
+        }
+        glBindRenderbuffer(GL_RENDERBUFFER, 0);
+        // Ein einziger Depth/Stencil-Puffer fuer alle Farb-Puffer: er wird
+        // innerhalb eines Frames geschrieben und vom Core selbst wieder
+        // geklaert, braucht also keine eigene Rotation.
+        for (int i = 0; i < bufferCount; ++i) {
+            glBindFramebuffer(GL_FRAMEBUFFER, gZCFBOs[i]);
+            if (stencil) {
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, gZCDepthStencilRB);
+            } else {
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, gZCDepthStencilRB);
+            }
         }
     }
+
+    for (int i = 0; i < bufferCount; ++i) {
+        glBindFramebuffer(GL_FRAMEBUFFER, gZCFBOs[i]);
+        GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        if (status != GL_FRAMEBUFFER_COMPLETE) {
+            NSLog(@"[HWRender] zero-copy: FBO %d unvollstaendig status=0x%04X", i, status);
+            hwRenderTeardownZeroCopyTarget();
+            return false;
+        }
+    }
+
+    gZCWidth = width;
+    gZCHeight = height;
+    gZCCurrentIndex = 0;
+    gZCLastCompletedIndex = -1;
+    gZCActive = true;
+    glBindFramebuffer(GL_FRAMEBUFFER, gZCFBOs[0]);
+    NSLog(@"[HWRender] zero-copy Ziel aktiv: %dx%d Puffer=%d depth=%d stencil=%d",
+          width, height, bufferCount, depth ? 1 : 0, stencil ? 1 : 0);
     return true;
+}
+
+bool hwRenderZeroCopyIsActive(void) {
+    return gZCActive;
+}
+
+void hwRenderZeroCopyGeometry(int *outWidth, int *outHeight) {
+    if (outWidth) { *outWidth = gZCActive ? gZCWidth : 0; }
+    if (outHeight) { *outHeight = gZCActive ? gZCHeight : 0; }
+}
+
+void *hwRenderZeroCopyFinishFrameAndAdvance(void) {
+    if (!gZCActive) {
+        return nullptr;
+    }
+    [EAGLContext setCurrentContext:gGLContext];
+
+    // GL und Metal sind getrennte Treiber auf derselben IOSurface: Metal darf
+    // den Puffer erst anfassen, wenn GLs Schreibzugriffe wirklich fertig sind.
+    glFinish();
+
+    CVMetalTextureRef metalTextureRef = NULL;
+    CVReturn r = CVMetalTextureCacheCreateTextureFromImage(
+        kCFAllocatorDefault, gZCMetalTextureCache, gZCPixelBuffers[gZCCurrentIndex], NULL,
+        MTLPixelFormatBGRA8Unorm, (size_t)gZCWidth, (size_t)gZCHeight, 0, &metalTextureRef);
+    if (r != kCVReturnSuccess || metalTextureRef == NULL) {
+        NSLog(@"[HWRender] zero-copy: CVMetalTextureCacheCreateTextureFromImage err=%d -- Frame verworfen", r);
+        return nullptr;
+    }
+    id<MTLTexture> texture = CVMetalTextureGetTexture(metalTextureRef);
+    CFRelease(metalTextureRef);
+    if (texture == nil) {
+        return nullptr;
+    }
+
+    gZCLastCompletedIndex = gZCCurrentIndex;
+    gZCCurrentIndex = (gZCCurrentIndex + 1) % gZCBufferCount;
+    glBindFramebuffer(GL_FRAMEBUFFER, gZCFBOs[gZCCurrentIndex]);
+    CVMetalTextureCacheFlush(gZCMetalTextureCache, 0);
+
+    return (__bridge_retained void *)texture;
+}
+
+bool hwRenderZeroCopyReadbackLastFrame(void *out) {
+    if (!gZCActive || out == nullptr || gZCLastCompletedIndex < 0) {
+        return false;
+    }
+    [EAGLContext setCurrentContext:gGLContext];
+    glBindFramebuffer(GL_FRAMEBUFFER, gZCFBOs[gZCLastCompletedIndex]);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        NSLog(@"[HWRender] zero-copy readback abgebrochen: FBO unvollstaendig");
+        return false;
+    }
+    return hwRenderReadbackBoundFBO(out, gZCWidth, gZCHeight, gBottomLeftOrigin);
 }
