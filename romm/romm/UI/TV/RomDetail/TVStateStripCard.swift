@@ -16,7 +16,7 @@ struct TVStateStripCard: View {
     let isResolving: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: RommSpacing.tightSpacing) {
             TVGameScreenshotImage(localData: entry.localThumbnailData, remoteURLString: entry.screenshotURLString)
                 .frame(width: 220, height: 124)
                 .clipShape(RoundedRectangle(cornerRadius: RommRadii.thumbnail))

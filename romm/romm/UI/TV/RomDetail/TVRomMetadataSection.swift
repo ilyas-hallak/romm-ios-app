@@ -13,10 +13,13 @@ struct TVRomMetadataSection: View {
     let rom: Rom
     let details: RomDetails?
 
-    private let columns = [GridItem(.flexible(), spacing: 48), GridItem(.flexible(), spacing: 48)]
+    private let columns = [
+        GridItem(.flexible(), spacing: RommSpacing.cardSpacing),
+        GridItem(.flexible(), spacing: RommSpacing.cardSpacing),
+    ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: RommSpacing.rowSpacing) {
             if let creditsLine {
                 Text(creditsLine)
                     .font(RommTypography.body)
@@ -24,9 +27,9 @@ struct TVRomMetadataSection: View {
             }
 
             if !fields.isEmpty {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 24) {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: RommSpacing.contentSpacing) {
                     ForEach(fields) { field in
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: RommSpacing.tightSpacing) {
                             Text(field.label)
                                 .font(RommTypography.caption)
                                 .foregroundStyle(.secondary)
