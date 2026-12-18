@@ -11,28 +11,22 @@ struct TVImageCacheSettingsView: View {
     @State private var showingClearConfirmation = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
-                VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 2) {
-                    Text("Disk Cache")
-                        .font(RommTypography.headline)
+        List {
+            Section {
+                TVSettingsRowLabel(title: "Disk Cache", value: cacheStatistics.formattedDiskUsage)
+            } footer: {
+                Text("\(cacheStatistics.diskPercentage)% used")
+                    .font(RommTypography.caption)
+                    .foregroundStyle(.secondary)
+            }
 
-                    Text("\(cacheStatistics.formattedDiskUsage) · \(cacheStatistics.diskPercentage)% used")
-                        .font(RommTypography.body)
-                        .foregroundStyle(.secondary)
-                }
-
+            Section {
                 Button(role: .destructive) {
                     showingClearConfirmation = true
                 } label: {
-                    Label("Clear Cache", systemImage: "trash")
-                        .font(RommTypography.body)
+                    TVSettingsRowLabel(title: "Clear Cache", isDestructive: true)
                 }
-                .buttonStyle(.bordered)
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .padding(.horizontal, RommSpacing.screenMarginHorizontal)
-            .padding(.vertical, RommSpacing.screenMarginVertical)
         }
         .background(RommColors.background)
         .onAppear { refreshStatistics() }

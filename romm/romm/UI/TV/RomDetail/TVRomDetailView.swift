@@ -37,11 +37,11 @@ struct TVRomDetailView: View {
                     }
 
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: RommSpacing.contentSpacing) {
                         Text(viewModel.rom.name)
                             .font(RommTypography.title)
 
-                        HStack(spacing: 16) {
+                        HStack(spacing: RommSpacing.rowSpacing) {
                             if let platformName = viewModel.details?.platformDisplayName {
                                 Text(platformName)
                             }
@@ -66,14 +66,13 @@ struct TVRomDetailView: View {
 
                         TVStateStrip(viewModel: viewModel)
 
-                        HStack(spacing: 24) {
+                        HStack(spacing: RommSpacing.contentSpacing) {
                             playButton
                             favouriteButton
                             if !viewModel.actions.isEmpty {
                                 moreMenu
                             }
                         }
-                        .padding(.top, 12)
 
                         if let failure = viewModel.downloadFailureMessage {
                             Label(failure, systemImage: "exclamationmark.triangle")
@@ -87,10 +86,11 @@ struct TVRomDetailView: View {
                         }
 
                         TVGameDataSection(viewModel: viewModel)
-                            .padding(.top, RommSpacing.sectionSpacing)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, RommSpacing.tightSpacing)
                 }
+                .scrollClipDisabled()
 
                 Spacer()
             }
@@ -168,7 +168,7 @@ struct TVRomDetailView: View {
     @ViewBuilder
     private var playButton: some View {
         if viewModel.canPlay {
-            Button("Play") { viewModel.play() }
+            Button { viewModel.play() } label: { Self.actionLabel("Play") }
                 .buttonStyle(.borderedProminent)
                 .tint(RommColors.accent)
                 .focused($isPlayFocused)
@@ -176,22 +176,27 @@ struct TVRomDetailView: View {
             switch viewModel.downloadStatus {
             case .queued:
                 Label("Queued", systemImage: "clock")
+                    .frame(minHeight: Self.actionButtonHeight)
             case .downloading(let progress, _):
                 if let progress {
                     Label("Downloading \(Int((progress * 100).rounded()))%", systemImage: "arrow.down.circle")
+                        .frame(minHeight: Self.actionButtonHeight)
                 } else {
                     Label("Downloading…", systemImage: "arrow.down.circle")
+                        .frame(minHeight: Self.actionButtonHeight)
                 }
             case .finalizing:
                 Label("Finishing…", systemImage: "arrow.down.circle")
+                    .frame(minHeight: Self.actionButtonHeight)
             // Only once nothing is in flight, so a stale flag never hides progress.
             case _ where viewModel.isMissingFromServer:
                 Label("File missing on server", systemImage: "exclamationmark.triangle")
+                    .frame(minHeight: Self.actionButtonHeight)
             case .failed:
-                Button("Try Again") { viewModel.play() }
+                Button { viewModel.play() } label: { Self.actionLabel("Try Again") }
                     .buttonStyle(.bordered)
             case nil, .cancelled, .finished:
-                Button("Play") { viewModel.play() }
+                Button { viewModel.play() } label: { Self.actionLabel("Play") }
                     .buttonStyle(.borderedProminent)
                     .tint(RommColors.accent)
                     .focused($isPlayFocused)
@@ -203,7 +208,7 @@ struct TVRomDetailView: View {
         Button {
             viewModel.toggleFavourite()
         } label: {
-            Image(systemName: viewModel.isFavourite ? "heart.fill" : "heart")
+            Self.actionLabel(Image(systemName: viewModel.isFavourite ? "heart.fill" : "heart"))
         }
         .buttonStyle(.bordered)
         .tint(viewModel.isFavourite ? RommColors.accent : nil)
@@ -218,9 +223,24 @@ struct TVRomDetailView: View {
                 onRequestDelete: { showDeleteConfirmation = true }
             )
         } label: {
-            Image(systemName: "ellipsis")
+            Self.actionLabel(Image(systemName: "ellipsis"))
         }
         .buttonStyle(.bordered)
+    }
+
+    /// Shared minimum size for the Play/Heart/More row's label content, so
+    /// the rendered button chrome comes out the same height whether the
+    /// label is text or a bare icon.
+    private static let actionButtonHeight: CGFloat = 64
+
+    private static func actionLabel(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .frame(minHeight: actionButtonHeight)
+            .padding(.horizontal, RommSpacing.rowSpacing)
+    }
+
+    private static func actionLabel(_ icon: Image) -> some View {
+        icon.frame(width: actionButtonHeight, height: actionButtonHeight)
     }
 }
 
@@ -242,14 +262,14 @@ private struct TVRomSummaryText: View {
                 .multilineTextAlignment(.leading)
                 .lineLimit(isExpanded ? nil : 4)
                 .frame(maxWidth: 900, alignment: .leading)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.horizontal, RommSpacing.rowSpacing)
+                .padding(.vertical, RommSpacing.tightSpacing)
                 .background(
                     isFocused ? RommColors.accent.opacity(0.15) : Color.clear,
                     in: RoundedRectangle(cornerRadius: RommRadii.card)
                 )
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, -12)
+        .padding(.horizontal, -RommSpacing.rowSpacing)
     }
 }

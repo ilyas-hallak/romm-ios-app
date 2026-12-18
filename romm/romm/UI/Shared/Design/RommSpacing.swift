@@ -41,4 +41,52 @@ enum RommSpacing {
         16
         #endif
     }
+
+    /// Tightest gap: an icon next to its label, a caption under a value.
+    static var tightSpacing: CGFloat {
+        #if os(tvOS)
+        8
+        #else
+        4
+        #endif
+    }
+
+    /// Internal gap within a compact row or list item.
+    static var rowSpacing: CGFloat {
+        #if os(tvOS)
+        16
+        #else
+        8
+        #endif
+    }
+
+    /// Vertical rhythm between a screen's content blocks, so blocks at the
+    /// same level (title, metadata, description, actions, lists) land the
+    /// same distance apart.
+    static var contentSpacing: CGFloat {
+        #if os(tvOS)
+        24
+        #else
+        12
+        #endif
+    }
+
+    /// Density for the tvOS Settings screens (#49): the system Settings app's
+    /// scale, not the spacious defaults `sectionSpacing`/`cardSpacing` give a
+    /// focus-driven detail screen. Kept separate so those stay untouched.
+    static var settingsSectionSpacing: CGFloat {
+        #if os(tvOS)
+        28
+        #else
+        16
+        #endif
+    }
+
+    static var settingsGroupSpacing: CGFloat {
+        #if os(tvOS)
+        12
+        #else
+        8
+        #endif
+    }
 }

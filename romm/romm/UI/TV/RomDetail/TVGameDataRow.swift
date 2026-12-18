@@ -21,7 +21,7 @@ struct TVGameDataRow: View {
     let isResolving: Bool
 
     var body: some View {
-        HStack(spacing: 20) {
+        HStack(spacing: RommSpacing.rowSpacing) {
             TVGameScreenshotImage(localData: localData, remoteURLString: remoteURLString)
                 .frame(width: 140, height: 79)
                 .clipShape(RoundedRectangle(cornerRadius: RommRadii.thumbnail))
@@ -35,7 +35,7 @@ struct TVGameDataRow: View {
                     }
                 }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: RommSpacing.tightSpacing) {
                 Text(updatedAt.formatted(date: .abbreviated, time: .shortened))
                     .font(RommTypography.body)
 
@@ -53,7 +53,7 @@ struct TVGameDataRow: View {
             Spacer()
         }
         .opacity(isSelectable ? 1 : 0.4)
-        .padding(12)
+        .padding(RommSpacing.rowSpacing)
         .background(
             isFocused ? RommColors.accent.opacity(0.15) : Color.clear,
             in: RoundedRectangle(cornerRadius: RommRadii.card)
