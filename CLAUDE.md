@@ -49,6 +49,7 @@ Bugs outrank style. Report findings in that order, each with `file:line` and a c
 - Clean Architecture layering holds: UI -> Domain -> Data, dependencies point inwards.
 - Use cases never call other use cases. Composition happens in the caller, so in a view model or a service.
 - Dependencies go through protocols, so the code stays testable.
+- A new file under `UI/TV/` or anything Libretro-only (cores, controller profiles) needs a matching entry in the `romm-AppStore` target's membership exceptions in `project.pbxproj`, or the App Store build breaks on the symbols it only excludes elsewhere.
 
 **Clean code**
 
