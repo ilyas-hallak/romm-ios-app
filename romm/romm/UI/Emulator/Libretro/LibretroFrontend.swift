@@ -1,6 +1,7 @@
 import Foundation
 import Darwin
 import AVFoundation
+import Metal
 
 /// Minimaler libretro-Frontend: dlopen + Symbolauflösung + Run-Loop.
 ///
@@ -57,6 +58,17 @@ final class LibretroFrontend {
     /// `context_reset` bekommt.
     private static let hwRenderFallbackSize: (Int32, Int32) = (640, 480)
 
+    // MARK: - HW render zero-copy
+
+    /// Double- plus one spare buffer: the core may still be drawing into the
+    /// buffer Metal just started reading from the frame before, this gives
+    /// a frame of slack without stalling either side.
+    private static let zeroCopyBufferCount: Int32 = 3
+    /// Captured once from the core's SET_HW_RENDER so a later geometry-driven
+    /// rebuild (`rebuildZeroCopyTarget`) can ask for the same attachments.
+    private var zeroCopyWantsDepth = false
+    private var zeroCopyWantsStencil = false
+
     /// Liefert einen mindestens `byteCount` großen Puffer, ohne pro Frame neu
     /// zu allozieren.
     func hwReadbackBuffer(byteCount: Int) -> UnsafeMutableRawPointer? {
@@ -69,6 +81,65 @@ final class LibretroFrontend {
         hwReadbackStorage = buffer
         hwReadbackCapacity = byteCount
         return buffer
+    }
+
+    /// Builds the IOSurface-backed zero-copy target, falling back to the
+    /// legacy `hwRenderSetupFramebufferEx` + glReadPixels path when it fails
+    /// (no Metal device, simulator, a CVReturn error). Logs either way.
+    private func setupZeroCopyTarget(width: Int32, height: Int32, depth: Bool, stencil: Bool) {
+        zeroCopyWantsDepth = depth
+        zeroCopyWantsStencil = stencil
+
+        let device = MTLCreateSystemDefaultDevice()
+        var debugOverride: HWRenderBackend?
+        #if DEBUG
+        debugOverride = HWRenderPathDecision.debugOverride(environment: ProcessInfo.processInfo.environment)
+        #endif
+        let backend = HWRenderPathDecision.initialBackend(hasMetalDevice: device != nil, debugOverride: debugOverride)
+
+        guard backend == .zeroCopy, let device else {
+            if debugOverride == .readback {
+                print("[Libretro] hw render: ROMM_HW_RENDER_PATH=readback, forcing glReadPixels")
+            } else {
+                print("[Libretro] hw render: no Metal device, falling back to glReadPixels")
+            }
+            hwRenderSetupFramebufferEx(width, height, depth, stencil)
+            return
+        }
+
+        let devicePtr = Unmanaged.passUnretained(device as AnyObject).toOpaque()
+        if hwRenderSetupZeroCopyTarget(devicePtr, width, height, depth, stencil, Self.zeroCopyBufferCount) {
+            print("[Libretro] hw render: zero-copy IOSurface target active (\(width)x\(height))")
+        } else {
+            print("[Libretro] hw render: IOSurface target unavailable, falling back to glReadPixels")
+            hwRenderSetupFramebufferEx(width, height, depth, stencil)
+        }
+    }
+
+    /// A core resized its HW framebuffer mid-session (e.g. a dynamic internal
+    /// resolution): the zero-copy target is geometry-fixed, so it gets torn
+    /// down and rebuilt. No `hwRenderInvokeContextReset()` here, the core's own
+    /// GL resources stay valid across this, only the attachment is replaced.
+    func rebuildZeroCopyTarget(width: Int32, height: Int32) {
+        hwRenderTeardownZeroCopyTarget()
+        setupZeroCopyTarget(width: width, height: height, depth: zeroCopyWantsDepth, stencil: zeroCopyWantsStencil)
+    }
+
+    /// On-demand CPU copy of the most recently completed zero-copy frame, for
+    /// a save-state thumbnail or an external-display mirror frame. `nil` when
+    /// the zero-copy path isn't active, the CPU readback path already keeps
+    /// its own last frame for that case (`LibretroMetalRenderer.lastFrame`).
+    func readBackLastHWFrame() -> LibretroFrame? {
+        guard hwRenderZeroCopyIsActive() else { return nil }
+        var width: Int32 = 0
+        var height: Int32 = 0
+        hwRenderZeroCopyGeometry(&width, &height)
+        guard width > 0, height > 0 else { return nil }
+        let w = Int(width)
+        let h = Int(height)
+        guard let buffer = hwReadbackBuffer(byteCount: w * h * 4),
+              hwRenderZeroCopyReadbackLastFrame(buffer) else { return nil }
+        return LibretroFrame(data: UnsafeRawPointer(buffer), width: w, height: h, pitch: w * 4, pixelFormat: .rgba8888)
     }
 
     // Symbols
@@ -415,7 +486,7 @@ final class LibretroFrontend {
                     fbHeight = Self.hwRenderFallbackSize.1
                 }
                 print("[Libretro] hw render: FBO \(fbWidth)x\(fbHeight) depth=\(depth) stencil=\(stencil) bottomLeftOrigin=\(hwRenderBottomLeftOrigin())")
-                hwRenderSetupFramebufferEx(fbWidth, fbHeight, depth, stencil)
+                setupZeroCopyTarget(width: fbWidth, height: fbHeight, depth: depth, stencil: stencil)
                 hwRenderInvokeContextReset()
             } else {
                 print("[Libretro] hw render: GLES3 context creation failed, core will render into nothing")
