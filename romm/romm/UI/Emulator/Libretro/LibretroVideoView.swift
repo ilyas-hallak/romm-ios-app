@@ -1,6 +1,5 @@
 import UIKit
 import QuartzCore
-import Metal
 
 /// Shows the core's frames, drawn with Metal (see `LibretroMetalRenderer`).
 final class LibretroVideoView: UIView, LibretroVideoSink {
@@ -83,36 +82,19 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
         draw(frame)
         #if os(iOS)
         if let mirrorLayer, let image = frame.makeImage() {
-            mirror(image)
+            // Our own layer backs a view, which suppresses implicit animations.
+            // The external one may not, and then Core Animation cross fades every
+            // assigned frame into the previous one over a quarter of a second.
+            // `ExternalDisplayContentView` already refuses those actions, this
+            // keeps it true for any other layer handed in here.
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            mirrorLayer.contents = image
+            CATransaction.commit()
+            diagnostics.externalFrameRendered()
         }
         #endif
     }
-
-    func libretroDidProduceHWFrame(texture: MTLTexture, flipped: Bool) {
-        drawHW(texture, flipped: flipped)
-        #if os(iOS)
-        // Only paid for while a display is mirrored, same as the CPU path:
-        // the zero-copy frame itself never leaves the GPU otherwise.
-        if mirrorLayer != nil, let image = LibretroFrontend.shared.readBackLastHWFrame()?.makeImage() {
-            mirror(image)
-        }
-        #endif
-    }
-
-    #if os(iOS)
-    private func mirror(_ image: CGImage) {
-        // Our own layer backs a view, which suppresses implicit animations.
-        // The external one may not, and then Core Animation cross fades every
-        // assigned frame into the previous one over a quarter of a second.
-        // `ExternalDisplayContentView` already refuses those actions, this
-        // keeps it true for any other layer handed in here.
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        mirrorLayer?.contents = image
-        CATransaction.commit()
-        diagnostics.externalFrameRendered()
-    }
-    #endif
 
     /// Renders at the frame's own size and leaves the scaling to Core Animation,
     /// as before with `contents`, so gravity and the nearest filter still apply.
@@ -126,21 +108,8 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
         renderer.draw(frame, into: drawable.texture, presenting: drawable)
     }
 
-    private func drawHW(_ texture: MTLTexture, flipped: Bool) {
-        guard let renderer else { return }
-        let size = CGSize(width: texture.width, height: texture.height)
-        if metalLayer.drawableSize != size {
-            metalLayer.drawableSize = size
-        }
-        guard let drawable = metalLayer.nextDrawable() else { return }
-        renderer.drawHW(texture, flipped: flipped, into: drawable.texture, presenting: drawable)
-    }
-
     func snapshot() -> UIImage? {
-        if let image = renderer?.lastFrame?.makeImage() {
-            return UIImage(cgImage: image)
-        }
-        guard let image = LibretroFrontend.shared.readBackLastHWFrame()?.makeImage() else { return nil }
+        guard let image = renderer?.lastFrame?.makeImage() else { return nil }
         return UIImage(cgImage: image)
     }
 }

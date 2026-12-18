@@ -1,6 +1,5 @@
 import Foundation
 import Darwin
-import Metal
 
 extension LibretroFrontend {
 
@@ -24,29 +23,12 @@ extension LibretroFrontend {
 
             // RETRO_HW_FRAME_BUFFER_VALID ist (void*)-1, also gerade NICHT nil:
             // ungeprüft würde der Software-Blit diesen Zeiger dereferenzieren
-            // und sofort crashen. Stattdessen das FBO zurücklesen bzw. (siehe
-            // unten) das geteilte FBO direkt als Metal-Textur weiterreichen.
+            // und sofort crashen. Stattdessen das FBO zurücklesen.
             if data == LibretroABI.HW_FRAME_BUFFER_VALID {
                 let w = Int(width)
                 let h = Int(height)
-                guard w > 0, h > 0 else { return }
-
-                if hwRenderZeroCopyIsActive() {
-                    var zcWidth: Int32 = 0
-                    var zcHeight: Int32 = 0
-                    hwRenderZeroCopyGeometry(&zcWidth, &zcHeight)
-                    guard Int(zcWidth) == w, Int(zcHeight) == h else {
-                        print("[Libretro] hw render: Frame \(w)x\(h) passt nicht zum Zero-Copy-Ziel \(zcWidth)x\(zcHeight) -- wird neu aufgebaut, Frame verworfen")
-                        s.rebuildZeroCopyTarget(width: Int32(w), height: Int32(h))
-                        return
-                    }
-                    guard let texturePtr = hwRenderZeroCopyFinishFrameAndAdvance() else { return }
-                    let texture = Unmanaged<AnyObject>.fromOpaque(texturePtr).takeRetainedValue() as! MTLTexture
-                    s.videoSink?.libretroDidProduceHWFrame(texture: texture, flipped: hwRenderBottomLeftOrigin())
-                    return
-                }
-
-                guard let buffer = s.hwReadbackBuffer(byteCount: w * h * 4),
+                guard w > 0, h > 0,
+                      let buffer = s.hwReadbackBuffer(byteCount: w * h * 4),
                       hwRenderReadbackCurrentFBO(buffer, Int32(w), Int32(h)) else {
                     return
                 }
