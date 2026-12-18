@@ -61,7 +61,7 @@ struct TVGameDataSection: View {
     @State private var previewedEntry: TVStateEntry?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 2) {
+        VStack(alignment: .leading, spacing: RommSpacing.contentSpacing) {
             Text("Game Data")
                 .font(RommTypography.heading)
 
@@ -75,7 +75,7 @@ struct TVGameDataSection: View {
 
             if viewModel.isLoadingGameData {
                 ProgressView()
-                    .padding(.vertical, 20)
+                    .padding(.vertical, RommSpacing.contentSpacing)
             } else if viewModel.isGameDataOffline {
                 Text("Offline: showing what's already on this Apple TV.")
                     .font(RommTypography.caption)
@@ -100,7 +100,7 @@ struct TVGameDataSection: View {
                 .font(RommTypography.body)
                 .foregroundStyle(.secondary)
         } else {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: RommSpacing.rowSpacing) {
                 ForEach(viewModel.stateEntries) { entry in
                     Button {
                         viewModel.playFromState(entry)
@@ -131,7 +131,7 @@ struct TVGameDataSection: View {
                 .font(RommTypography.body)
                 .foregroundStyle(.secondary)
         } else {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: RommSpacing.rowSpacing) {
                 ForEach(viewModel.saveEntries) { entry in
                     TVGameDataRow(
                         localData: nil,
