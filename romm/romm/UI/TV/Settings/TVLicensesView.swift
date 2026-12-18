@@ -8,7 +8,7 @@ import SwiftUI
 struct TVLicensesView: View {
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
+            VStack(alignment: .leading, spacing: RommSpacing.settingsSectionSpacing) {
                 // The Apple TV has no DeltaCore at all, so there's no engine
                 // section here, and it ships a different set of libretro
                 // cores than the iPhone, so the list is filtered accordingly.
@@ -26,12 +26,12 @@ struct TVLicensesView: View {
     }
 
     private func section(title: String, entries: [LicenseEntry]) -> some View {
-        VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 2) {
+        VStack(alignment: .leading, spacing: RommSpacing.settingsGroupSpacing) {
             Text(title)
                 .font(RommTypography.headline)
 
             ForEach(entries) { entry in
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: RommSpacing.tightSpacing) {
                     Text(entry.name)
                         .font(RommTypography.body)
                     Text(entry.notice)
@@ -41,7 +41,7 @@ struct TVLicensesView: View {
                         .font(RommTypography.caption)
                         .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, RommSpacing.tightSpacing / 2)
             }
         }
     }

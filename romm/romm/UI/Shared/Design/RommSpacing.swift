@@ -70,4 +70,23 @@ enum RommSpacing {
         12
         #endif
     }
+
+    /// Density for the tvOS Settings screens (#49): the system Settings app's
+    /// scale, not the spacious defaults `sectionSpacing`/`cardSpacing` give a
+    /// focus-driven detail screen. Kept separate so those stay untouched.
+    static var settingsSectionSpacing: CGFloat {
+        #if os(tvOS)
+        28
+        #else
+        16
+        #endif
+    }
+
+    static var settingsGroupSpacing: CGFloat {
+        #if os(tvOS)
+        12
+        #else
+        8
+        #endif
+    }
 }
