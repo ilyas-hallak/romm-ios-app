@@ -1,0 +1,237 @@
+//
+//  TVRomDetailHeroView.swift
+//  romm-tv
+//
+//  The detail screen's hero: cover, title, chips and the Play/Continue/
+//  Favourite action row, side by side above the pill tabs.
+//
+
+import SwiftUI
+
+struct TVRomDetailHeroView: View {
+    let viewModel: TVRomDetailViewModel
+    var isPlayFocused: FocusState<Bool>.Binding
+
+    var body: some View {
+        HStack(alignment: .center, spacing: RommSpacing.sectionSpacing) {
+            cover
+
+            VStack(alignment: .leading, spacing: RommSpacing.rowSpacing) {
+                if let eyebrow {
+                    Text(eyebrow)
+                        .font(RommTypography.caption)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(RommColors.accent)
+                }
+
+                Text(viewModel.rom.name)
+                    .font(RommTypography.title)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let credits {
+                    Text(credits)
+                        .font(RommTypography.body)
+                        .foregroundStyle(.secondary)
+                }
+
+                if !chips.isEmpty {
+                    HStack(spacing: RommSpacing.tightSpacing) {
+                        ForEach(chips, id: \.self) { chip in
+                            TVDetailChip(text: chip.text, tint: chip.tint)
+                        }
+                    }
+                }
+
+                actionRow
+                    .padding(.top, RommSpacing.tightSpacing)
+                    .focusSection()
+
+                if let downloadFailureMessage = viewModel.downloadFailureMessage {
+                    Label(downloadFailureMessage, systemImage: "exclamationmark.triangle")
+                        .font(RommTypography.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if let errorMessage = viewModel.errorMessage {
+                    Text(errorMessage)
+                        .font(RommTypography.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var cover: some View {
+        TVCoverImage(url: viewModel.rom.detailCoverURL.flatMap(URL.init), cornerRadius: RommRadii.card)
+            .aspectRatio(2.0 / 3.0, contentMode: .fit)
+            .frame(width: 280)
+            .overlay(alignment: .topTrailing) {
+                if viewModel.isDownloaded {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.white, RommColors.success)
+                        .padding(10)
+                        .accessibilityLabel("On this Apple TV")
+                }
+            }
+    }
+
+    private var eyebrow: String? {
+        RomMetadataFormatter.eyebrowLine(
+            platformDisplayName: viewModel.details?.platformDisplayName,
+            releaseYear: viewModel.rom.releaseYear,
+            sizeBytes: viewModel.details?.sizeBytes
+        )
+    }
+
+    private var credits: String? {
+        RomMetadataFormatter.creditsLine(
+            developer: viewModel.details?.developer, publisher: viewModel.details?.publisher, releaseYear: nil
+        )
+    }
+
+    private struct Chip: Hashable {
+        let text: String
+        let tint: Color
+    }
+
+    private var chips: [Chip] {
+        var chips: [Chip] = []
+        for genre in (viewModel.details?.genre ?? []).prefix(2) {
+            chips.append(Chip(text: genre, tint: RommColors.accent))
+        }
+        if let ageRating = viewModel.details?.ageRatings.first {
+            chips.append(Chip(text: ageRating, tint: RommColors.accent))
+        }
+        if let averageRating = viewModel.details?.averageRating {
+            chips.append(Chip(text: RomMetadataFormatter.ratingBadgeText(averageRating), tint: RommColors.amber))
+        }
+        return chips
+    }
+
+    private var actionRow: some View {
+        HStack(spacing: RommSpacing.contentSpacing) {
+            playButton
+            continueButton
+            favouriteButton
+            if viewModel.canPlay {
+                syncStatusLine
+            }
+        }
+    }
+
+    /// The screen's main action: play right away if the ROM is on this Apple
+    /// TV, otherwise redownload it first and play once it lands. Whichever
+    /// state that redownload is in reuses the same button slot.
+    @ViewBuilder
+    private var playButton: some View {
+        if viewModel.canPlay {
+            Button { viewModel.play() } label: { Self.actionLabel("Play") }
+                .buttonStyle(.borderedProminent)
+                .tint(RommColors.accent)
+                .focused(isPlayFocused)
+        } else {
+            switch viewModel.downloadStatus {
+            case .queued:
+                Label("Queued", systemImage: "clock")
+                    .frame(minHeight: Self.actionButtonHeight)
+            case .downloading(let progress, _):
+                if let progress {
+                    Label("Downloading \(Int((progress * 100).rounded()))%", systemImage: "arrow.down.circle")
+                        .frame(minHeight: Self.actionButtonHeight)
+                } else {
+                    Label("Downloading…", systemImage: "arrow.down.circle")
+                        .frame(minHeight: Self.actionButtonHeight)
+                }
+            case .finalizing:
+                Label("Finishing…", systemImage: "arrow.down.circle")
+                    .frame(minHeight: Self.actionButtonHeight)
+            // Only once nothing is in flight, so a stale flag never hides progress.
+            case _ where viewModel.isMissingFromServer:
+                Label("File missing on server", systemImage: "exclamationmark.triangle")
+                    .frame(minHeight: Self.actionButtonHeight)
+            case .failed:
+                Button { viewModel.play() } label: { Self.actionLabel("Try Again") }
+                    .buttonStyle(.bordered)
+            case nil, .cancelled, .finished:
+                Button { viewModel.play() } label: { Self.actionLabel("Play") }
+                    .buttonStyle(.borderedProminent)
+                    .tint(RommColors.accent)
+                    .focused(isPlayFocused)
+            }
+        }
+    }
+
+    /// Resumes from the newest save state, skipped when none exists or this
+    /// device's core cannot load it.
+    @ViewBuilder
+    private var continueButton: some View {
+        if let latestState = viewModel.latestState, latestState.isSelectable {
+            Button {
+                viewModel.playFromState(latestState)
+            } label: {
+                Self.dynamicActionLabel("Continue · \(latestState.updatedAt.formatted(date: .abbreviated, time: .omitted))")
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
+    private var favouriteButton: some View {
+        Button {
+            viewModel.toggleFavourite()
+        } label: {
+            Self.actionLabel(Image(systemName: viewModel.isFavourite ? "heart.fill" : "heart"))
+        }
+        .buttonStyle(.bordered)
+        .tint(viewModel.isFavourite ? RommColors.coralDark : nil)
+        .clipShape(Circle())
+        .accessibilityLabel(viewModel.isFavourite ? "Remove from Favourites" : "Add to Favourites")
+    }
+
+    @ViewBuilder
+    private var syncStatusLine: some View {
+        if let lastSync = viewModel.getLastSyncUseCase.execute(romId: viewModel.rom.id) {
+            Label("Saved to server", systemImage: "checkmark.circle.fill")
+                .font(RommTypography.caption)
+                .foregroundStyle(RommColors.success)
+                .help(lastSync.date.formatted(.relative(presentation: .named)))
+        }
+    }
+
+    /// Shared minimum size for the action row's label content, so the
+    /// rendered button chrome comes out the same height whether the label is
+    /// text or a bare icon.
+    private static let actionButtonHeight: CGFloat = 64
+
+    private static func actionLabel(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .frame(minHeight: actionButtonHeight)
+            .padding(.horizontal, RommSpacing.rowSpacing)
+    }
+
+    private static func dynamicActionLabel(_ title: String) -> some View {
+        Text(title)
+            .frame(minHeight: actionButtonHeight)
+            .padding(.horizontal, RommSpacing.rowSpacing)
+    }
+
+    private static func actionLabel(_ icon: Image) -> some View {
+        icon.frame(width: actionButtonHeight, height: actionButtonHeight)
+    }
+}
+
+private struct TVDetailChip: View {
+    let text: String
+    let tint: Color
+
+    var body: some View {
+        Text(text)
+            .font(RommTypography.caption)
+            .fontWeight(.semibold)
+            .foregroundStyle(tint)
+            .padding(.horizontal, RommSpacing.rowSpacing)
+            .padding(.vertical, RommSpacing.tightSpacing)
+            .background(tint.opacity(0.15), in: Capsule())
+    }
+}

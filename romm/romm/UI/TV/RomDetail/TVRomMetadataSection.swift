@@ -2,9 +2,11 @@
 //  TVRomMetadataSection.swift
 //  romm-tv
 //
-//  Genres, franchise, game modes, regions, languages, age rating and score,
-//  laid out for ten-foot viewing: plain text, nothing focusable, so the
-//  remote never has to tab through labels to reach Play.
+//  The Overview tab's metadata grid: developer/publisher, franchise, game
+//  modes, regions, languages, age rating and score, laid out for ten-foot
+//  viewing: plain text, nothing focusable, so the remote never has to tab
+//  through labels to reach Play. Genres already show as hero chips, so they
+//  are left out here.
 //
 
 import SwiftUI
@@ -19,41 +21,32 @@ struct TVRomMetadataSection: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: RommSpacing.rowSpacing) {
-            if let creditsLine {
-                Text(creditsLine)
-                    .font(RommTypography.body)
-                    .foregroundStyle(.secondary)
-            }
-
-            if !fields.isEmpty {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: RommSpacing.contentSpacing) {
-                    ForEach(fields) { field in
-                        VStack(alignment: .leading, spacing: RommSpacing.tightSpacing) {
-                            Text(field.label)
-                                .font(RommTypography.caption)
-                                .foregroundStyle(.secondary)
-                            Text(field.value)
-                                .font(RommTypography.body)
-                        }
+        if !fields.isEmpty {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: RommSpacing.contentSpacing) {
+                ForEach(fields) { field in
+                    VStack(alignment: .leading, spacing: RommSpacing.tightSpacing) {
+                        Text(field.label)
+                            .font(RommTypography.caption)
+                            .textCase(.uppercase)
+                            .foregroundStyle(.secondary)
+                        Text(field.value)
+                            .font(RommTypography.body)
                     }
                 }
-                .frame(maxWidth: 900, alignment: .leading)
             }
+            .frame(maxWidth: 900, alignment: .leading)
         }
     }
 
-    private var creditsLine: String? {
-        RomMetadataFormatter.creditsLine(
-            developer: details?.developer,
-            publisher: details?.publisher,
-            releaseYear: rom.releaseYear
-        )
-    }
-
     private var fields: [RomMetadataFormatter.Field] {
-        RomMetadataFormatter.fields(
-            genres: details?.genre ?? [],
+        var fields: [RomMetadataFormatter.Field] = []
+        if let developerPublisher = RomMetadataFormatter.creditsLine(
+            developer: details?.developer, publisher: details?.publisher, releaseYear: nil
+        ) {
+            fields.append(.init(id: "developerPublisher", label: "Developer/Publisher", value: developerPublisher))
+        }
+        fields += RomMetadataFormatter.fields(
+            genres: [],
             franchises: details?.franchises ?? [],
             gameModes: details?.gameModes ?? [],
             regions: rom.regions,
@@ -61,6 +54,7 @@ struct TVRomMetadataSection: View {
             ageRatings: details?.ageRatings ?? [],
             averageRating: details?.averageRating
         )
+        return fields
     }
 }
 

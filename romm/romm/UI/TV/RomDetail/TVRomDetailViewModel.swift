@@ -30,8 +30,8 @@ final class TVRomDetailViewModel {
     /// so the screen can show a loading state on just that one entry.
     private(set) var resolvingStateId: Int?
 
-    /// Last two or three states, for the strip shown before Play.
-    var stateStrip: [TVStateEntry] { Array(stateEntries.prefix(3)) }
+    /// The newest state, for the hero's "Continue" button.
+    var latestState: TVStateEntry? { stateEntries.first }
 
     private let getRomDetailsUseCase: GetRomDetailsUseCase
     private let downloadQueueManager: TVDownloadQueueHandling

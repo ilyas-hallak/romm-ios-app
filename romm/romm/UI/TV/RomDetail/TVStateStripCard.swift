@@ -2,8 +2,7 @@
 //  TVStateStripCard.swift
 //  romm-tv
 //
-//  One entry in the strip of the most recent save states, shown right above
-//  Play so resuming from an older state than the newest is one click away.
+//  One entry in the Save States tab's horizontal strip of cards.
 //
 
 import SwiftUI
@@ -36,6 +35,20 @@ struct TVStateStripCard: View {
             Text(entry.updatedAt.formatted(date: .abbreviated, time: .shortened))
                 .font(RommTypography.caption)
                 .foregroundStyle(isFocused ? .primary : .secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if entry.isLocal {
+                Label("On this Apple TV", systemImage: "checkmark.circle.fill")
+                    .font(RommTypography.caption)
+                    .foregroundStyle(RommColors.success)
+            } else if !entry.isSelectable {
+                Text("Core can't load this")
+                    .font(RommTypography.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
+        .frame(width: 220, alignment: .leading)
+        .opacity(entry.isSelectable ? 1 : 0.4)
     }
 }
