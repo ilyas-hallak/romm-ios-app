@@ -25,7 +25,8 @@ final class TVDependencies {
     let deviceAuthService: PDeviceAuthService
     let sharedSignInRepository: PSharedSignInRepository
     let downloadQueueManager: DownloadQueueManager
-    let platformCores = TVPlatformCores(availability: BundledLibretroCoreAvailability())
+    let experimentalN64Preference: PExperimentalN64Preference = UserDefaultsExperimentalN64PreferenceStore()
+    let platformCores: TVPlatformCores
     let biosSync: PBIOSSyncUseCase
     let playbackHandler: TVRomPlaybackHandling
     let gameReadyCoordinator: TVGameReadyCoordinator
@@ -65,6 +66,10 @@ final class TVDependencies {
         let sharedSignInRepository = sharedSignInRepository ?? SharedSignInRepository()
         CloudSaveSyncSettings.shared.enableByDefaultIfUnset()
 
+        self.platformCores = TVPlatformCores(availability: ExperimentalCoreAvailability(
+            base: BundledLibretroCoreAvailability(),
+            n64Preference: experimentalN64Preference
+        ))
         self.apiClient = apiClient
         self.tokenProvider = tokenProvider
         self.setupRepository = setupRepository

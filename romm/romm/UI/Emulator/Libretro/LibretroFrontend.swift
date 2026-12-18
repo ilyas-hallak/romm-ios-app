@@ -31,6 +31,8 @@ final class LibretroFrontend {
     /// choice per ROM. RGB32 only applies on the next `retro_load_game` (the
     /// core's own limitation), so this is read once here and not updated live.
     var ps1EnhancedResolution = false
+    /// Option defaults the loaded core declared, see `Mupen64PlusCoreOptions`.
+    var declaredOptionDefaults: [String: String] = [:]
     private var displayLink: DisplayLinkDriver?
     /// Carries leftover display time between ticks so a core whose rate differs
     /// from the screen's still runs at its own speed.
@@ -621,6 +623,7 @@ final class LibretroFrontend {
         onCoreFPSChanged = nil
         onFrameDidRun = nil
         analogSwitch = DualShockAnalogSwitch()
+        declaredOptionDefaults = [:]
         retro_init = nil; retro_deinit = nil
         retro_get_system_info = nil; retro_get_system_av_info = nil
         retro_set_environment = nil; retro_set_video_refresh = nil

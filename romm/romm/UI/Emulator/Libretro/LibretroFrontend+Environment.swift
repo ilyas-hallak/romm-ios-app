@@ -209,7 +209,7 @@ extension LibretroFrontend {
             case "pcsx_rearmed_gpu_thread_rendering": answer = "enabled"
             case "pcsx_rearmed_spu_thread": answer = "enabled"
             #endif
-            default: answer = nil
+            default: answer = Mupen64PlusCoreOptions.answer(for: key, declaredDefaults: declaredOptionDefaults)
             }
             if let answer = answer {
                 v.pointee.value = UnsafePointer(Self.cachedCString(answer))
@@ -238,14 +238,32 @@ extension LibretroFrontend {
             }
             return true
 
+        case LibretroABI.ENVIRONMENT_SET_VARIABLES:
+            rememberDeclaredOptionDefaults(data?.assumingMemoryBound(to: LibretroABI.Variable.self))
+            return true
+
         case LibretroABI.ENVIRONMENT_SET_PERFORMANCE_LEVEL,
-             LibretroABI.ENVIRONMENT_SET_VARIABLES,
              LibretroABI.ENVIRONMENT_SET_INPUT_DESCRIPTORS:
             return true
 
         default:
             logUnhandledEnv(cmd)
             return false
+        }
+    }
+
+    /// Only for the cores that opt into declared defaults, the others keep
+    /// running on what they answer themselves today.
+    private func rememberDeclaredOptionDefaults(_ variables: UnsafePointer<LibretroABI.Variable>?) {
+        guard var variable = variables else { return }
+        while let keyPtr = variable.pointee.key {
+            let key = String(cString: keyPtr)
+            if key.hasPrefix(Mupen64PlusCoreOptions.keyPrefix),
+               let valuePtr = variable.pointee.value,
+               let value = Mupen64PlusCoreOptions.declaredDefault(in: String(cString: valuePtr)) {
+                declaredOptionDefaults[key] = value
+            }
+            variable += 1
         }
     }
 

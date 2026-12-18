@@ -27,6 +27,9 @@ enum LibretroCore: String, Codable, Sendable {
     case prosystem = "prosystem"
     /// tvOS-only. Atari Lynx has no iOS DeltaCore, needs `lynxboot.img`.
     case handy = "handy"
+    /// tvOS-only and experimental, behind a setting. iOS plays N64 through
+    /// N64DeltaCore. Built from source by `tools/build-mupen64plus.sh`.
+    case mupen64plusNext = "mupen64plus_next"
     // Zukünftig: case beetlePsx, ...
 
     var dylibName: String {
@@ -54,6 +57,7 @@ enum LibretroCore: String, Codable, Sendable {
         case .stella: return "stella"
         case .prosystem: return "prosystem"
         case .handy: return "handy"
+        case .mupen64plusNext: return "mupen64plus_next"
         }
     }
 
@@ -73,6 +77,7 @@ enum LibretroCore: String, Codable, Sendable {
         case .stella: return "Atari 2600 (Stella)"
         case .prosystem: return "Atari 7800 (ProSystem)"
         case .handy: return "Atari Lynx (Handy)"
+        case .mupen64plusNext: return "Nintendo 64 (Mupen64Plus-Next)"
         }
     }
 
@@ -115,6 +120,8 @@ enum LibretroCore: String, Codable, Sendable {
             return ["a78", "bin"]
         case .handy:
             return ["lnx"]
+        case .mupen64plusNext:
+            return ["z64", "n64", "v64"]
         }
     }
 }
@@ -213,6 +220,13 @@ enum PlatformSlugToLibretroCore {
         if s == "lynx" || s == "atari-lynx" || s.contains("atari lynx") {
             return .handy
         }
+        #if os(tvOS)
+        // tvOS only: on iOS N64 belongs to N64DeltaCore, and the App Store
+        // build must not route it to a core it does not ship.
+        if s == "n64" || s == "nintendo-64" || s.contains("nintendo 64") {
+            return .mupen64plusNext
+        }
+        #endif
         return nil
     }
 }

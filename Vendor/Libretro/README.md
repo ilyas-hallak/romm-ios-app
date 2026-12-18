@@ -100,6 +100,11 @@ Simulator-Slice gegen `platform TVOSSIMULATOR`. Nur die Device-Slice ist ein
 unverändertes Buildbot-Binary, die Simulator-Slice ist dieselbe arm64-Datei mit
 umgeschriebenem Plattform-Flag (siehe oben) und darf nie an ein Gerät gehen.
 
+N64: `mupen64plus_next` kommt nicht vom Buildbot, sondern wird mit
+`tools/build-mupen64plus.sh` aus einem festen Upstream-Commit gebaut
+(Cached Interpreter statt JIT, GLideN64 auf GLES3). Experimentell, nur im
+romm-tv-Target und hinter dem Schalter "N64 (Experimental)".
+
 Neo Geo Pocket (Color) und WonderSwan (Color) laufen über die "Beetle"-Forks
 von Mednafen (`mednafen_ngp`/`mednafen_wswan`), nicht über den langsameren
 Original-Mednafen-Core.
@@ -125,6 +130,7 @@ per `dlopen` geladen. Lizenztexte liegen jeweils im verlinkten Repo.
 | stella | GPLv2 | <https://github.com/stella-emu/stella> |
 | prosystem | GPLv2 | <https://github.com/libretro/prosystem-libretro> |
 | handy | zlib | <https://sourceforge.net/projects/handy/> |
+| mupen64plus_next | GPLv2 | <https://github.com/libretro/mupen64plus-libretro-nx> |
 
 snes9x und genesis_plus_gx sind nicht frei kommerziell nutzbar (jeweils eigene
 "Non-commercial"-Lizenz, siehe deren `License.txt`); für RomM unproblematisch,
