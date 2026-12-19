@@ -30,19 +30,42 @@ struct TVLicensesView: View {
             Text(title)
                 .font(RommTypography.headline)
 
+            // Each entry takes focus, so Menu goes back instead of quitting
+            // the app and the remote can scroll the list.
             ForEach(entries) { entry in
-                VStack(alignment: .leading, spacing: RommSpacing.tightSpacing) {
-                    Text(entry.name)
-                        .font(RommTypography.body)
-                    Text(entry.notice)
-                        .font(RommTypography.caption)
-                        .foregroundStyle(.secondary)
-                    Text(entry.url)
-                        .font(RommTypography.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, RommSpacing.tightSpacing / 2)
+                TVLicenseEntryRow(entry: entry)
             }
         }
+    }
+}
+
+private struct TVLicenseEntryRow: View {
+    @FocusState private var isFocused: Bool
+
+    let entry: LicenseEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: RommSpacing.tightSpacing) {
+            Text(entry.name)
+                .font(RommTypography.body)
+            Text(entry.notice)
+                .font(RommTypography.caption)
+                .foregroundStyle(.secondary)
+            Text(entry.url)
+                .font(RommTypography.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, RommSpacing.tightSpacing / 2)
+        .padding(.horizontal, RommSpacing.rowSpacing)
+        .background(
+            isFocused ? RommColors.accent.opacity(0.15) : Color.clear,
+            in: RoundedRectangle(cornerRadius: RommRadii.card)
+        )
+        // The highlight reaches past the text, which stays in line with the
+        // section titles.
+        .padding(.horizontal, -RommSpacing.rowSpacing)
+        .focusable()
+        .focused($isFocused)
     }
 }
