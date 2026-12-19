@@ -360,7 +360,6 @@
 				Info.plist,
 				Localizable.xcstrings,
 				Resources/emulator.html,
-				Services/INFO_PLIST_SETUP.md,
 				UI/DI/InMemoryEmulatorScreenPositionPreference.swift,
 				UI/DI/InMemoryLibretroAspectRatioPreference.swift,
 				UI/Emulator/CloudSync/CloudSaveSyncService.swift,
