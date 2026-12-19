@@ -119,10 +119,13 @@ end
 # Next build number = highest in App Store Connect + 1. Both schemes share the
 # app record, so this stays unique no matter which variant went up last.
 # Applied via xcargs, so project.pbxproj stays untouched (no agvtool needed).
-def next_build_number(api_key)
+# App Store Connect counts build numbers per platform, so the Apple TV app has a
+# sequence of its own next to the iOS one.
+def next_build_number(api_key, platform)
   latest_testflight_build_number(
     api_key: api_key,
-    initial_build_number: 41
+    platform: platform,
+    initial_build_number: 0
   ).to_i + 1
 end
 
@@ -150,9 +153,9 @@ def commit_subjects
   end
 end
 
-def build_and_upload(scheme:, label:, expect_delta_cores:, skip_upload:)
+def build_and_upload(scheme:, label:, expect_delta_cores:, skip_upload:, platform: "ios", destination: nil)
   api_key = asc_api_key
-  build = next_build_number(api_key)
+  build = next_build_number(api_key, platform)
 
   # Let xcodebuild create/fetch the distribution certificate and regenerate the
   # App Store provisioning profile on demand during export, authenticating with
@@ -171,6 +174,7 @@ def build_and_upload(scheme:, label:, expect_delta_cores:, skip_upload:)
 
   build_app(
     scheme: scheme,
+    destination: destination,
     export_method: "app-store",
     # Both phases need the team: xcargs covers the archive, teamID the export.
     xcargs: "CURRENT_PROJECT_VERSION=#{build} DEVELOPMENT_TEAM=#{SIGNING_TEAM_ID} IPHONEOS_DEPLOYMENT_TARGET=#{IOS_DEPLOYMENT_TARGET}",
@@ -184,10 +188,12 @@ def build_and_upload(scheme:, label:, expect_delta_cores:, skip_upload:)
     clean: true
   )
 
-  verify_ipa!(
-    lane_context[SharedValues::IPA_OUTPUT_PATH],
-    expect_delta_cores: expect_delta_cores
-  )
+  unless expect_delta_cores.nil?
+    verify_ipa!(
+      lane_context[SharedValues::IPA_OUTPUT_PATH],
+      expect_delta_cores: expect_delta_cores
+    )
+  end
 
   if skip_upload
     UI.success("Built #{scheme} build #{build}, upload skipped")
@@ -196,6 +202,7 @@ def build_and_upload(scheme:, label:, expect_delta_cores:, skip_upload:)
 
   upload_to_testflight(
     api_key: api_key,
+    app_platform: platform,
     changelog: release_notes(label),
     distribute_external: false
   )
@@ -254,6 +261,22 @@ platform :ios do
       label: APPSTORE_LABEL,
       expect_delta_cores: false,
       skip_upload: options[:skip_upload]
+    )
+  end
+end
+
+platform :appletvos do
+  desc "Build and upload the Apple TV app to TestFlight, without external distribution"
+  lane :tv_beta do |options|
+    # The Delta and App Store checks are about the iOS variants, the TV app
+    # runs on libretro only, so there is nothing to verify here.
+    build_and_upload(
+      scheme: "romm-tv",
+      label: nil,
+      expect_delta_cores: nil,
+      skip_upload: options[:skip_upload],
+      platform: "appletvos",
+      destination: "generic/platform=tvOS"
     )
   end
 end
