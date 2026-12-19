@@ -50,7 +50,8 @@ struct TVSettingsView: View {
             NavigationLink {
                 TVDisplayLibrarySettingsView(
                     platformVisibilityPreference: platformVisibilityPreference,
-                    rewindPreference: dependencies.rewindPreference
+                    rewindPreference: dependencies.rewindPreference,
+                    experimentalN64Preference: dependencies.experimentalN64Preference
                 )
             } label: {
                 TVSettingsRowLabel(

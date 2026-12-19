@@ -31,3 +31,14 @@ struct BundledLibretroCoreAvailability: PLibretroCoreAvailability {
         LibretroCoreLocator.path(for: core) != nil
     }
 }
+
+/// Hides N64 until the player turns it on in Settings.
+struct ExperimentalCoreAvailability: PLibretroCoreAvailability {
+    let base: PLibretroCoreAvailability
+    let n64Preference: PExperimentalN64Preference
+
+    func isAvailable(_ core: LibretroCore) -> Bool {
+        if core == .mupen64plusNext, !n64Preference.isEnabled { return false }
+        return base.isAvailable(core)
+    }
+}

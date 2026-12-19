@@ -127,8 +127,9 @@ enum LibretroBIOSRequirement {
             // Die Assets (ppge_atlas, flash0/font, vfpu-Tabellen) liefert die App
             // selbst mit, siehe PPSSPPAssetsInstaller.
             return []
-        case .gambatte, .fceumm, .snes9x, .mgba, .mednafenNGP, .mednafenWSwan, .stella, .prosystem:
-            // Cartridge-Formate (GB/GBC, NES, SNES, GBA, NGP(C), WonderSwan, 2600, 7800), kein BIOS nötig.
+        case .gambatte, .fceumm, .snes9x, .mgba, .mednafenNGP, .mednafenWSwan, .stella, .prosystem,
+             .mupen64plusNext:
+            // Cartridge-Formate (GB/GBC, NES, SNES, GBA, NGP(C), WonderSwan, 2600, 7800, N64), kein BIOS nötig.
             return []
         case .handy:
             return [
@@ -167,7 +168,8 @@ enum LibretroBIOSRequirement {
         case .ppsspp:
             // Kein BIOS, also auch kein Start-Gate.
             return nil
-        case .gambatte, .fceumm, .snes9x, .mgba, .mednafenNGP, .mednafenWSwan, .stella, .prosystem:
+        case .gambatte, .fceumm, .snes9x, .mgba, .mednafenNGP, .mednafenWSwan, .stella, .prosystem,
+             .mupen64plusNext:
             return nil
         case .handy:
             // lynxboot.img ist immer required: true, das Gate oben deckt es ab.
@@ -208,6 +210,8 @@ enum LibretroBIOSRequirement {
             return ["atari7800"]
         case .handy:
             return ["lynx"]
+        case .mupen64plusNext:
+            return ["n64"]
         }
     }
 }

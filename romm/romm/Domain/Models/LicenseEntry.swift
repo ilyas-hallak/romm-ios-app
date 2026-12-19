@@ -118,6 +118,12 @@ enum LicenseCatalog {
             url: "https://sourceforge.net/projects/handy/",
             platforms: .tvOS
         ),
+        LicenseEntry(
+            name: "Mupen64Plus-Next",
+            notice: "© the Mupen64Plus, GLideN64 and libretro contributors. Licensed under the GPL-2.0 license.",
+            url: "https://github.com/libretro/mupen64plus-libretro-nx",
+            platforms: .tvOS
+        ),
     ]
 
     static let libraries: [LicenseEntry] = [

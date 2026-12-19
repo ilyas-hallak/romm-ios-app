@@ -70,6 +70,7 @@
 		DA534DFD834942C0BA50542C /* mednafen_wswan_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 9F9088A6D2D842D297506997 /* mednafen_wswan_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		2CA5670D2D2C40D6911CF1EF /* stella_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 4656B17A9F4C47C4B98C1C03 /* stella_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		FC6AB13066FA4D289E669FE7 /* prosystem_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 729F9679D1A5485F810B71C6 /* prosystem_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		5D0379A00000000000000002 /* mupen64plus_next_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5D0379A00000000000000001 /* mupen64plus_next_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		5C0E8D8825CC4EAA9BCB31E0 /* handy_libretro_tvos.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D9A20005FB024EAB94C92616 /* handy_libretro_tvos.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		5D0282A00000000000000020 /* romm-tv-topshelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5D0282A00000000000000001 /* romm-tv-topshelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -234,6 +235,7 @@
 				2CA5670D2D2C40D6911CF1EF /* stella_libretro_tvos.xcframework in Embed Frameworks */,
 				FC6AB13066FA4D289E669FE7 /* prosystem_libretro_tvos.xcframework in Embed Frameworks */,
 				5C0E8D8825CC4EAA9BCB31E0 /* handy_libretro_tvos.xcframework in Embed Frameworks */,
+				5D0379A00000000000000002 /* mupen64plus_next_libretro_tvos.xcframework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -291,6 +293,7 @@
 		9F9088A6D2D842D297506997 /* mednafen_wswan_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = mednafen_wswan_libretro_tvos.xcframework; sourceTree = "<group>"; };
 		4656B17A9F4C47C4B98C1C03 /* stella_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = stella_libretro_tvos.xcframework; sourceTree = "<group>"; };
 		729F9679D1A5485F810B71C6 /* prosystem_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = prosystem_libretro_tvos.xcframework; sourceTree = "<group>"; };
+		5D0379A00000000000000001 /* mupen64plus_next_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = mupen64plus_next_libretro_tvos.xcframework; sourceTree = "<group>"; };
 		D9A20005FB024EAB94C92616 /* handy_libretro_tvos.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = handy_libretro_tvos.xcframework; sourceTree = "<group>"; };
 		5D0282A00000000000000001 /* romm-tv-topshelf.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "romm-tv-topshelf.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -406,6 +409,7 @@
 				"UI/Emulator/Libretro/LibretroSession+Rewind.swift",
 				UI/Emulator/Libretro/LibretroSession.swift,
 				UI/Emulator/Libretro/LibretroSignposts.swift,
+				UI/Emulator/Libretro/Mupen64PlusCoreOptions.swift,
 				UI/Emulator/Libretro/LibretroTouchControllerView.swift,
 				UI/Emulator/Libretro/LibretroVideoShader.swift,
 				UI/Emulator/Libretro/LibretroVideoSink.swift,
@@ -958,6 +962,7 @@
 				4656B17A9F4C47C4B98C1C03 /* stella_libretro_tvos.xcframework */,
 				729F9679D1A5485F810B71C6 /* prosystem_libretro_tvos.xcframework */,
 				D9A20005FB024EAB94C92616 /* handy_libretro_tvos.xcframework */,
+				5D0379A00000000000000001 /* mupen64plus_next_libretro_tvos.xcframework */,
 			);
 			name = Libretro;
 			path = ../Vendor/Libretro;
