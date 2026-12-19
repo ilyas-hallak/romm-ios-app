@@ -16,16 +16,20 @@ struct TVBIOSSettingsView: View {
 
     var body: some View {
         List {
-            if viewModel.isLoading && viewModel.sections.isEmpty {
-                ProgressView()
+            // Also covers the first frame before `.task` starts loading, so the
+            // page never opens without something to focus.
+            if viewModel.sections.isEmpty {
+                TVSettingsInfoRow { ProgressView() }
             }
 
             ForEach(viewModel.sections) { section in
                 Section {
                     if section.statuses.isEmpty {
-                        Text("No BIOS requirements configured.")
-                            .font(RommTypography.caption)
-                            .foregroundStyle(.secondary)
+                        TVSettingsInfoRow {
+                            Text("No BIOS requirements configured.")
+                                .font(RommTypography.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     } else {
                         ForEach(section.statuses) { status in
                             TVBIOSRow(status: status) {
@@ -40,9 +44,11 @@ struct TVBIOSSettingsView: View {
 
             if let errorMessage = viewModel.errorMessage {
                 Section {
-                    Text(errorMessage)
-                        .font(RommTypography.caption)
-                        .foregroundStyle(.secondary)
+                    TVSettingsInfoRow {
+                        Text(errorMessage)
+                            .font(RommTypography.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -55,13 +61,19 @@ private struct TVBIOSRow: View {
     let status: BIOSFileStatus
     let onDownload: () -> Void
 
+    private var isDownloadable: Bool {
+        !status.existsLocally && status.canDownload
+    }
+
+    // The whole row is the button, so it takes focus even when there is
+    // nothing to download.
     var body: some View {
-        HStack(spacing: RommSpacing.rowSpacing) {
-            statusIcon
-            TVSettingsRowLabel(title: status.requirement.fileName, value: statusText)
-            if !status.existsLocally && status.canDownload {
-                Button("Download", action: onDownload)
-                    .buttonStyle(.bordered)
+        Button {
+            if isDownloadable { onDownload() }
+        } label: {
+            HStack(spacing: RommSpacing.rowSpacing) {
+                statusIcon
+                TVSettingsRowLabel(title: status.requirement.fileName, value: statusText)
             }
         }
     }
@@ -84,7 +96,7 @@ private struct TVBIOSRow: View {
         case .missing:
             switch status.server {
             case .available(_, let size, _, _):
-                return "Missing · \(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .binary))"
+                return "Missing · \(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .binary)) · Download"
             case .missing:
                 return "Unavailable on server"
             case .unknown:

@@ -42,3 +42,14 @@ struct TVSettingsToggleRow: View {
         }
     }
 }
+
+/// Read-only row that still takes focus. A pushed page with nothing
+/// focusable leaves focus in the tab bar, where Menu quits the app instead
+/// of going back.
+struct TVSettingsInfoRow<Label: View>: View {
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        Button {} label: { label }
+    }
+}
