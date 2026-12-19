@@ -8,11 +8,14 @@ struct TVPairingViewModelTests {
     private func makeViewModel(
         deviceAuth: FakeDeviceAuthService = FakeDeviceAuthService(),
         setupRepository: RecordingSetupRepository = RecordingSetupRepository(),
+        heartbeatRepository: FakeHeartbeatRepository = FakeHeartbeatRepository(),
         sharedSignIn: FakeSharedSignInRepository = FakeSharedSignInRepository()
     ) -> (TVPairingViewModel, FakeDeviceAuthService, RecordingSetupRepository) {
         let viewModel = TVPairingViewModel(
             deviceAuthService: deviceAuth,
             setupRepository: setupRepository,
+            heartbeatRepository: heartbeatRepository,
+            saveSetupConfigurationUseCase: FakeSaveSetupConfigurationUseCase(),
             sharedSignInRepository: sharedSignIn,
             clientTokenService: ClientTokenAuthService(keychainService: FakeKeychainService())
         )
@@ -113,6 +116,88 @@ struct TVPairingViewModelTests {
         #expect(vm.phase == .enteringServerURL)
     }
 
+    @Test func pairingIsBlockedWithAClearMessageWhenTheServerIsTooOld() async {
+        let heartbeat = FakeHeartbeatRepository()
+        heartbeat.authCapabilitiesResult = HeartbeatRepository.AuthCapabilities(
+            classic: true,
+            clientTokens: false,
+            deviceFlow: false,
+            cloudflareBlocked: false,
+            unreachable: false
+        )
+        let (vm, deviceAuth, _) = makeViewModel(heartbeatRepository: heartbeat)
+        vm.serverURL = "https://old.example.com"
+
+        await vm.startPairing()
+
+        #expect(vm.phase == .failed(message: "This server doesn't support pairing (RomM 5.0 or newer is needed). "
+            + "Use \"Other sign-in options\" below to sign in with a username and password."))
+        #expect(deviceAuth.initCallCount == 0) // never reaches the raw pairing request
+    }
+
+    @Test func pairingIsBlockedWhenTheServerIsUnreachable() async {
+        let heartbeat = FakeHeartbeatRepository()
+        heartbeat.authCapabilitiesResult = HeartbeatRepository.AuthCapabilities(
+            classic: false,
+            clientTokens: false,
+            cloudflareBlocked: false,
+            unreachable: true
+        )
+        let (vm, deviceAuth, _) = makeViewModel(heartbeatRepository: heartbeat)
+        vm.serverURL = "https://gone.example.com"
+
+        await vm.startPairing()
+
+        #expect(vm.phase == .failed(message: "Server is unreachable. Check the address and try again."))
+        #expect(deviceAuth.initCallCount == 0)
+    }
+
+    @Test func normalizesABareServerAddressBeforePairing() async {
+        let (vm, deviceAuth, _) = makeViewModel()
+        deviceAuth.initResult = .success(makeInitResponse())
+        deviceAuth.pollResult = .never
+        vm.serverURL = "romm.example.com"
+
+        await vm.startPairing()
+
+        #expect(vm.serverURL == "https://romm.example.com")
+        vm.cancelPairing()
+    }
+
+    @Test func showOtherOptionsSwitchesToClassicLoginSeededWithTheTypedAddress() {
+        let (vm, _, _) = makeViewModel()
+        vm.serverURL = "https://romm.example.com"
+
+        vm.showOtherOptions()
+
+        #expect(vm.phase == .classicLogin)
+        #expect(vm.passwordLoginViewModel.serverURL == "https://romm.example.com")
+    }
+
+    @Test func dismissOtherOptionsGoesBackToTheAddressField() {
+        let (vm, _, _) = makeViewModel()
+        vm.showOtherOptions()
+
+        vm.dismissOtherOptions()
+
+        #expect(vm.phase == .enteringServerURL)
+    }
+
+    @Test func signingInWithPasswordNotifiesPairedJustLikeDevicePairing() async {
+        let (vm, _, _) = makeViewModel()
+        var pairedCallCount = 0
+        vm.onPaired = { pairedCallCount += 1 }
+        vm.showOtherOptions()
+        vm.passwordLoginViewModel.serverURL = "https://romm.example.com"
+        vm.passwordLoginViewModel.username = "ilyas"
+        vm.passwordLoginViewModel.password = "secret"
+
+        await vm.passwordLoginViewModel.signIn()
+
+        #expect(vm.phase == .paired)
+        #expect(pairedCallCount == 1)
+    }
+
     @Test func cannotStartPairingWithoutAServerAddress() {
         let (vm, _, _) = makeViewModel()
         vm.serverURL = "   "
@@ -201,9 +286,11 @@ private final class FakeDeviceAuthService: PDeviceAuthService {
 
     var initResult: Result<DeviceAuthInitResponse, Error> = .failure(DeviceAuthError.invalidURL)
     var pollResult: PollOutcome = .never
+    private(set) var initCallCount = 0
 
     func initPairing(serverURL: String, scopes: [String]) async throws -> DeviceAuthInitResponse {
-        try initResult.get()
+        initCallCount += 1
+        return try initResult.get()
     }
 
     func verificationURL(serverURL: String, init response: DeviceAuthInitResponse) -> URL? {

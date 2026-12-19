@@ -4,7 +4,9 @@
 //
 //  Whether this Apple TV is paired with a server, checked the same way
 //  `AppViewModel.checkInitialState()` does on the iPhone: a saved
-//  configuration plus a usable token.
+//  configuration plus a usable token, whether that came from pairing (a
+//  bound client token) or the username/password fallback (an OAuth2 token
+//  stored on the configuration itself).
 //
 
 import Foundation
@@ -52,7 +54,14 @@ final class TVSessionStore {
         setupRepository: PSetupRepository,
         clientTokenService: ClientTokenAuthService
     ) -> Bool {
-        guard setupRepository.getSetupConfiguration() != nil else { return false }
-        return setupRepository.getAuthMethod() == .clientToken && clientTokenService.getToken() != nil
+        guard let configuration = setupRepository.getSetupConfiguration() else { return false }
+        switch setupRepository.getAuthMethod() {
+        case .clientToken:
+            return clientTokenService.getToken() != nil
+        case .classic:
+            return configuration.token != nil
+        case .deviceFlow:
+            return false
+        }
     }
 }

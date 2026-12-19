@@ -16,6 +16,8 @@ enum TVPairingPhase: Equatable {
     case waitingForApproval(userCode: String, verificationURL: String)
     case failed(message: String)
     case paired
+    /// Username/password fallback, shown via "Other sign-in options".
+    case classicLogin
 }
 
 @Observable
@@ -34,8 +36,12 @@ final class TVPairingViewModel {
     /// Called once the token is stored, so the root view can switch to the library.
     var onPaired: () -> Void = {}
 
+    /// Username/password fallback, reached via "Other sign-in options".
+    let passwordLoginViewModel: TVPasswordLoginViewModel
+
     private let deviceAuthService: PDeviceAuthService
     private let setupRepository: PSetupRepository
+    private let heartbeatRepository: PHeartbeatRepository
     private let sharedSignInRepository: PSharedSignInRepository
     private let clientTokenService: ClientTokenAuthService
     private var pollTask: Task<Void, Never>?
@@ -47,13 +53,21 @@ final class TVPairingViewModel {
     init(
         deviceAuthService: PDeviceAuthService,
         setupRepository: PSetupRepository,
+        heartbeatRepository: PHeartbeatRepository,
+        saveSetupConfigurationUseCase: PSaveSetupConfigurationUseCase,
         sharedSignInRepository: PSharedSignInRepository? = nil,
         clientTokenService: ClientTokenAuthService? = nil
     ) {
         self.deviceAuthService = deviceAuthService
         self.setupRepository = setupRepository
+        self.heartbeatRepository = heartbeatRepository
         self.sharedSignInRepository = sharedSignInRepository ?? SharedSignInRepository()
         self.clientTokenService = clientTokenService ?? ClientTokenAuthService()
+        self.passwordLoginViewModel = TVPasswordLoginViewModel(
+            saveSetupConfigurationUseCase: saveSetupConfigurationUseCase,
+            setupRepository: setupRepository,
+            heartbeatRepository: heartbeatRepository
+        )
 
         // The value can arrive after launch, since iCloud delivers it
         // asynchronously rather than on a fixed schedule.
@@ -63,6 +77,12 @@ final class TVPairingViewModel {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkSharedSignIn() }
+        }
+
+        passwordLoginViewModel.onSignedIn = { [weak self] in
+            guard let self else { return }
+            self.phase = .paired
+            self.onPaired()
         }
     }
 
@@ -94,13 +114,23 @@ final class TVPairingViewModel {
     var isBusy: Bool {
         switch phase {
         case .starting, .waitingForApproval: return true
-        case .enteringServerURL, .failed, .paired: return false
+        case .enteringServerURL, .failed, .paired, .classicLogin: return false
         }
     }
 
     func startPairing() async {
         guard canStartPairing else { return }
+        serverURL = ServerURLNormalizer.normalize(serverURL)
         phase = .starting
+
+        // A heartbeat first, so an old server or one with pairing unsupported
+        // gets a clear message instead of a raw HTTP error from the pairing
+        // endpoint itself.
+        let capabilities = await heartbeatRepository.detectAuthCapabilities(serverURL: serverURL)
+        if let message = TVServerCapabilityMessage.blockingMessage(for: capabilities, method: .deviceFlow) {
+            phase = .failed(message: message)
+            return
+        }
 
         do {
             let info = try await deviceAuthService.initPairing(
@@ -118,6 +148,18 @@ final class TVPairingViewModel {
         } catch {
             phase = .failed(message: error.localizedDescription)
         }
+    }
+
+    /// Shows the username/password fallback, seeded with whatever address is
+    /// already typed in.
+    func showOtherOptions() {
+        passwordLoginViewModel.serverURL = serverURL
+        passwordLoginViewModel.errorMessage = nil
+        phase = .classicLogin
+    }
+
+    func dismissOtherOptions() {
+        phase = .enteringServerURL
     }
 
     private func poll(info: DeviceAuthInitResponse) async {

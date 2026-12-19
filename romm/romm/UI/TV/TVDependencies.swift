@@ -23,6 +23,8 @@ final class TVDependencies {
     let platformsRepository: PPlatformsRepository
     let romsRepository: PRomsRepository
     let deviceAuthService: PDeviceAuthService
+    let heartbeatRepository: PHeartbeatRepository
+    let saveSetupConfigurationUseCase: PSaveSetupConfigurationUseCase
     let sharedSignInRepository: PSharedSignInRepository
     let downloadQueueManager: DownloadQueueManager
     let experimentalN64Preference: PExperimentalN64Preference = UserDefaultsExperimentalN64PreferenceStore()
@@ -76,6 +78,8 @@ final class TVDependencies {
         self.platformsRepository = PlatformsRepository(apiClient: apiClient)
         self.romsRepository = RomsRepository(apiClient: apiClient, tokenProvider: tokenProvider)
         self.deviceAuthService = deviceAuthService
+        self.heartbeatRepository = HeartbeatRepository(apiClient: apiClient)
+        self.saveSetupConfigurationUseCase = SaveSetupConfigurationUseCase(setupRepository: setupRepository)
         self.sharedSignInRepository = sharedSignInRepository
         self.downloadQueueManager = DownloadQueueManager(apiClient: apiClient)
         self.localROMRepository = LocalROMRepository()
