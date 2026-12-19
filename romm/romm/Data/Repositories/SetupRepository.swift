@@ -378,23 +378,23 @@ class SetupRepository: PSetupRepository {
             case 401:
                 logger.error("Authentication failed - invalid credentials")
                 await connectionLogger.logAuthFailed("Invalid username or password")
-                throw SetupRepositoryError.invalidData
+                throw SetupRepositoryError.error(forTokenStatusCode: httpResponse.statusCode)
 
             case 403:
                 logger.error("Authentication failed - forbidden")
                 await connectionLogger.logAuthFailed("Access forbidden")
-                throw SetupRepositoryError.invalidData
+                throw SetupRepositoryError.error(forTokenStatusCode: httpResponse.statusCode)
 
             case 404:
                 logger.error("API endpoint not found")
                 await connectionLogger.log("API endpoint not found", type: .error, details: "Is this a RomM server?")
-                throw SetupRepositoryError.dataNotFound
+                throw SetupRepositoryError.error(forTokenStatusCode: httpResponse.statusCode)
 
             default:
                 logger.error("Token request failed with status: \(httpResponse.statusCode)")
                 let errorBody = String(data: data, encoding: .utf8) ?? "Unknown error"
                 await connectionLogger.log("Server error (\(httpResponse.statusCode))", type: .error, details: errorBody)
-                throw SetupRepositoryError.dataNotFound
+                throw SetupRepositoryError.error(forTokenStatusCode: httpResponse.statusCode)
             }
 
         } catch let error as URLError {
@@ -515,7 +515,8 @@ enum SetupRepositoryError: LocalizedError {
     case keychainError(OSStatus)
     case dataNotFound
     case invalidData
-    
+    case invalidCredentials
+
     var errorDescription: String? {
         switch self {
         case .keychainError(let status):
@@ -524,6 +525,24 @@ enum SetupRepositoryError: LocalizedError {
             return "Setup data not found"
         case .invalidData:
             return "Invalid setup data"
+        case .invalidCredentials:
+            return "Invalid username or password"
+        }
+    }
+
+    /// Maps a `/api/token` HTTP status to the error shown to the user. A 401
+    /// means the credentials were wrong, which is worth saying plainly instead
+    /// of the generic "invalid data" every other non-2xx status falls back to.
+    static func error(forTokenStatusCode statusCode: Int) -> SetupRepositoryError {
+        switch statusCode {
+        case 401:
+            return .invalidCredentials
+        case 403:
+            return .invalidData
+        case 404:
+            return .dataNotFound
+        default:
+            return .dataNotFound
         }
     }
 }
