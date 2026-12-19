@@ -16,6 +16,13 @@ final class FakeHeartbeatRepository: PHeartbeatRepository, @unchecked Sendable {
 
     var cachedVersion: String?
     var heartbeatResult: Result<Heartbeat, Error> = .success(Heartbeat(version: "4.8.0"))
+    var authCapabilitiesResult = HeartbeatRepository.AuthCapabilities(
+        classic: true,
+        clientTokens: true,
+        deviceFlow: true,
+        cloudflareBlocked: false,
+        unreachable: false
+    )
 
     func getHeartbeat() async throws -> Heartbeat { try heartbeatResult.get() }
     func getHeartbeat(from serverURL: String) async throws -> Heartbeat { try heartbeatResult.get() }
@@ -28,7 +35,7 @@ final class FakeHeartbeatRepository: PHeartbeatRepository, @unchecked Sendable {
     func shouldThrottleVersionCheck() -> Bool { false }
     func isVersionCompatible(_ version: String) -> Bool { true }
     func detectAuthCapabilities(serverURL: String) async -> HeartbeatRepository.AuthCapabilities {
-        HeartbeatRepository.AuthCapabilities(classic: true, clientTokens: true, cloudflareBlocked: false, unreachable: false)
+        authCapabilitiesResult
     }
 }
 

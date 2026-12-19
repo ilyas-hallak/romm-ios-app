@@ -34,6 +34,11 @@ struct TVPairingView: View {
                     failure(message: message)
                 case .paired:
                     EmptyView()
+                case .classicLogin:
+                    TVPasswordLoginView(
+                        viewModel: viewModel.passwordLoginViewModel,
+                        onBack: { viewModel.dismissOtherOptions() }
+                    )
                 }
             }
             .padding(80)
@@ -113,6 +118,14 @@ struct TVPairingView: View {
             if case .starting = viewModel.phase {
                 ProgressView()
             }
+
+            Button("Other sign-in options") {
+                viewModel.showOtherOptions()
+            }
+            .buttonStyle(.plain)
+            .font(RommTypography.body)
+            .foregroundStyle(.white.opacity(0.7))
+            .disabled(viewModel.isBusy)
         }
     }
 
@@ -160,13 +173,19 @@ struct TVPairingView: View {
                 .foregroundStyle(.white.opacity(0.7))
             Button("Try Again") { viewModel.retry() }
                 .buttonStyle(TVCoralButtonStyle())
+            Button("Other sign-in options") {
+                viewModel.showOtherOptions()
+            }
+            .buttonStyle(.plain)
+            .font(RommTypography.body)
+            .foregroundStyle(.white.opacity(0.7))
         }
     }
 }
 
 /// Coral-gradient primary button, the tvOS counterpart of the iPhone setup
 /// screen's filled button. Lifts and glows on focus, like a tvOS card.
-private struct TVCoralButtonStyle: ButtonStyle {
+struct TVCoralButtonStyle: ButtonStyle {
     @Environment(\.isFocused) private var isFocused
 
     func makeBody(configuration: Configuration) -> some View {

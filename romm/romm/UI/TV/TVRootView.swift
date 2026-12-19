@@ -100,6 +100,8 @@ struct TVRootView: View {
         let viewModel = TVPairingViewModel(
             deviceAuthService: dependencies.deviceAuthService,
             setupRepository: dependencies.setupRepository,
+            heartbeatRepository: dependencies.heartbeatRepository,
+            saveSetupConfigurationUseCase: dependencies.saveSetupConfigurationUseCase,
             sharedSignInRepository: dependencies.sharedSignInRepository
         )
         viewModel.onPaired = { session.refresh() }
