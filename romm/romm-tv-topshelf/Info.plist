@@ -11,5 +11,9 @@
 	</dict>
 	<key>RommAppGroup</key>
 	<string>$(ROMM_APP_GROUP)</string>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
 </dict>
 </plist>
