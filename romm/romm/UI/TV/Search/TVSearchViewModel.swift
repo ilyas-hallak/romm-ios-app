@@ -118,7 +118,9 @@ final class TVSearchViewModel {
             let roms = try await searchRomsUseCase.execute(query: query)
             guard !Task.isCancelled else { return }
             isOffline = false
-            results = applyPlatformVisibility(to: roms)
+            // Search is not grouped by meta id, so a ROM whose file is gone
+            // would sit next to the playable one under the same name.
+            results = applyPlatformVisibility(to: roms.filter(\.isPlayable))
             recentSearchesStore.record(query)
         } catch is CancellationError {
             return
