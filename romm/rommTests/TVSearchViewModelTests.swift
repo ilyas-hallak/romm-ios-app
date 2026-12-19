@@ -95,6 +95,23 @@ struct TVSearchViewModelTests {
         #expect(found)
     }
 
+    /// Search is not grouped, so a ROM whose file is gone sits next to the one
+    /// that can be played, under the same name (#358).
+    @Test func hidesResultsWhoseFileIsMissingOnTheServer() async {
+        let repository = FakeSearchRomsRepository()
+        repository.romsToReturn = [
+            makeRom(id: 6683, name: "Crash Bash", platformSlug: "psx", isPlayable: false),
+            makeRom(id: 12430, name: "Crash Bash", platformSlug: "psx")
+        ]
+        let viewModel = makeViewModel(repository: repository)
+
+        viewModel.search(query: "crash bash")
+        let found = await waitUntil(timeout: .seconds(1)) { !viewModel.results.isEmpty }
+
+        #expect(found)
+        #expect(viewModel.results.map(\.id) == [12430])
+    }
+
     @Test func fallsBackToDownloadedROMsWhenTheServerSearchFails() async {
         let repository = FakeSearchRomsRepository()
         repository.errorToThrow = URLError(.notConnectedToInternet)
@@ -168,8 +185,8 @@ struct TVSearchViewModelTests {
 
     // MARK: - Helpers
 
-    private func makeRom(id: Int, name: String, platformSlug: String) -> Rom {
-        Rom(id: id, name: name, platformId: 0, platformSlug: platformSlug)
+    private func makeRom(id: Int, name: String, platformSlug: String, isPlayable: Bool = true) -> Rom {
+        Rom(id: id, name: name, platformId: 0, isPlayable: isPlayable, platformSlug: platformSlug)
     }
 
     private func makeDownloadedROMFixture(id: Int, name: String, platformSlug: String) -> DownloadedROM {
