@@ -134,8 +134,11 @@ final class TVPlatformLibraryViewModel {
             offset: offset,
             orderBy: sortOption.orderBy,
             orderDir: sortOption.orderDir,
+            // Without `missing: false` meta id grouping can pick an entry whose
+            // file is gone as the face of a group and hide the one that plays.
             filters: RomFilters(
                 favourite: filterOptions.favouritesOnly ? true : nil,
+                missing: false,
                 lastPlayed: sortOption.requiresLastPlayedFilter ? true : nil
             )
         )

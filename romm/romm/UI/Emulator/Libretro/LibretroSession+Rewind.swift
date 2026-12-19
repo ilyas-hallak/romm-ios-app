@@ -1,5 +1,29 @@
 import Foundation
 
+/// The part of `LibretroFrontend` rewind drives, so its state handling can be
+/// tested without a running core.
+@MainActor
+protocol PRewindFrontend: AnyObject {
+    var onFrameDidRun: (() -> Void)? { get set }
+    var currentFPS: Double { get }
+    func saveStateData() -> Data?
+    func loadStateData(_ data: Data) -> Bool
+    func stepOnce()
+    func flushAudio()
+    func pause()
+    func resume()
+}
+
+extension LibretroFrontend: PRewindFrontend {}
+
+/// Paces backward playback, a `DisplayLinkDriver` outside of tests.
+protocol PRewindTicker: AnyObject {
+    func start()
+    func invalidate()
+}
+
+extension DisplayLinkDriver: PRewindTicker {}
+
 /// Drives PS1 rewind: captures a delta-compressed save state every few core
 /// frames into a byte-budgeted ring buffer (`LibretroRewindBuffer`), and while
 /// active pauses the normal run loop and steps backward through it at the
@@ -43,7 +67,8 @@ final class LibretroRewindController {
         let bufferRemainingFraction: Double
     }
 
-    private let frontend: LibretroFrontend
+    private let frontend: PRewindFrontend
+    private let makeTicker: (@escaping () -> Void) -> PRewindTicker
     private var buffer = LibretroRewindBuffer(maxBytes: LibretroRewindController.maxBufferBytes)
     /// Full bytes of the most recently captured checkpoint, needed both to
     /// delta-encode the next capture against and as the starting cursor for
@@ -52,7 +77,7 @@ final class LibretroRewindController {
     private var lastCapturedState: Data?
     private var frameCounter = 0
     private var rewindCursor: Data?
-    private var rewindDriver: DisplayLinkDriver?
+    private var rewindDriver: PRewindTicker?
     private(set) var isActive = false
     /// How many entries the buffer held when this hold started, the
     /// denominator for `RewindProgress.bufferRemainingFraction`.
@@ -63,8 +88,12 @@ final class LibretroRewindController {
     /// The combo fired but there is nothing captured yet to rewind to.
     var onNothingToRewind: (() -> Void)?
 
-    init(frontend: LibretroFrontend) {
+    init(
+        frontend: PRewindFrontend,
+        makeTicker: @escaping (@escaping () -> Void) -> PRewindTicker = { tick in DisplayLinkDriver { _ in tick() } }
+    ) {
         self.frontend = frontend
+        self.makeTicker = makeTicker
         frontend.onFrameDidRun = { [weak self] in self?.captureFrameIfDue() }
     }
 
@@ -108,7 +137,7 @@ final class LibretroRewindController {
             stepsPerformed = 0
             frontend.pause()
             onProgress?(RewindProgress(secondsRewound: 0, bufferRemainingFraction: 1))
-            let driver = DisplayLinkDriver { [weak self] _ in self?.step() }
+            let driver = makeTicker { [weak self] in self?.step() }
             rewindDriver = driver
             driver.start()
         } else {
@@ -149,6 +178,10 @@ final class LibretroRewindController {
         _ = frontend.loadStateData(previous)
         frontend.stepOnce()
         frontend.flushAudio()
+        // `stepOnce` runs the core's input poll, which can see Select+L2 let
+        // go and stop the rewind right there. Reporting progress after that
+        // would bring back the overlay the stop just hid.
+        guard isActive else { return }
         stepsPerformed += 1
         let seconds = Double(stepsPerformed * Self.captureIntervalFrames) / frontend.currentFPS
         let remaining = startingEntryCount > 0 ? Double(buffer.count) / Double(startingEntryCount) : 0

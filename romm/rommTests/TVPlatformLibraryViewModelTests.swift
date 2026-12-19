@@ -215,6 +215,26 @@ struct TVPlatformLibraryViewModelTests {
         #expect(repository.lastPlayedFilterRequests == [nil, true])
     }
 
+    /// With meta id grouping the server picks one ROM per group. Without this
+    /// filter it can pick an entry whose file is gone and hide the real one (#358).
+    @Test func everyPageAsksTheServerToLeaveOutRomsWithoutAFile() async throws {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 150
+        let viewModel = TVPlatformLibraryViewModel(
+            platform: makePlatform(),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+        let lastRom = try #require(viewModel.roms.last)
+
+        await viewModel.loadMoreIfNeeded(currentRom: lastRom)
+        await viewModel.updateSort(.rating)
+
+        #expect(repository.missingFilterRequests == [false, false, false])
+    }
+
     @Test func sortAndFilterChoicesArePersistedPerPlatform() async {
         let repository = FakePaginatedRomsRepository()
         repository.totalRoms = 10
@@ -416,6 +436,7 @@ private final class FakePaginatedRomsRepository: PRomsRepository, @unchecked Sen
     private(set) var orderDirRequests: [String?] = []
     private(set) var favouriteFilterRequests: [Bool?] = []
     private(set) var lastPlayedFilterRequests: [Bool?] = []
+    private(set) var missingFilterRequests: [Bool?] = []
 
     func getRomsWithFilters(
         platformId: Int?,
@@ -433,6 +454,7 @@ private final class FakePaginatedRomsRepository: PRomsRepository, @unchecked Sen
         orderDirRequests.append(orderDir)
         favouriteFilterRequests.append(filters.favourite)
         lastPlayedFilterRequests.append(filters.lastPlayed)
+        missingFilterRequests.append(filters.missing)
 
         if let gate {
             await gate.waitToBeOpened()

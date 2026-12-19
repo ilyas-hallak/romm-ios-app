@@ -82,8 +82,8 @@ struct TVHomeViewModelTests {
     @Test func recommendationsDropUnplayablePlatformsWhenTheSettingIsOn() async {
         let roms = FakeHomeRomsRepository()
         roms.recommendations = [
-            Recommendation(rom: Rom(id: 1, name: "Pokemon Red", platformId: 1, platformSlug: "gb"), seedRomName: nil),
-            Recommendation(rom: Rom(id: 2, name: "Gran Turismo 4", platformId: 2, platformSlug: "ps2"), seedRomName: nil)
+            Recommendation(rom: Rom(id: 1, name: "Pokemon Red", platformId: 1, isPlayable: true, platformSlug: "gb"), seedRomName: nil),
+            Recommendation(rom: Rom(id: 2, name: "Gran Turismo 4", platformId: 2, isPlayable: true, platformSlug: "ps2"), seedRomName: nil)
         ]
         let viewModel = makeViewModel(roms: roms, showOnlyPlayablePlatforms: true)
 
@@ -92,11 +92,33 @@ struct TVHomeViewModelTests {
         #expect(viewModel.recommendations.map(\.id) == [1])
     }
 
+    @Test func recentlyAddedAsksTheServerToLeaveOutRomsWithoutAFile() async {
+        let roms = FakeHomeRomsRepository()
+        let viewModel = makeViewModel(roms: roms)
+
+        await viewModel.load()
+
+        #expect(roms.missingFilterRequests == [false])
+    }
+
+    @Test func recommendationsDropRomsWhoseFileIsMissingOnTheServer() async {
+        let roms = FakeHomeRomsRepository()
+        roms.recommendations = [
+            Recommendation(rom: Rom(id: 1, name: "Crash Bash", platformId: 1, isPlayable: false, platformSlug: "psx"), seedRomName: nil),
+            Recommendation(rom: Rom(id: 2, name: "Crash Bash", platformId: 1, isPlayable: true, platformSlug: "psx"), seedRomName: nil)
+        ]
+        let viewModel = makeViewModel(roms: roms)
+
+        await viewModel.load()
+
+        #expect(viewModel.recommendations.map(\.id) == [2])
+    }
+
     @Test func bothShelvesKeepEveryTitleWhenTheSettingIsOff() async {
         let roms = FakeHomeRomsRepository()
         roms.recentlyAdded = [Rom(id: 2, name: "Gran Turismo 4", platformId: 2, platformSlug: "ps2")]
         roms.recommendations = [
-            Recommendation(rom: Rom(id: 3, name: "Gran Turismo 4", platformId: 2, platformSlug: "ps2"), seedRomName: nil)
+            Recommendation(rom: Rom(id: 3, name: "Gran Turismo 4", platformId: 2, isPlayable: true, platformSlug: "ps2"), seedRomName: nil)
         ]
         let viewModel = makeViewModel(roms: roms, showOnlyPlayablePlatforms: false)
 
@@ -129,6 +151,7 @@ private final class FakeHomeRomsRepository: PRomsRepository, @unchecked Sendable
     var recentlyAdded: [Rom] = []
     var recommendations: [Recommendation] = []
     var recommendationsErrorToThrow: Error?
+    private(set) var missingFilterRequests: [Bool?] = []
 
     func getRomsWithFilters(
         platformId: Int?,
@@ -141,7 +164,8 @@ private final class FakeHomeRomsRepository: PRomsRepository, @unchecked Sendable
         collectionId: Int?,
         filters: RomFilters
     ) async throws -> PaginatedRomsResponse {
-        PaginatedRomsResponse(roms: recentlyAdded, total: recentlyAdded.count, limit: limit, offset: offset)
+        missingFilterRequests.append(filters.missing)
+        return PaginatedRomsResponse(roms: recentlyAdded, total: recentlyAdded.count, limit: limit, offset: offset)
     }
 
     func getRoms(platformId: Int?, searchTerm: String?, limit: Int, offset: Int, char: String?, orderBy: String?, orderDir: String?, collectionId: Int?) async throws -> PaginatedRomsResponse {
