@@ -12,28 +12,21 @@ struct TVSavesStorageSettingsView: View {
     @State private var storageNotice = "Calculating…"
 
     var body: some View {
-        List {
-            Section {
+        TVSettingsPage(title: "Saves & Storage") {
+            TVSettingsSection {
                 TVSettingsToggleRow(title: "Cloud Save Sync", isOn: $cloudSyncSettings.isEnabled)
             }
 
-            Section {
-                NavigationLink {
-                    TVImageCacheSettingsView()
-                } label: {
-                    TVSettingsRowLabel(title: "Image Cache")
-                }
+            TVSettingsSection(footer: "Space used by downloaded ROMs on this Apple TV.") {
+                TVSettingsInfoRow(title: "Downloads", value: storageNotice)
             }
 
-            Section {
-                TVSettingsRowLabel(title: "Downloads", value: storageNotice)
-            } footer: {
-                Text("Space used by downloaded ROMs on this Apple TV.")
-                    .font(RommTypography.caption)
-                    .foregroundStyle(.secondary)
+            TVSettingsSection {
+                TVSettingsLinkRow(title: "Image Cache") {
+                    TVImageCacheSettingsView()
+                }
             }
         }
-        .background(RommColors.background)
         .onAppear { refreshStorageNotice() }
     }
 

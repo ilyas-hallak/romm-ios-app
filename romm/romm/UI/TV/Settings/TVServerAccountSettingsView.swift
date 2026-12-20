@@ -12,21 +12,18 @@ struct TVServerAccountSettingsView: View {
     @State private var showConfirmation = false
 
     var body: some View {
-        List {
-            Section {
-                TVSettingsRowLabel(title: "Server", value: serverURL ?? "Not set")
-                TVSettingsRowLabel(title: "User", value: username ?? "-")
+        TVSettingsPage(title: "Server & Account") {
+            TVSettingsSection {
+                TVSettingsInfoRow(title: "Server", value: serverURL ?? "Not set")
+                TVSettingsInfoRow(title: "User", value: username ?? "-")
             }
 
-            Section {
-                Button(role: .destructive) {
+            TVSettingsSection {
+                TVSettingsDestructiveRow(title: "Sign Out") {
                     showConfirmation = true
-                } label: {
-                    TVSettingsRowLabel(title: "Sign Out", isDestructive: true)
                 }
             }
         }
-        .background(RommColors.background)
         .confirmationDialog(
             "Sign out of this RomM server?",
             isPresented: $showConfirmation,

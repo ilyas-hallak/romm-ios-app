@@ -36,68 +36,58 @@ struct TVSettingsView: View {
     }
 
     var body: some View {
-        List {
-            NavigationLink {
-                TVControllerSettingsView(
-                    controllerProfilePreference: controllerProfilePreference,
-                    analogSticksPreference: dependencies.analogSticksPreference,
-                    rumblePreference: dependencies.rumblePreference
-                )
-            } label: {
-                TVSettingsRowLabel(title: "Controller", value: controllerProfile.title)
-            }
-
-            NavigationLink {
-                TVDisplayLibrarySettingsView(
-                    platformVisibilityPreference: platformVisibilityPreference,
-                    rewindPreference: dependencies.rewindPreference,
-                    experimentalN64Preference: dependencies.experimentalN64Preference
-                )
-            } label: {
-                TVSettingsRowLabel(
+        TVSettingsPage(title: "Settings") {
+            TVSettingsSection {
+                TVSettingsLinkRow(title: "Controller", value: controllerProfile.title) {
+                    TVControllerSettingsView(
+                        controllerProfilePreference: controllerProfilePreference,
+                        analogSticksPreference: dependencies.analogSticksPreference,
+                        rumblePreference: dependencies.rumblePreference
+                    )
+                }
+                TVSettingsLinkRow(
                     title: "Display & Library",
                     value: showOnlyPlayablePlatforms ? "Playable Only" : "All Platforms"
-                )
+                ) {
+                    TVDisplayLibrarySettingsView(
+                        platformVisibilityPreference: platformVisibilityPreference,
+                        rewindPreference: dependencies.rewindPreference,
+                        experimentalN64Preference: dependencies.experimentalN64Preference
+                    )
+                }
+                TVSettingsLinkRow(title: "BIOS") {
+                    TVBIOSSettingsView(
+                        useCase: dependencies.biosSync,
+                        availability: dependencies.platformCores.availability
+                    )
+                }
             }
 
-            NavigationLink {
-                TVSavesStorageSettingsView(
-                    localROMRepository: dependencies.localROMRepository,
-                    localDeviceManager: dependencies.localDeviceManager
-                )
-            } label: {
-                TVSettingsRowLabel(title: "Saves & Storage", value: cloudSyncSettings.isEnabled ? "Sync On" : "Sync Off")
+            TVSettingsSection {
+                TVSettingsLinkRow(title: "Saves & Storage", value: cloudSyncSettings.isEnabled ? "Sync On" : "Sync Off") {
+                    TVSavesStorageSettingsView(
+                        localROMRepository: dependencies.localROMRepository,
+                        localDeviceManager: dependencies.localDeviceManager
+                    )
+                }
             }
 
-            NavigationLink {
-                TVBIOSSettingsView(
-                    useCase: dependencies.biosSync,
-                    availability: dependencies.platformCores.availability
-                )
-            } label: {
-                TVSettingsRowLabel(title: "BIOS")
-            }
-
-            NavigationLink {
-                TVServerAccountSettingsView(
-                    serverURL: setupConfiguration?.serverURL,
-                    username: setupConfiguration?.username,
-                    onLogOut: onLogOut
-                )
-            } label: {
-                TVSettingsRowLabel(title: "Server & Account", value: setupConfiguration?.username)
-            }
-
-            NavigationLink {
-                TVAboutView(
-                    serverURL: setupConfiguration?.serverURL,
-                    apiClient: dependencies.apiClient
-                )
-            } label: {
-                TVSettingsRowLabel(title: "About")
+            TVSettingsSection {
+                TVSettingsLinkRow(title: "Server & Account", value: setupConfiguration?.username) {
+                    TVServerAccountSettingsView(
+                        serverURL: setupConfiguration?.serverURL,
+                        username: setupConfiguration?.username,
+                        onLogOut: onLogOut
+                    )
+                }
+                TVSettingsLinkRow(title: "About") {
+                    TVAboutView(
+                        serverURL: setupConfiguration?.serverURL,
+                        apiClient: dependencies.apiClient
+                    )
+                }
             }
         }
-        .background(RommColors.background)
         .onAppear {
             // Refreshes the trailing values after a pushed screen changed a
             // preference, since these stores aren't observable.
