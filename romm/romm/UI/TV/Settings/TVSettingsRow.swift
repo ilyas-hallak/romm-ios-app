@@ -98,11 +98,20 @@ struct TVSettingsRowStyle: ButtonStyle {
             .padding(.horizontal, TVSettingsLayout.rowPaddingHorizontal)
             .padding(.vertical, TVSettingsLayout.rowPaddingVertical)
             .frame(maxWidth: .infinity, minHeight: TVSettingsLayout.rowMinHeight, alignment: .leading)
-            .background(background, in: RoundedRectangle(cornerRadius: TVSettingsLayout.rowCornerRadius))
-            .scaleEffect(isFocused && role != .info ? TVSettingsLayout.focusScale : 1)
-            .shadow(color: .black.opacity(isFocused && role != .info ? 0.35 : 0), radius: 12, y: 6)
+            // Only the pill grows on focus, so the text stays in line with
+            // the rows above and below.
+            .background {
+                RoundedRectangle(cornerRadius: TVSettingsLayout.rowCornerRadius)
+                    .fill(background)
+                    .scaleEffect(isLifted ? TVSettingsLayout.focusScale : 1)
+                    .shadow(color: .black.opacity(isLifted ? 0.35 : 0), radius: 12, y: 6)
+            }
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
             .animation(.easeOut(duration: 0.15), value: isFocused)
+    }
+
+    private var isLifted: Bool {
+        isFocused && role != .info
     }
 
     private var foreground: Color {

@@ -19,6 +19,9 @@ struct TVSavesStorageSettingsView: View {
 
             TVSettingsSection(footer: "Space used by downloaded ROMs on this Apple TV.") {
                 TVSettingsInfoRow(title: "Downloads", value: storageNotice)
+            }
+
+            TVSettingsSection {
                 TVSettingsLinkRow(title: "Image Cache") {
                     TVImageCacheSettingsView()
                 }
