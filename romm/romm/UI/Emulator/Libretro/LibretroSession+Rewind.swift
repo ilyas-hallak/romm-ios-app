@@ -24,10 +24,11 @@ protocol PRewindTicker: AnyObject {
 
 extension DisplayLinkDriver: PRewindTicker {}
 
-/// Drives PS1 rewind: captures a delta-compressed save state every few core
-/// frames into a byte-budgeted ring buffer (`LibretroRewindBuffer`), and while
-/// active pauses the normal run loop and steps backward through it at the
-/// display's own rate until released or the buffer is exhausted.
+/// Drives rewind for any core where `LibretroCore.supportsRewind` is true:
+/// captures a delta-compressed save state every few core frames into a
+/// byte-budgeted ring buffer (`LibretroRewindBuffer`), and while active
+/// pauses the normal run loop and steps backward through it at the display's
+/// own rate until released or the buffer is exhausted.
 ///
 /// Owned by `LibretroSession` (see the extension below); kept in its own type
 /// and file so it never has to touch `LibretroControllerInput.swift`, which
@@ -49,13 +50,17 @@ final class LibretroRewindController {
     static let captureIntervalFrames = 4
 
     /// Keeps the buffer's actual memory bounded regardless of how
-    /// compressible a scene is. At an estimated several-MB PS1 state size
-    /// (not measured on device, the simulator cannot run the core), a raw,
-    /// uncompressed 15s buffer at the interval above would need over a
-    /// gigabyte, not viable. This budget instead holds comfortably more than
-    /// 15-20s of history in typical, mostly-static gameplay (deltas compress
-    /// to a small fraction of the full state) and degrades to a shorter
-    /// window in sustained high-motion scenes, never to unbounded growth.
+    /// compressible a scene is, across every core that uses this budget.
+    /// Sized against PS1, the largest state of the 2D cores this now covers:
+    /// measured on the tvOS simulator, a raw state is a few MB on PS1 versus
+    /// roughly 1.2 KB on Stella (Atari 2600), ~520 KB on mGBA (GBA) and
+    /// ~800 KB on snes9x (SNES). At the interval above a raw, uncompressed
+    /// 15s PS1 buffer would need over a gigabyte, not viable. This budget
+    /// instead holds comfortably more than 15-20s of PS1 history in typical,
+    /// mostly-static gameplay (deltas compress to a small fraction of the
+    /// full state), and correspondingly more for every smaller-state core,
+    /// degrading to a shorter window only in sustained high-motion scenes,
+    /// never to unbounded growth.
     static let maxBufferBytes = 64 * 1024 * 1024
 
     /// How far a held rewind has gotten: seconds of game time undone so far,

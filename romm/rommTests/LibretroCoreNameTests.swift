@@ -34,6 +34,35 @@ struct LibretroCoreNameTests {
     }
 }
 
+struct LibretroCoreSupportsRewindTests {
+    @Test(arguments: [
+        LibretroCore.pcsxRearmed,
+        .beetlePCEFast,
+        .genesisPlusGX,
+        .gambatte,
+        .fceumm,
+        .snes9x,
+        .mgba,
+        .mednafenNGP,
+        .mednafenWSwan,
+        .stella,
+        .prosystem,
+        .handy,
+    ])
+    func everyOtherCoreSupportsRewind(core: LibretroCore) {
+        #expect(core.supportsRewind)
+    }
+
+    @Test(arguments: [
+        LibretroCore.ppsspp,
+        .flycast,
+        .mupen64plusNext,
+    ])
+    func ppssppFlycastAndN64DoNotSupportRewind(core: LibretroCore) {
+        #expect(!core.supportsRewind)
+    }
+}
+
 struct PlatformSlugToLibretroCoreTVOnlyTests {
     @Test(arguments: [
         ("gb", LibretroCore.gambatte),
