@@ -83,16 +83,19 @@ enum LibretroCore: String, Codable, Sendable {
 
     /// Whether this core can run the rewind buffer (see
     /// `LibretroSession+Rewind.swift`). True for every 2D core, including
-    /// PS1 where rewind first shipped; false for the three where it doesn't
-    /// fit: PPSSPP (PSP states are large and the core is already the
-    /// heaviest to run), Flycast (Dreamcast, same reasons plus GPU state)
-    /// and Mupen64Plus-Next (N64, large dynarec state).
+    /// PS1 where rewind first shipped; false for PPSSPP (PSP states are
+    /// large and the core is already the heaviest to run), Flycast
+    /// (Dreamcast, same reasons plus GPU state) and Mupen64Plus-Next (N64,
+    /// large dynarec state). No `default:` here on purpose: a future core
+    /// with a large state (another 3D system, say) must not get rewind for
+    /// free just by being added, the compiler should force a decision.
     var supportsRewind: Bool {
         switch self {
+        case .pcsxRearmed, .beetlePCEFast, .genesisPlusGX, .gambatte, .fceumm,
+             .snes9x, .mgba, .mednafenNGP, .mednafenWSwan, .stella, .prosystem, .handy:
+            return true
         case .ppsspp, .flycast, .mupen64plusNext:
             return false
-        default:
-            return true
         }
     }
 
