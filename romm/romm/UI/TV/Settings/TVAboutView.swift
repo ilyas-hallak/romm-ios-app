@@ -19,44 +19,28 @@ struct TVAboutView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: RommSpacing.settingsSectionSpacing) {
-                VStack(alignment: .leading, spacing: RommSpacing.settingsGroupSpacing) {
-                    Text("App")
-                        .font(RommTypography.headline)
-                    Text("Version \(appVersion) (\(buildNumber))")
-                        .font(RommTypography.body)
-                        .foregroundStyle(.secondary)
-                }
+        TVSettingsPage(title: "About") {
+            TVSettingsSection {
+                TVSettingsInfoRow(title: "Version", value: "\(appVersion) (\(buildNumber))")
+            }
 
-                VStack(alignment: .leading, spacing: RommSpacing.settingsGroupSpacing) {
-                    Text("Server")
-                        .font(RommTypography.headline)
-                    Text(serverURL ?? "Not set")
-                        .font(RommTypography.body)
-                        .foregroundStyle(.secondary)
-                    Text(serverVersion ?? "Checking version…")
-                        .font(RommTypography.body)
-                        .foregroundStyle(.secondary)
-                }
+            TVSettingsSection(header: "Server") {
+                TVSettingsInfoRow(title: "Address", value: serverURL ?? "Not set")
+                TVSettingsInfoRow(title: "Version", value: serverVersion ?? "Checking…")
+            }
 
-                NavigationLink {
+            TVSettingsSection {
+                TVSettingsLinkRow(title: "Licenses") {
                     TVLicensesView()
-                } label: {
-                    TVSettingsRowLabel(title: "Licenses")
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .padding(.horizontal, RommSpacing.screenMarginHorizontal)
-            .padding(.vertical, RommSpacing.screenMarginVertical)
         }
-        .background(RommColors.background)
         .task {
             guard let heartbeat = try? await apiClient.getHeartbeat() else {
-                serverVersion = "Version unavailable"
+                serverVersion = "Unavailable"
                 return
             }
-            serverVersion = "Version \(heartbeat.SYSTEM.VERSION)"
+            serverVersion = heartbeat.SYSTEM.VERSION
         }
     }
 }

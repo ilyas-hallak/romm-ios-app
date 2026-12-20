@@ -27,35 +27,34 @@ struct TVDisplayLibrarySettingsView: View {
     }
 
     var body: some View {
-        List {
-            Section {
+        TVSettingsPage(title: "Display & Library") {
+            TVSettingsSection {
                 TVSettingsToggleRow(title: "Show only platforms that play on Apple TV", isOn: $showOnlyPlayablePlatforms)
                     .onChange(of: showOnlyPlayablePlatforms) { _, newValue in
                         platformVisibilityPreference.showOnlyPlayablePlatforms = newValue
                     }
             }
 
-            Section {
+            TVSettingsSection(
+                footer: "Hold the rewind button to step back through the last few seconds of play. Off frees the memory it buffers."
+            ) {
                 TVSettingsToggleRow(title: "Rewind (PS1)", isOn: $rewindEnabled)
                     .onChange(of: rewindEnabled) { _, newValue in
                         rewindPreference.isEnabled = newValue
                     }
-            } footer: {
-                Text("Hold the rewind button to step back through the last few seconds of play. Off frees the memory it buffers.")
             }
 
-            Section {
+            TVSettingsSection(
+                footer: "Plays Nintendo 64 games on Apple TV. Some games may run slowly or show graphics glitches."
+            ) {
                 TVSettingsToggleRow(title: "N64 (Experimental)", isOn: $n64Enabled)
                     .onChange(of: n64Enabled) { _, newValue in
                         experimentalN64Preference.isEnabled = newValue
                     }
-            } footer: {
-                Text("Plays Nintendo 64 games on Apple TV. Some games may run slowly or show graphics glitches.")
             }
 
             // A future global PS1 resolution default (enhanced vs native) hooks in
             // here as its own section, once it exists alongside the per-ROM toggle.
         }
-        .background(RommColors.background)
     }
 }

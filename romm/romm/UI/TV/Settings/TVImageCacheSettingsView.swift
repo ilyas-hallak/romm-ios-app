@@ -11,24 +11,17 @@ struct TVImageCacheSettingsView: View {
     @State private var showingClearConfirmation = false
 
     var body: some View {
-        List {
-            Section {
-                TVSettingsRowLabel(title: "Disk Cache", value: cacheStatistics.formattedDiskUsage)
-            } footer: {
-                Text("\(cacheStatistics.diskPercentage)% used")
-                    .font(RommTypography.caption)
-                    .foregroundStyle(.secondary)
+        TVSettingsPage(title: "Image Cache") {
+            TVSettingsSection(footer: "\(cacheStatistics.diskPercentage)% used") {
+                TVSettingsInfoRow(title: "Disk Cache", value: cacheStatistics.formattedDiskUsage)
             }
 
-            Section {
-                Button(role: .destructive) {
+            TVSettingsSection {
+                TVSettingsDestructiveRow(title: "Clear Cache") {
                     showingClearConfirmation = true
-                } label: {
-                    TVSettingsRowLabel(title: "Clear Cache", isDestructive: true)
                 }
             }
         }
-        .background(RommColors.background)
         .onAppear { refreshStatistics() }
         .confirmationDialog(
             "Clear all cached images?",

@@ -15,21 +15,19 @@ struct TVBIOSSettingsView: View {
     }
 
     var body: some View {
-        List {
+        TVSettingsPage(title: "BIOS") {
             // Also covers the first frame before `.task` starts loading, so the
             // page never opens without something to focus.
             if viewModel.sections.isEmpty {
-                TVSettingsInfoRow { ProgressView() }
+                TVSettingsSection {
+                    TVSettingsInfoRow { ProgressView() }
+                }
             }
 
             ForEach(viewModel.sections) { section in
-                Section {
+                TVSettingsSection(header: section.core.displayName) {
                     if section.statuses.isEmpty {
-                        TVSettingsInfoRow {
-                            Text("No BIOS requirements configured.")
-                                .font(RommTypography.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                        TVSettingsInfoRow(title: "No BIOS requirements configured.")
                     } else {
                         ForEach(section.statuses) { status in
                             TVBIOSRow(status: status) {
@@ -37,22 +35,15 @@ struct TVBIOSSettingsView: View {
                             }
                         }
                     }
-                } header: {
-                    Text(section.core.displayName)
                 }
             }
 
             if let errorMessage = viewModel.errorMessage {
-                Section {
-                    TVSettingsInfoRow {
-                        Text(errorMessage)
-                            .font(RommTypography.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                TVSettingsSection {
+                    TVSettingsInfoRow(title: errorMessage)
                 }
             }
         }
-        .background(RommColors.background)
         .task { await viewModel.refresh() }
     }
 }
@@ -76,6 +67,7 @@ private struct TVBIOSRow: View {
                 TVSettingsRowLabel(title: status.requirement.fileName, value: statusText)
             }
         }
+        .buttonStyle(TVSettingsRowStyle(role: isDownloadable ? .standard : .info))
     }
 
     @ViewBuilder private var statusIcon: some View {

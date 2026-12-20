@@ -39,17 +39,17 @@ struct TVControllerSettingsView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                Menu {
-                    Picker("Controller Profile", selection: $controllerProfile) {
-                        ForEach(ControllerProfile.allCases) { profile in
-                            Text(profile.title).tag(profile)
-                        }
-                    }
-                } label: {
-                    TVSettingsRowLabel(title: "Controller Profile", value: controllerProfile.title)
-                }
+        TVSettingsPage(title: "Controller") {
+            // tvOS reads the pad itself outside a game.
+            TVSettingsSection(
+                footer: "Automatic picks the layout from the connected controller, the swap flips A/B and X/Y on top. Only affects games, menus use the system layout"
+            ) {
+                TVSettingsPickerRow(
+                    title: "Controller Profile",
+                    options: ControllerProfile.allCases,
+                    selection: $controllerProfile,
+                    optionTitle: \.title
+                )
                 .onChange(of: controllerProfile) { _, newValue in
                     controllerProfilePreference.profile = newValue
                 }
@@ -58,14 +58,15 @@ struct TVControllerSettingsView: View {
                     .onChange(of: swapFaceButtons) { _, newValue in
                         controllerProfilePreference.isSwapped = newValue
                     }
-            } footer: {
-                // tvOS reads the pad itself outside a game.
-                Text("Automatic picks the layout from the connected controller, the swap flips A/B and X/Y on top. Only affects games, menus use the system layout")
-                    .font(RommTypography.caption)
-                    .foregroundStyle(.secondary)
             }
 
-            Section {
+            // A running session already picks the analog switch up live
+            // (see `TVPauseMenuView`); this screen is reached from outside
+            // a game, so both toggles only take effect on the next start.
+            TVSettingsSection(
+                header: "DualShock (PlayStation)",
+                footer: "Lets PlayStation games use both analog sticks and controller rumble. Applies on next start, or right away from the in-game Settings menu for analog sticks"
+            ) {
                 TVSettingsToggleRow(title: "Analog Sticks", isOn: $analogSticksEnabled)
                     .onChange(of: analogSticksEnabled) { _, newValue in
                         analogSticksPreference.isEnabled = newValue
@@ -74,43 +75,27 @@ struct TVControllerSettingsView: View {
                     .onChange(of: rumbleEnabled) { _, newValue in
                         rumblePreference.isEnabled = newValue
                     }
-                Menu {
-                    Picker("Rumble Intensity", selection: $rumbleIntensity) {
-                        ForEach(RumbleIntensity.allCases) { intensity in
-                            Text(intensity.displayName).tag(intensity)
-                        }
-                    }
-                } label: {
-                    TVSettingsRowLabel(title: "Rumble Intensity", value: rumbleIntensity.displayName)
-                }
+                TVSettingsPickerRow(
+                    title: "Rumble Intensity",
+                    options: RumbleIntensity.allCases,
+                    selection: $rumbleIntensity,
+                    optionTitle: \.displayName
+                )
                 .disabled(!rumbleEnabled)
                 .onChange(of: rumbleIntensity) { _, newValue in
                     rumblePreference.intensity = newValue
                 }
-            } header: {
-                Text("DualShock (PlayStation)")
-            } footer: {
-                // A running session already picks the analog switch up live
-                // (see `TVPauseMenuView`); this screen is reached from outside
-                // a game, so both toggles only take effect on the next start.
-                Text("Lets PlayStation games use both analog sticks and controller rumble. Applies on next start, or right away from the in-game Settings menu for analog sticks")
-                    .font(RommTypography.caption)
-                    .foregroundStyle(.secondary)
             }
 
-            Section {
+            TVSettingsSection(
+                header: "In-Game Hotkeys",
+                footer: "Hold Select and press the other button. A short Select press on its own still reaches the game"
+            ) {
                 ForEach(TVHotkeyReference.rows(for: layout).dropLast()) { row in
-                    TVSettingsRowLabel(title: row.combo, value: row.title)
+                    TVSettingsInfoRow(title: row.combo, value: row.title)
                 }
-            } header: {
-                Text("In-Game Hotkeys")
-            } footer: {
-                Text("Hold Select and press the other button. A short Select press on its own still reaches the game")
-                    .font(RommTypography.caption)
-                    .foregroundStyle(.secondary)
             }
         }
-        .background(RommColors.background)
         .onAppear { connectedLayout = Self.detectConnectedLayout() }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
             connectedLayout = Self.detectConnectedLayout()
