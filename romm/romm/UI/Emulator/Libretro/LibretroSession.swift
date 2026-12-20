@@ -452,10 +452,7 @@ final class LibretroSession: NSObject {
                 self?.controllerInputs.forEach { $0.pollPad() }
             }
 
-            // Rewind ships for PS1 only; the architecture carries over to
-            // other cores later without changes here (see
-            // `LibretroSession+Rewind.swift`).
-            if core == .pcsxRearmed, rewindPreference?.isEnabled ?? true {
+            if core.supportsRewind, rewindPreference?.isEnabled ?? true {
                 let controller = LibretroRewindController(frontend: frontend)
                 controller.onProgress = { [weak self] progress in self?.onRewindProgress?(progress) }
                 controller.onNothingToRewind = { [weak self] in self?.onHotkeyFeedback?(.rewindUnavailable) }

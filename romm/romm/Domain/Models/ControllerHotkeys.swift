@@ -19,7 +19,8 @@ protocol PControllerHotkeyActions: AnyObject {
     func quickSave()
     func quickLoad()
     func setFastForwarding(_ active: Bool)
-    /// A no-op when rewind is off in settings or the core isn't PS1: the
-    /// combo detector doesn't need to check either itself.
+    /// A no-op when rewind is off in settings or the core doesn't support it
+    /// (`LibretroCore.supportsRewind`): the combo detector doesn't need to
+    /// check either itself.
     func setRewinding(_ active: Bool)
 }

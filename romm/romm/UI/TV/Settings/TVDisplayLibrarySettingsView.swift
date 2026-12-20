@@ -38,7 +38,7 @@ struct TVDisplayLibrarySettingsView: View {
             TVSettingsSection(
                 footer: "Hold the rewind button to step back through the last few seconds of play. Off frees the memory it buffers."
             ) {
-                TVSettingsToggleRow(title: "Rewind (PS1)", isOn: $rewindEnabled)
+                TVSettingsToggleRow(title: "Rewind", isOn: $rewindEnabled)
                     .onChange(of: rewindEnabled) { _, newValue in
                         rewindPreference.isEnabled = newValue
                     }
