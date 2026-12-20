@@ -9,6 +9,10 @@
 import SwiftUI
 
 struct TVSettingsRowLabel: View {
+    // Propagates from the enclosing Button/NavigationLink without a
+    // .focusable() of our own, same as TVGameDataRow and TVGameCard.
+    @Environment(\.isFocused) private var isFocused
+
     let title: String
     var value: String? = nil
     var isDestructive: Bool = false
@@ -17,7 +21,11 @@ struct TVSettingsRowLabel: View {
         HStack {
             Text(title)
                 .font(RommTypography.body)
-                .foregroundStyle(isDestructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+                // Red reads as destructive on the dark background, but on
+                // the white focus pill it loses almost all contrast. The
+                // focused state falls back to black, same as every other
+                // row's text does there.
+                .foregroundStyle(destructiveTextColor)
             Spacer()
             if let value {
                 Text(value)
@@ -25,6 +33,11 @@ struct TVSettingsRowLabel: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private var destructiveTextColor: AnyShapeStyle {
+        guard isDestructive else { return AnyShapeStyle(.primary) }
+        return isFocused ? AnyShapeStyle(.black) : AnyShapeStyle(.red)
     }
 }
 
