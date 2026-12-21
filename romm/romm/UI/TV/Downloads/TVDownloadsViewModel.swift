@@ -44,6 +44,7 @@ final class TVDownloadsViewModel {
     private let gameReadyCoordinator: TVGameReadyCoordinator
     private let toggleRomFavoriteUseCase: ToggleRomFavoriteUseCase
     private let favoriteStatusStore: TVFavoriteStatusStore
+    private let gameDataLoader: TVGameDataLoader
 
     @ObservationIgnored private var playTask: Task<Void, Never>?
 
@@ -55,7 +56,8 @@ final class TVDownloadsViewModel {
         gameReadyCoordinator: TVGameReadyCoordinator,
         toggleRomFavoriteUseCase: ToggleRomFavoriteUseCase,
         favoriteStatusStore: TVFavoriteStatusStore,
-        getLastSyncUseCase: PGetLastSyncUseCase
+        getLastSyncUseCase: PGetLastSyncUseCase,
+        gameDataLoader: TVGameDataLoader
     ) {
         self.localROMRepository = localROMRepository
         self.downloadQueueManager = downloadQueueManager
@@ -65,6 +67,7 @@ final class TVDownloadsViewModel {
         self.toggleRomFavoriteUseCase = toggleRomFavoriteUseCase
         self.favoriteStatusStore = favoriteStatusStore
         self.getLastSyncUseCase = getLastSyncUseCase
+        self.gameDataLoader = gameDataLoader
     }
 
     func isFavourite(_ rom: DownloadedROM) -> Bool {
@@ -148,7 +151,26 @@ final class TVDownloadsViewModel {
         downloadedROMs.removeAll { $0.id == rom.id }
     }
 
+    /// The newest local save state for `rom`, if any, for the card dialog's
+    /// "Continue" choice. Local-only on purpose: the ROM is already on this
+    /// device, so there is no need to ask the server before showing the
+    /// dialog.
+    func latestLocalState(for rom: DownloadedROM) -> TVStateEntry? {
+        gameDataLoader.localStatesOnly(romId: rom.id).first
+    }
+
+    /// The card dialog's primary action: "Play" normally, or resumes the
+    /// newest local save state when one exists, the same choice the detail
+    /// screen's hero makes between its Play and Continue buttons.
+    func playOrContinue(_ downloadedROM: DownloadedROM) {
+        play(downloadedROM, resumeSlot: latestLocalState(for: downloadedROM)?.slot)
+    }
+
     func play(_ downloadedROM: DownloadedROM) {
+        play(downloadedROM, resumeSlot: nil)
+    }
+
+    private func play(_ downloadedROM: DownloadedROM, resumeSlot: Int?) {
         errorMessage = nil
         redownloadingROM = downloadedROM
         let rom = downloadedROM.toRom()
@@ -159,7 +181,7 @@ final class TVDownloadsViewModel {
             switch await self.gameReadyCoordinator.makeReady(rom: rom) {
             case .ready:
                 self.redownloadingROM = nil
-                await self.startPlayback(rom: rom)
+                await self.startPlayback(rom: rom, resumeSlot: resumeSlot)
                 // The redownload may have changed the ROM's files on disk.
                 await self.load()
             case .failed:
@@ -176,9 +198,9 @@ final class TVDownloadsViewModel {
         activePlayback = nil
     }
 
-    private func startPlayback(rom: Rom) async {
+    private func startPlayback(rom: Rom, resumeSlot: Int?) async {
         do {
-            activePlayback = try await playbackHandler.makePlayback(rom: rom)
+            activePlayback = try await playbackHandler.makePlayback(rom: rom, resumeSlot: resumeSlot)
         } catch {
             errorMessage = error.localizedDescription
         }

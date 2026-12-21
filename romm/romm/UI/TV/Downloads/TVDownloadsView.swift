@@ -10,12 +10,16 @@ import SwiftUI
 
 struct TVDownloadsView: View {
     @State private var viewModel: TVDownloadsViewModel
+    let dependencies: TVDependencies
+    @State private var pendingActionRom: DownloadedROM?
     @State private var pendingDeleteRom: DownloadedROM?
+    @State private var detailRom: DownloadedROM?
 
     private let columns = [GridItem(.adaptive(minimum: 220), spacing: RommSpacing.cardSpacing)]
 
-    init(viewModel: TVDownloadsViewModel) {
+    init(viewModel: TVDownloadsViewModel, dependencies: TVDependencies) {
         _viewModel = State(wrappedValue: viewModel)
+        self.dependencies = dependencies
     }
 
     var body: some View {
@@ -76,6 +80,53 @@ struct TVDownloadsView: View {
             }
             Button("Cancel", role: .cancel) { pendingDeleteRom = nil }
         }
+        .confirmationDialog(
+            pendingActionRom?.name ?? "",
+            isPresented: Binding(
+                get: { pendingActionRom != nil },
+                set: { if !$0 { pendingActionRom = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let rom = pendingActionRom {
+                Button(playActionTitle(for: rom)) {
+                    viewModel.playOrContinue(rom)
+                    pendingActionRom = nil
+                }
+                Button("Details") {
+                    detailRom = rom
+                    pendingActionRom = nil
+                }
+                Button("Delete from this Apple TV", role: .destructive) {
+                    pendingDeleteRom = rom
+                    pendingActionRom = nil
+                }
+            }
+            Button("Cancel", role: .cancel) { pendingActionRom = nil }
+        }
+        .navigationDestination(item: $detailRom) { rom in
+            TVRomDetailView(
+                viewModel: TVRomDetailViewModel(
+                    rom: rom.toRom(),
+                    getRomDetailsUseCase: dependencies.makeGetRomDetailsUseCase(),
+                    downloadQueueManager: dependencies.downloadQueueManager,
+                    playbackHandler: dependencies.playbackHandler,
+                    gameReadyCoordinator: dependencies.gameReadyCoordinator,
+                    toggleRomFavoriteUseCase: dependencies.makeToggleRomFavoriteUseCase(),
+                    localROMRepository: dependencies.localROMRepository,
+                    favoriteStatusStore: dependencies.favoriteStatusStore,
+                    gameDataLoader: dependencies.makeTVGameDataLoader(),
+                    getLastSyncUseCase: dependencies.getLastSyncUseCase
+                )
+            )
+        }
+    }
+
+    /// "Play", or "Continue · <date>" when a local save state exists, the
+    /// same choice the detail screen's hero makes between its two buttons.
+    private func playActionTitle(for rom: DownloadedROM) -> String {
+        guard let latestState = viewModel.latestLocalState(for: rom) else { return "Play" }
+        return "Continue · \(latestState.updatedAt.formatted(date: .abbreviated, time: .omitted))"
     }
 
     private var header: some View {
@@ -163,7 +214,7 @@ struct TVDownloadsView: View {
 
     private func gridCell(for rom: DownloadedROM) -> some View {
         Button {
-            viewModel.play(rom)
+            pendingActionRom = rom
         } label: {
             TVGameCard(
                 title: rom.name,

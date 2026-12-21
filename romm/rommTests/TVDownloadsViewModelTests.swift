@@ -171,13 +171,93 @@ struct TVDownloadsViewModelTests {
         #expect(romsRepository.toggledRomIds == [1])
     }
 
+    @Test func latestLocalStateIsNilWhenTheDeviceHasNoSaveState() async {
+        let repository = FakeLocalROMRepositoryWithContent()
+        let rom = makeDownloadedROM(id: 1, name: "Chrono Trigger")
+        repository.roms = [rom]
+        let viewModel = makeViewModel(
+            repository: repository,
+            queueHandling: FakeTVDownloadQueueHandling(),
+            playbackHandler: FakeTVRomPlaybackHandling()
+        )
+
+        #expect(viewModel.latestLocalState(for: rom) == nil)
+    }
+
+    @Test func latestLocalStateReturnsTheNewestLocalSlot() async throws {
+        let repository = FakeLocalROMRepositoryWithContent()
+        let rom = makeDownloadedROM(id: 1, name: "Chrono Trigger")
+        repository.roms = [rom]
+        let saveStore = Self.makeSaveStore()
+        try saveStore.writeState(romId: 1, slot: 0, data: Data([0x01]))
+        let viewModel = makeViewModel(
+            repository: repository,
+            queueHandling: FakeTVDownloadQueueHandling(),
+            playbackHandler: FakeTVRomPlaybackHandling(),
+            saveStore: saveStore
+        )
+
+        let state = viewModel.latestLocalState(for: rom)
+
+        #expect(state?.slot == 0)
+        #expect(state?.isSelectable == true)
+    }
+
+    @Test func playOrContinueResumesFromTheLocalStateWhenOneExists() async throws {
+        let repository = FakeLocalROMRepositoryWithContent()
+        let rom = makeDownloadedROM(id: 1, name: "Chrono Trigger")
+        repository.roms = [rom]
+        let saveStore = Self.makeSaveStore()
+        try saveStore.writeState(romId: 1, slot: 2, data: Data([0x01]))
+
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = true
+        playbackHandler.makePlaybackResult = .success(makeTVPlayback(romId: 1))
+
+        let viewModel = makeViewModel(
+            repository: repository,
+            queueHandling: FakeTVDownloadQueueHandling(),
+            playbackHandler: playbackHandler,
+            saveStore: saveStore
+        )
+        await viewModel.load()
+
+        viewModel.playOrContinue(rom)
+
+        #expect(await waitUntil(timeout: .seconds(2)) { viewModel.activePlayback != nil })
+        #expect(playbackHandler.lastResumeSlot == 2)
+    }
+
+    @Test func playOrContinueStartsFreshWhenThereIsNoLocalState() async {
+        let repository = FakeLocalROMRepositoryWithContent()
+        let rom = makeDownloadedROM(id: 1, name: "Chrono Trigger")
+        repository.roms = [rom]
+
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = true
+        playbackHandler.makePlaybackResult = .success(makeTVPlayback(romId: 1))
+
+        let viewModel = makeViewModel(
+            repository: repository,
+            queueHandling: FakeTVDownloadQueueHandling(),
+            playbackHandler: playbackHandler
+        )
+        await viewModel.load()
+
+        viewModel.playOrContinue(rom)
+
+        #expect(await waitUntil(timeout: .seconds(2)) { viewModel.activePlayback != nil })
+        #expect(playbackHandler.lastResumeSlot == nil)
+    }
+
     // MARK: - Helpers
 
     private func makeViewModel(
         repository: PLocalROMRepository,
         queueHandling: TVDownloadQueueHandling,
         playbackHandler: TVRomPlaybackHandling,
-        romsRepository: PRomsRepository? = nil
+        romsRepository: PRomsRepository? = nil,
+        saveStore: PSaveStore? = nil
     ) -> TVDownloadsViewModel {
         let romsRepository = romsRepository ?? FakeDownloadsFavoriteRomsRepository()
         return TVDownloadsViewModel(
@@ -191,7 +271,27 @@ struct TVDownloadsViewModelTests {
             ),
             toggleRomFavoriteUseCase: ToggleRomFavoriteUseCase(romsRepository: romsRepository),
             favoriteStatusStore: TVFavoriteStatusStore(),
-            getLastSyncUseCase: FakeGetLastSyncUseCase()
+            getLastSyncUseCase: FakeGetLastSyncUseCase(),
+            gameDataLoader: Self.makeGameDataLoader(saveStore: saveStore ?? Self.makeSaveStore())
+        )
+    }
+
+    private static func makeSaveStore() -> LocalSaveStoreRepository {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TVDownloadsViewModelTests-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return LocalSaveStoreRepository(rootDirectory: dir)
+    }
+
+    /// Only `localStatesOnly` is exercised by these tests, so every other
+    /// collaborator is a stub that is never called.
+    private static func makeGameDataLoader(saveStore: PSaveStore) -> TVGameDataLoader {
+        TVGameDataLoader(
+            listStatesUseCase: FakeDownloadsListStatesUseCase(),
+            listSavesUseCase: FakeDownloadsListSavesUseCase(),
+            stateSyncCoordinator: FakeDownloadsStateSyncCoordinator(),
+            saveStore: saveStore,
+            coverURLResolver: CoverURLResolver(serverURL: "https://romm.example.com")
         )
     }
 
@@ -269,6 +369,28 @@ private final class FakeLocalROMRepositoryWithContent: PLocalROMRepository, @unc
 
 private final class FakeGetLastSyncUseCase: PGetLastSyncUseCase {
     func execute(romId: Int) -> SyncMetadata? { nil }
+}
+
+private final class FakeDownloadsListStatesUseCase: PListServerStatesUseCase {
+    func execute(romId: Int) async throws -> [StateSchema] { [] }
+}
+
+private final class FakeDownloadsListSavesUseCase: PListServerSavesUseCase {
+    func execute(romId: Int) async throws -> [SaveSchema] { [] }
+}
+
+/// Only `TVGameDataLoader.localStatesOnly` is exercised through these tests,
+/// which never touches the sync coordinator, so every method here is unused.
+private final class FakeDownloadsStateSyncCoordinator: PStateSyncCoordinator {
+    func syncStates(romId: Int, mode: StateSyncCoordinator.Mode, scope: StateCoreScope?) async -> [StateSyncCoordinator.SlotOutcome] {
+        fatalError("not used in these tests")
+    }
+    func syncSlot(romId: Int, slot: Int, scope: StateCoreScope) async -> StateSyncCoordinator.SlotOutcome {
+        fatalError("not used in these tests")
+    }
+    func statusSummary(romId: Int, scope: StateCoreScope?) async -> StateSyncCoordinator.StateSyncStatus {
+        fatalError("not used in these tests")
+    }
 }
 
 private final class FakeDownloadsFavoriteRomsRepository: PRomsRepository, @unchecked Sendable {
