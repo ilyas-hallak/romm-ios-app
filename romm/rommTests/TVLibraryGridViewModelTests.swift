@@ -439,17 +439,81 @@ struct TVLibraryGridViewModelTests {
         #expect(viewModel.downloadedCountInSource == 1)
     }
 
+    @Test func aCollectionCachesItsLoadedGames() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 3
+        let cache = InMemoryCollectionsCache()
+        let viewModel = makeCollectionViewModel(row: makeCollectionRow(id: 1, isSmart: false), repository: repository, cache: cache)
+
+        await viewModel.load()
+
+        #expect(cache.storedRoms["user-1"]?.map(\.id) == [0, 1, 2])
+    }
+
+    @Test func aFavouritesOnlyListIsNotCached() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 3
+        let preferenceRepository = FakeSortFilterPreferenceRepository()
+        preferenceRepository.filterOptionsByKey["user-1"] = TVLibraryFilterOptions(favouritesOnly: true)
+        let cache = InMemoryCollectionsCache()
+        let viewModel = makeCollectionViewModel(
+            row: makeCollectionRow(id: 1, isSmart: false),
+            repository: repository,
+            preferenceRepository: preferenceRepository,
+            cache: cache
+        )
+
+        await viewModel.load()
+
+        #expect(cache.storedRoms.isEmpty)
+    }
+
+    @Test func offlineACollectionShowsItsCachedGamesAndTheOnesOnThisAppleTV() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.errorAtOffset = 0
+        let cache = InMemoryCollectionsCache()
+        cache.storedRoms["user-1"] = [CachedCollectionRom(rom: Rom(id: 5, name: "Worm!", platformId: 1))]
+        let localROMRepository = RecordingLocalROMRepository()
+        localROMRepository.downloadedROMs = [makeDownloadedROM(id: 1), makeDownloadedROM(id: 99)]
+        let viewModel = makeCollectionViewModel(
+            row: makeCollectionRow(id: 1, isSmart: false, romIds: [1, 5]),
+            repository: repository,
+            localROMRepository: localROMRepository,
+            cache: cache
+        )
+
+        await viewModel.load()
+
+        #expect(viewModel.isOffline)
+        #expect(viewModel.errorMessage == nil)
+        #expect(viewModel.roms.map(\.id) == [5, 1])
+        #expect(viewModel.downloadedRomIds.contains(1))
+    }
+
+    @Test func offlineWithNothingCachedShowsTheError() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.errorAtOffset = 0
+        let viewModel = makeCollectionViewModel(row: makeCollectionRow(id: 1, isSmart: false), repository: repository)
+
+        await viewModel.load()
+
+        #expect(viewModel.isOffline == false)
+        #expect(viewModel.errorMessage != nil)
+    }
+
     private func makeCollectionViewModel(
         row: TVCollectionRow,
         repository: FakePaginatedRomsRepository = FakePaginatedRomsRepository(),
         localROMRepository: RecordingLocalROMRepository = RecordingLocalROMRepository(),
-        preferenceRepository: FakeSortFilterPreferenceRepository = FakeSortFilterPreferenceRepository()
+        preferenceRepository: FakeSortFilterPreferenceRepository = FakeSortFilterPreferenceRepository(),
+        cache: InMemoryCollectionsCache = InMemoryCollectionsCache()
     ) -> TVLibraryGridViewModel {
         TVLibraryGridViewModel(
             source: .collection(row),
             getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
             localROMRepository: localROMRepository,
-            sortFilterPreferenceRepository: preferenceRepository
+            sortFilterPreferenceRepository: preferenceRepository,
+            collectionsCache: cache
         )
     }
 

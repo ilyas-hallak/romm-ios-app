@@ -27,6 +27,7 @@ final class TVHomeViewModel {
     private let getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase
     private let getRecommendationsUseCase: GetRecommendationsUseCase
     private let getCollectionsUseCase: GetCollectionsUseCase
+    private let collectionsCache: PCollectionsCacheRepository
     private let coverURLResolver: CoverURLResolver
     private let platformCores: TVPlatformCores
     private let localROMRepository: PLocalROMRepository
@@ -36,6 +37,7 @@ final class TVHomeViewModel {
         getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase,
         getRecommendationsUseCase: GetRecommendationsUseCase,
         getCollectionsUseCase: GetCollectionsUseCase,
+        collectionsCache: PCollectionsCacheRepository,
         coverURLResolver: CoverURLResolver,
         platformCores: TVPlatformCores,
         localROMRepository: PLocalROMRepository,
@@ -44,6 +46,7 @@ final class TVHomeViewModel {
         self.getRomsWithFiltersUseCase = getRomsWithFiltersUseCase
         self.getRecommendationsUseCase = getRecommendationsUseCase
         self.getCollectionsUseCase = getCollectionsUseCase
+        self.collectionsCache = collectionsCache
         self.coverURLResolver = coverURLResolver
         self.platformCores = platformCores
         self.localROMRepository = localROMRepository
@@ -101,16 +104,14 @@ final class TVHomeViewModel {
     }
 
     private func fetchCollections() async {
-        do {
-            collections = TVCollectionRow.rows(
-                from: try await getCollectionsUseCase.execute(),
-                downloadedRomIds: downloadedRomIds,
-                resolver: coverURLResolver
-            )
-        } catch {
-            // Home stays usable without collections, the Library tab shows the error.
-            collections = []
-        }
+        // Home stays usable without collections, offline it shows the cached ones
+        // and the Library tab is the place that reports the error.
+        let fetched = try? await getCollectionsUseCase.execute()
+        collections = TVCollectionRow.rows(
+            from: fetched ?? collectionsCache.snapshot()?.collections ?? [],
+            downloadedRomIds: downloadedRomIds,
+            resolver: coverURLResolver
+        )
     }
 
     private func applyPlatformVisibility(to roms: [Rom]) -> [Rom] {
