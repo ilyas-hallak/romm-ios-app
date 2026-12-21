@@ -26,6 +26,7 @@ final class TVLibretroPlayerViewModel {
     private let aspectRatioPreference: PLibretroAspectRatioPreference
     private let screenPositionPreference: PEmulatorScreenPositionPreference
     private let ps1ResolutionPreference: PPS1ResolutionPreference?
+    private let picturePreference: PPicturePreference?
     private let rewindPreference: PRewindPreference?
     private let analogSticksPreference: PAnalogSticksPreference?
     private let rumblePreference: PRumblePreference?
@@ -41,6 +42,7 @@ final class TVLibretroPlayerViewModel {
         aspectRatioPreference: PLibretroAspectRatioPreference? = nil,
         screenPositionPreference: PEmulatorScreenPositionPreference? = nil,
         ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
+        picturePreference: PPicturePreference? = nil,
         rewindPreference: PRewindPreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
         rumblePreference: PRumblePreference? = nil
@@ -55,6 +57,7 @@ final class TVLibretroPlayerViewModel {
         self.aspectRatioPreference = aspectRatioPreference ?? InMemoryLibretroAspectRatioPreference()
         self.screenPositionPreference = screenPositionPreference ?? InMemoryEmulatorScreenPositionPreference()
         self.ps1ResolutionPreference = ps1ResolutionPreference
+        self.picturePreference = picturePreference
         self.rewindPreference = rewindPreference
         self.analogSticksPreference = analogSticksPreference
         self.rumblePreference = rumblePreference
@@ -80,6 +83,7 @@ final class TVLibretroPlayerViewModel {
             rumblePreference: rumblePreference,
             analogSticksPreference: analogSticksPreference,
             ps1ResolutionPreference: ps1ResolutionPreference,
+            picturePreference: picturePreference,
             rewindPreference: rewindPreference,
             cloudSync: cloudSync,
             enableControllerHotkeys: true

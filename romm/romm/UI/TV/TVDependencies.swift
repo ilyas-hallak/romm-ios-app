@@ -37,6 +37,7 @@ final class TVDependencies {
     let getLastSyncUseCase: PGetLastSyncUseCase
     let controllerProfilePreference: PControllerProfilePreference = UserDefaultsControllerProfilePreferenceStore()
     let ps1ResolutionPreference: PPS1ResolutionPreference = UserDefaultsPS1ResolutionPreferenceStore()
+    let picturePreference: PPicturePreference = UserDefaultsPicturePreferenceStore()
     let rewindPreference: PRewindPreference = UserDefaultsRewindPreferenceStore()
     /// Same store class the iPhone uses: the two apps run on separate
     /// devices, so nothing is actually shared between them, but reusing it
@@ -95,6 +96,7 @@ final class TVDependencies {
             recordLastPlayed: RecordLocalLastPlayedUseCase(localROMRepository: self.localROMRepository),
             controllerProfilePreference: controllerProfilePreference,
             ps1ResolutionPreference: ps1ResolutionPreference,
+            picturePreference: picturePreference,
             rewindPreference: rewindPreference,
             analogSticksPreference: analogSticksPreference,
             rumblePreference: rumblePreference

@@ -27,8 +27,9 @@ enum LibretroVideoShader {
 
     // The target is exactly as large as the frame, so every fragment is one source
     // pixel and the frame buffer is read as the core wrote it, without first
-    // converting it into a texture format. Scaling to the screen is left to Core
-    // Animation, which keeps the pixels sharp through the layer's nearest filter.
+    // converting it into a texture format. In the classic picture the scaling to
+    // the screen is left to Core Animation and its nearest filter, the sharp
+    // picture draws this into a texture first and scales it below.
     fragment float4 libretroFragment(
         float4 position [[position]],
         device const uchar *frame [[buffer(0)]],
@@ -97,6 +98,31 @@ enum LibretroVideoShader {
         uint2 pixel = uint2(in.position.xy);
         uint y = flipped != 0 ? (source.get_height() - 1 - pixel.y) : pixel.y;
         return source.read(uint2(pixel.x, y));
+    }
+
+    // Matches LibretroMetalRenderer.SharpLayout.
+    struct SharpLayout {
+        float2 sourceSize;
+        float2 targetSize;
+        float2 prescale;
+    };
+
+    // Sharp bilinear: the same picture as prescaling `source` by the whole
+    // number `prescale` with nearest and then stretching that bilinearly to the
+    // target, in one linear tap. Inside a source pixel the coordinate snaps to
+    // its centre, only the outer 1 / prescale of it blends into the neighbour.
+    fragment float4 libretroSharpFragment(
+        LibretroHWVertexOut in [[stage_in]],
+        texture2d<float> source [[texture(0)]],
+        constant SharpLayout &layout [[buffer(0)]]
+    ) {
+        constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+        float2 texel = in.position.xy / layout.targetSize * layout.sourceSize;
+        float2 texelFloor = floor(texel);
+        float2 centerDistance = texel - texelFloor - 0.5;
+        float2 region = 0.5 - 0.5 / layout.prescale;
+        float2 blend = (centerDistance - clamp(centerDistance, -region, region)) * layout.prescale + 0.5;
+        return source.sample(linearSampler, (texelFloor + blend) / layout.sourceSize);
     }
     """
 }

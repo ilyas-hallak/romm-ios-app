@@ -16,6 +16,7 @@ final class LibretroSession: NSObject {
     private let rumblePreference: PRumblePreference?
     private let analogSticksPreference: PAnalogSticksPreference?
     private let ps1ResolutionPreference: PPS1ResolutionPreference?
+    private let picturePreference: PPicturePreference?
     private let rewindPreference: PRewindPreference?
     private let cloudSync: CloudSaveSyncService?
     private let frontend = LibretroFrontend.shared
@@ -55,6 +56,12 @@ final class LibretroSession: NSObject {
     /// Whether the pause menu offers the 1x/2x internal-resolution choice.
     /// PlayStation only, same gate as the aspect ratio preference above.
     var offersPS1ResolutionChoice: Bool { core == .pcsxRearmed }
+
+    /// Whether the pause menu offers sharp or classic scaling. 2D cores only:
+    /// PlayStation, PSP, N64 and Dreamcast keep their own path.
+    var offersPictureChoice: Bool {
+        picturePreference != nil && ![.pcsxRearmed, .ppsspp, .mupen64plusNext, .flycast].contains(core)
+    }
 
     var onMenuRequested: (() -> Void)?
     /// Menu steps from player one's pad while the menu is open. The other
@@ -153,6 +160,7 @@ final class LibretroSession: NSObject {
         rumblePreference: PRumblePreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
         ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
+        picturePreference: PPicturePreference? = nil,
         rewindPreference: PRewindPreference? = nil,
         cloudSync: CloudSaveSyncService? = nil,
         enableControllerHotkeys: Bool = false
@@ -167,6 +175,7 @@ final class LibretroSession: NSObject {
         self.rumblePreference = rumblePreference
         self.analogSticksPreference = analogSticksPreference
         self.ps1ResolutionPreference = ps1ResolutionPreference
+        self.picturePreference = picturePreference
         self.rewindPreference = rewindPreference
         self.cloudSync = cloudSync
         self.enableControllerHotkeys = enableControllerHotkeys
@@ -263,6 +272,7 @@ final class LibretroSession: NSObject {
     func start(resumeSlot: Int? = nil) {
         let videoView = viewController.videoView
         frontend.videoSink = videoView
+        reloadPictureMode()
 
         #if !os(tvOS)
         // Feed an external display the same frames. The manager decides when,
@@ -568,6 +578,13 @@ final class LibretroSession: NSObject {
         for (player, input) in controllerInputs.enumerated() {
             input.reloadPreferences(for: attachedControllers[player])
         }
+    }
+
+    /// Picks up the picture mode from the pause menu, live: the next frame,
+    /// and the one behind the menu right away, is drawn in it.
+    func reloadPictureMode() {
+        guard offersPictureChoice, let picturePreference else { return }
+        viewController.videoView.pictureMode = picturePreference.mode(forRomId: romId)
     }
 
     /// Picks up the analog stick switch from the in-game menu (iOS) or the

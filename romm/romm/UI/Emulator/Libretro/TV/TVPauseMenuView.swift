@@ -26,6 +26,7 @@ struct TVPauseMenuView: View {
     let sharesStatesWithIPhone: Bool
     let controllerProfilePreference: PControllerProfilePreference?
     let ps1ResolutionPreference: PPS1ResolutionPreference?
+    let picturePreference: PPicturePreference?
     let analogSticksPreference: PAnalogSticksPreference?
     let onResume: () -> Void
     let onQuit: () -> Void
@@ -43,6 +44,7 @@ struct TVPauseMenuView: View {
     @State private var controllerProfile = ControllerProfile.automatic
     @State private var swapFaceButtons = false
     @State private var ps1EnhancedResolution = false
+    @State private var pictureMode = PictureMode.sharp
     @State private var analogSticksEnabled = false
     @State private var hasPad = false
     @State private var isFastForwarding = false
@@ -62,6 +64,7 @@ struct TVPauseMenuView: View {
         sharesStatesWithIPhone: Bool,
         controllerProfilePreference: PControllerProfilePreference?,
         ps1ResolutionPreference: PPS1ResolutionPreference?,
+        picturePreference: PPicturePreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
         onResume: @escaping () -> Void,
         onQuit: @escaping () -> Void
@@ -74,6 +77,7 @@ struct TVPauseMenuView: View {
         self.sharesStatesWithIPhone = sharesStatesWithIPhone
         self.controllerProfilePreference = controllerProfilePreference
         self.ps1ResolutionPreference = ps1ResolutionPreference
+        self.picturePreference = picturePreference
         self.analogSticksPreference = analogSticksPreference
         self.onResume = onResume
         self.onQuit = onQuit
@@ -93,6 +97,7 @@ struct TVPauseMenuView: View {
             controllerProfile = controllerProfilePreference?.profile ?? .automatic
             swapFaceButtons = controllerProfilePreference?.isSwapped ?? false
             ps1EnhancedResolution = ps1ResolutionPreference?.isEnhanced(forRomId: romId) ?? false
+            pictureMode = picturePreference?.mode(forRomId: romId) ?? .sharp
             analogSticksEnabled = analogSticksPreference?.isEnabled ?? false
             hasPad = GCController.controllers().contains { $0.extendedGamepad != nil }
             isFastForwarding = session?.isFastForwarding ?? false
@@ -508,6 +513,11 @@ struct TVPauseMenuView: View {
                         togglePS1Resolution()
                     }
                 }
+                if offersPicture {
+                    settingsValueRow("Picture", value: pictureMode == .sharp ? "Sharp" : "Classic", item: .picture) { _ in
+                        togglePictureMode()
+                    }
+                }
                 if offersAnalogSticks {
                     settingsValueRow("DualShock", value: analogSticksEnabled ? "On" : "Off", item: .dualShockAnalog) { _ in
                         toggleAnalogSticks()
@@ -526,6 +536,11 @@ struct TVPauseMenuView: View {
     /// per ROM and applied on the next start rather than live.
     private var offersPS1Resolution: Bool {
         ps1ResolutionPreference != nil && session?.offersPS1ResolutionChoice == true
+    }
+
+    /// 2D cores only, see `LibretroSession.offersPictureChoice`. Applies live.
+    private var offersPicture: Bool {
+        session?.offersPictureChoice == true
     }
 
     /// PlayStation only, same gate as the resolution row above. Lets the
@@ -625,6 +640,7 @@ struct TVPauseMenuView: View {
         switch item {
         case .controllerProfile, .swapFaceButtons: controllerProfilePreference != nil
         case .ps1Resolution: offersPS1Resolution
+        case .picture: offersPicture
         case .dualShockAnalog: offersAnalogSticks
         case .palFrameRateHint: showPALFrameRateHint
         case .close: true
@@ -645,6 +661,12 @@ struct TVPauseMenuView: View {
         ps1EnhancedResolution.toggle()
         ps1ResolutionPreference?.setEnhanced(ps1EnhancedResolution, forRomId: romId)
         statusMessage = "Applies on next start"
+    }
+
+    private func togglePictureMode() {
+        pictureMode = pictureMode == .sharp ? .classic : .sharp
+        picturePreference?.setMode(pictureMode, forRomId: romId)
+        session?.reloadPictureMode()
     }
 
     private func toggleAnalogSticks() {
@@ -788,6 +810,10 @@ struct TVPauseMenuView: View {
             togglePS1Resolution()
             return
         }
+        if current == .picture, command == .left || command == .right {
+            togglePictureMode()
+            return
+        }
         if current == .dualShockAnalog, command == .left || command == .right {
             toggleAnalogSticks()
             return
@@ -799,6 +825,7 @@ struct TVPauseMenuView: View {
             case .controllerProfile: stepControllerProfile(by: 1)
             case .swapFaceButtons: toggleSwapFaceButtons()
             case .ps1Resolution: togglePS1Resolution()
+            case .picture: togglePictureMode()
             case .dualShockAnalog: toggleAnalogSticks()
             case .palFrameRateHint: dismissPALFrameRateHint()
             case .close: closeOverlay()

@@ -28,6 +28,7 @@ struct TVLibretroPlayerView: View {
     private let sharesStatesWithIPhone: Bool
     private let controllerProfilePreference: PControllerProfilePreference?
     private let ps1ResolutionPreference: PPS1ResolutionPreference?
+    private let picturePreference: PPicturePreference?
     private let analogSticksPreference: PAnalogSticksPreference?
 
     init(
@@ -42,6 +43,7 @@ struct TVLibretroPlayerView: View {
         sharesStatesWithIPhone: Bool = false,
         controllerProfilePreference: PControllerProfilePreference? = nil,
         ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
+        picturePreference: PPicturePreference? = nil,
         rewindPreference: PRewindPreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
         rumblePreference: PRumblePreference? = nil,
@@ -55,6 +57,7 @@ struct TVLibretroPlayerView: View {
             cloudSync: cloudSync,
             controllerProfilePreference: controllerProfilePreference,
             ps1ResolutionPreference: ps1ResolutionPreference,
+            picturePreference: picturePreference,
             rewindPreference: rewindPreference,
             analogSticksPreference: analogSticksPreference,
             rumblePreference: rumblePreference
@@ -66,6 +69,7 @@ struct TVLibretroPlayerView: View {
         self.sharesStatesWithIPhone = sharesStatesWithIPhone
         self.controllerProfilePreference = controllerProfilePreference
         self.ps1ResolutionPreference = ps1ResolutionPreference
+        self.picturePreference = picturePreference
         self.analogSticksPreference = analogSticksPreference
     }
 
@@ -180,6 +184,7 @@ struct TVLibretroPlayerView: View {
                     sharesStatesWithIPhone: sharesStatesWithIPhone,
                     controllerProfilePreference: controllerProfilePreference,
                     ps1ResolutionPreference: ps1ResolutionPreference,
+                    picturePreference: picturePreference,
                     analogSticksPreference: analogSticksPreference,
                     onResume: { showMenu = false },
                     onQuit: {

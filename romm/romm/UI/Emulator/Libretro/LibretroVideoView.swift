@@ -114,9 +114,26 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
     }
     #endif
 
+    /// How a CPU frame is scaled up. Only the tvOS session switches to `.sharp`,
+    /// for the 2D cores; HW-rendered frames always keep the classic path.
+    var pictureMode = PictureMode.classic {
+        didSet {
+            guard pictureMode != oldValue, let lastFrame = renderer?.lastFrame else { return }
+            // Shows the change behind the pause menu instead of on the next frame.
+            draw(lastFrame)
+        }
+    }
+
+    private func draw(_ frame: LibretroFrame) {
+        switch pictureMode {
+        case .classic: drawClassic(frame)
+        case .sharp: drawSharp(frame)
+        }
+    }
+
     /// Renders at the frame's own size and leaves the scaling to Core Animation,
     /// as before with `contents`, so gravity and the nearest filter still apply.
-    private func draw(_ frame: LibretroFrame) {
+    private func drawClassic(_ frame: LibretroFrame) {
         guard let renderer else { return }
         let size = CGSize(width: frame.width, height: frame.height)
         if metalLayer.drawableSize != size {
@@ -124,6 +141,26 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
         }
         guard let drawable = metalLayer.nextDrawable() else { return }
         renderer.draw(frame, into: drawable.texture, presenting: drawable)
+    }
+
+    /// Renders at the size the picture covers on screen, so Core Animation has
+    /// nothing left to scale and the renderer does it with sharp bilinear.
+    private func drawSharp(_ frame: LibretroFrame) {
+        guard let renderer else { return }
+        let source = CGSize(width: frame.width, height: frame.height)
+        let size = LibretroSharpScaling.targetSize(
+            bounds: bounds.size,
+            // Not `contentScaleFactor`, which stays 1 for a Metal layer and
+            // would leave Core Animation to double the picture again.
+            scale: traitCollection.displayScale,
+            aspectRatio: displayAspectRatio ?? source.width / source.height,
+            source: source
+        )
+        if metalLayer.drawableSize != size {
+            metalLayer.drawableSize = size
+        }
+        guard let drawable = metalLayer.nextDrawable() else { return }
+        renderer.drawSharp(frame, into: drawable.texture, presenting: drawable)
     }
 
     private func drawHW(_ texture: MTLTexture, flipped: Bool) {

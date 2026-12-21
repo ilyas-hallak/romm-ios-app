@@ -62,6 +62,36 @@ struct LibretroMetalRendererTests {
         #expect(last.makeImage() != nil)
     }
 
+    // MARK: - Sharp bilinear
+
+    /// At a whole-number factor there is nothing left to smooth, every source
+    /// pixel becomes an equally wide block of its own colour.
+    @Test func sharpKeepsPixelsCleanAtAWholeFactor() throws {
+        let pixels = try renderSharp([UInt16(0xF800), 0x001F], targetWidth: 8)
+        #expect(pixels == Array(repeating: red, count: 4) + Array(repeating: blue, count: 4))
+    }
+
+    /// 2 to 5 pixels prescales by 2, only the one output pixel on the seam
+    /// mixes the two colours, the rest stays pure.
+    @Test func sharpBlendsOnlyAtTheSeam() throws {
+        let pixels = try renderSharp([UInt16(0xF800), 0x001F], targetWidth: 5)
+        #expect(Array(pixels[0..<2]) == [red, red])
+        #expect(Array(pixels[3..<5]) == [blue, blue])
+        let seam = pixels[2]
+        #expect(seam.g == 0)
+        #expect((100...155).contains(Int(seam.r)))
+        #expect((100...155).contains(Int(seam.b)))
+    }
+
+    /// The core can switch resolution mid game, the cached source texture
+    /// has to follow.
+    @Test func sharpFollowsAResolutionChange() throws {
+        let renderer = try #require(LibretroMetalRenderer())
+        _ = try renderSharp([UInt16(0xF800), 0x001F], targetWidth: 4, renderer: renderer)
+        let pixels = try renderSharp([UInt16(0x001F), 0x07E0, 0xF800], targetWidth: 3, renderer: renderer)
+        #expect(pixels == [blue, green, red])
+    }
+
     // MARK: - Zero-copy HW passthrough
 
     /// The zero-copy path hands `drawHW` an already-BGRA8 texture (the shared
@@ -133,6 +163,25 @@ struct LibretroMetalRendererTests {
                 data: bytes.baseAddress!, width: width, height: height, pitch: pitch, pixelFormat: pixelFormat
             )
             return renderer.draw(frame, into: target)
+        }
+        try #require(commandBuffer != nil)
+        commandBuffer?.waitUntilCompleted()
+        return try readBack(target, device: renderer.device)
+    }
+
+    /// One row of RGB565 pixels, scaled to `targetWidth` x 1.
+    private func renderSharp(
+        _ pixels: [UInt16],
+        targetWidth: Int,
+        renderer: LibretroMetalRenderer? = nil
+    ) throws -> [BGRA] {
+        let renderer = try #require(renderer ?? LibretroMetalRenderer())
+        let target = try makeTarget(device: renderer.device, width: targetWidth, height: 1)
+        let commandBuffer = pixels.withUnsafeBytes { bytes in
+            let frame = LibretroFrame(
+                data: bytes.baseAddress!, width: pixels.count, height: 1, pitch: pixels.count * 2, pixelFormat: .rgb565
+            )
+            return renderer.drawSharp(frame, into: target)
         }
         try #require(commandBuffer != nil)
         commandBuffer?.waitUntilCompleted()

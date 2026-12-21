@@ -52,6 +52,7 @@ struct TVDownloadsView: View {
                 sharesStatesWithIPhone: playback.sharesStatesWithIPhone,
                 controllerProfilePreference: playback.controllerProfilePreference,
                 ps1ResolutionPreference: playback.ps1ResolutionPreference,
+                picturePreference: playback.picturePreference,
                 rewindPreference: playback.rewindPreference,
                 analogSticksPreference: playback.analogSticksPreference,
                 rumblePreference: playback.rumblePreference,
