@@ -4,7 +4,7 @@
 //
 //  Continue Playing / Recently Added / Recommended for You, mirroring the
 //  iPhone Home screen's sections as horizontal shelves sized for a 10-foot
-//  UI. Platforms live in their own tab.
+//  UI, plus the user's own collections. Platforms live in the Library tab.
 //
 
 import SwiftUI
@@ -40,6 +40,13 @@ struct TVHomeView: View {
                     downloadedRomIds: viewModel.downloadedRomIds,
                     dependencies: dependencies
                 )
+                if !viewModel.collections.isEmpty {
+                    TVCollectionShelf(
+                        title: "Your Collections",
+                        rows: viewModel.collections,
+                        dependencies: dependencies
+                    )
+                }
                 TVHomeRomSection(
                     title: "Recommended for You",
                     items: viewModel.recommendations,

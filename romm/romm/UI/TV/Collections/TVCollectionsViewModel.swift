@@ -58,23 +58,12 @@ final class TVCollectionsViewModel {
         downloadedRomIds: Set<Int>,
         resolver: CoverURLResolver
     ) -> [TVCollectionSection] {
-        let own = collections
-            .filter { $0.romCount > 0 }
-            .sorted { ($0.isFavorite ? 0 : 1, $0.name) < ($1.isFavorite ? 0 : 1, $1.name) }
-        let smart = smartCollections
-            .filter { $0.romCount > 0 }
-            .sorted { $0.name < $1.name }
+        let own = TVCollectionRow.rows(from: collections, downloadedRomIds: downloadedRomIds, resolver: resolver)
+        let smart = TVCollectionRow.rows(from: smartCollections, downloadedRomIds: downloadedRomIds, resolver: resolver)
 
         return [("Your Collections", own), ("Smart Collections", smart)]
             .filter { !$0.1.isEmpty }
-            .map { title, collections in
-                TVCollectionSection(
-                    title: title,
-                    rows: collections.map {
-                        TVCollectionRow(collection: $0, downloadedRomIds: downloadedRomIds, resolver: resolver)
-                    }
-                )
-            }
+            .map { TVCollectionSection(title: $0.0, rows: $0.1) }
     }
 
     private func downloadedRomIds() -> Set<Int> {

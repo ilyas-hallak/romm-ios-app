@@ -44,6 +44,20 @@ struct TVCollectionRow: Identifiable, Equatable {
     }
 }
 
+extension TVCollectionRow {
+    /// Collections with at least one game, favourites first, then by name.
+    static func rows(
+        from collections: [Collection],
+        downloadedRomIds: Set<Int>,
+        resolver: CoverURLResolver
+    ) -> [TVCollectionRow] {
+        collections
+            .filter { $0.romCount > 0 }
+            .sorted { ($0.isFavorite ? 0 : 1, $0.name) < ($1.isFavorite ? 0 : 1, $1.name) }
+            .map { TVCollectionRow(collection: $0, downloadedRomIds: downloadedRomIds, resolver: resolver) }
+    }
+}
+
 /// One horizontal shelf on the Collections side of the Library tab.
 struct TVCollectionSection: Identifiable, Equatable {
     let title: String
