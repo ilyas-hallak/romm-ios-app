@@ -293,6 +293,9 @@ struct RomFilters {
     let verified: Bool?
     let lastPlayed: Bool?
 
+    /// Limits the list to one smart collection. Not a user facing filter.
+    let smartCollectionId: Int?
+
     // Selection filters
     let selectedGenre: String?
     let selectedFranchise: String?
@@ -312,6 +315,7 @@ struct RomFilters {
         hasRa: Bool? = nil,
         verified: Bool? = nil,
         lastPlayed: Bool? = nil,
+        smartCollectionId: Int? = nil,
         selectedGenre: String? = nil,
         selectedFranchise: String? = nil,
         selectedCollection: String? = nil,
@@ -329,6 +333,7 @@ struct RomFilters {
         self.hasRa = hasRa
         self.verified = verified
         self.lastPlayed = lastPlayed
+        self.smartCollectionId = smartCollectionId
         self.selectedGenre = selectedGenre
         self.selectedFranchise = selectedFranchise
         self.selectedCollection = selectedCollection

@@ -1,8 +1,8 @@
 //
-//  TVPlatformLibraryViewModel.swift
+//  TVLibraryGridViewModel.swift
 //  romm
 //
-//  The cover grid for one platform.
+//  The cover grid for one platform or collection, see `TVLibrarySource`.
 //
 
 import Foundation
@@ -10,8 +10,8 @@ import Observation
 
 @Observable
 @MainActor
-final class TVPlatformLibraryViewModel {
-    let platform: Platform
+final class TVLibraryGridViewModel {
+    let source: TVLibrarySource
 
     private(set) var roms: [Rom] = []
     private(set) var isLoading = false
@@ -19,6 +19,8 @@ final class TVPlatformLibraryViewModel {
     private(set) var errorMessage: String?
     /// ROM ids already on this Apple TV, so the grid can badge them like the home shelves do.
     private(set) var downloadedRomIds: Set<Int> = []
+    /// How many of those belong to this source, for the header's "on this Apple TV" count.
+    private(set) var downloadedCountInSource = 0
     private(set) var sortOption: TVLibrarySortOption
     private(set) var filterOptions: TVLibraryFilterOptions
 
@@ -46,21 +48,26 @@ final class TVPlatformLibraryViewModel {
     }
 
     init(
-        platform: Platform,
+        source: TVLibrarySource,
         getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase,
         localROMRepository: PLocalROMRepository,
         sortFilterPreferenceRepository: PTVLibrarySortFilterPreferenceRepository = UserDefaultsTVLibrarySortFilterPreferenceStore()
     ) {
-        self.platform = platform
+        self.source = source
         self.getRomsWithFiltersUseCase = getRomsWithFiltersUseCase
         self.localROMRepository = localROMRepository
         self.sortFilterPreferenceRepository = sortFilterPreferenceRepository
-        self.sortOption = sortFilterPreferenceRepository.sortOption(forPlatformId: platform.id)
-        self.filterOptions = sortFilterPreferenceRepository.filterOptions(forPlatformId: platform.id)
+        self.sortOption = sortFilterPreferenceRepository.sortOption(forKey: source.preferenceKey)
+        self.filterOptions = sortFilterPreferenceRepository.filterOptions(forKey: source.preferenceKey)
     }
 
     func load() async {
-        downloadedRomIds = Set((try? localROMRepository.getAllDownloadedROMs().map(\.id)) ?? [])
+        let downloaded = (try? localROMRepository.getAllDownloadedROMs()) ?? []
+        downloadedRomIds = Set(downloaded.map(\.id))
+        downloadedCountInSource = switch source {
+        case .platform(let platform): downloaded.filter { $0.platformSlug == platform.slug }.count
+        case .collection(let row): row.romIds.intersection(downloadedRomIds).count
+        }
         guard !hasLoadedOnce else { return }
         hasLoadedOnce = true
         await reload()
@@ -69,14 +76,14 @@ final class TVPlatformLibraryViewModel {
     func updateSort(_ option: TVLibrarySortOption) async {
         guard option != sortOption else { return }
         sortOption = option
-        sortFilterPreferenceRepository.setSortOption(option, forPlatformId: platform.id)
+        sortFilterPreferenceRepository.setSortOption(option, forKey: source.preferenceKey)
         await reload()
     }
 
     func updateFilters(_ options: TVLibraryFilterOptions) async {
         guard options != filterOptions else { return }
         filterOptions = options
-        sortFilterPreferenceRepository.setFilterOptions(options, forPlatformId: platform.id)
+        sortFilterPreferenceRepository.setFilterOptions(options, forKey: source.preferenceKey)
         await reload()
     }
 
@@ -129,17 +136,19 @@ final class TVPlatformLibraryViewModel {
 
     private func fetchPage(offset: Int) async throws -> PaginatedRomsResponse {
         try await getRomsWithFiltersUseCase.execute(
-            platformId: platform.id,
+            platformId: source.platformId,
             limit: Self.pageSize,
             offset: offset,
             orderBy: sortOption.orderBy,
             orderDir: sortOption.orderDir,
+            collectionId: source.collectionId,
             // Without `missing: false` meta id grouping can pick an entry whose
             // file is gone as the face of a group and hide the one that plays.
             filters: RomFilters(
                 favourite: filterOptions.favouritesOnly ? true : nil,
                 missing: false,
-                lastPlayed: sortOption.requiresLastPlayedFilter ? true : nil
+                lastPlayed: sortOption.requiresLastPlayedFilter ? true : nil,
+                smartCollectionId: source.smartCollectionId
             )
         )
     }

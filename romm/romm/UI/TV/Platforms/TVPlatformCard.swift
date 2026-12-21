@@ -22,9 +22,9 @@ struct TVPlatformCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 3) {
             NavigationLink {
-                TVPlatformLibraryView(
-                    viewModel: TVPlatformLibraryViewModel(
-                        platform: row.platform,
+                TVLibraryGridView(
+                    viewModel: TVLibraryGridViewModel(
+                        source: .platform(row.platform),
                         getRomsWithFiltersUseCase: dependencies.makeGetRomsWithFiltersUseCase(),
                         localROMRepository: dependencies.localROMRepository
                     ),
