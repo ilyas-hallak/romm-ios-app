@@ -26,6 +26,12 @@ struct TVCollectionsView: View {
                 emptyState
             } else {
                 LazyVStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
+                    if viewModel.isOffline {
+                        Label("Server not reachable, showing saved collections", systemImage: "wifi.slash")
+                            .font(RommTypography.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, RommSpacing.screenMarginHorizontal)
+                    }
                     ForEach(viewModel.sections) { section in
                         TVCollectionShelf(
                             title: section.title,

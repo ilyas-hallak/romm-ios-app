@@ -55,6 +55,7 @@ struct TVLibraryView: View {
                         getCollectionsUseCase: dependencies.makeGetCollectionsUseCase(),
                         getSmartCollectionsUseCase: dependencies.makeGetSmartCollectionsUseCase(),
                         localROMRepository: dependencies.localROMRepository,
+                        collectionsCache: dependencies.collectionsCache,
                         coverURLResolver: dependencies.makeCoverURLResolver()
                     ),
                     dependencies: dependencies

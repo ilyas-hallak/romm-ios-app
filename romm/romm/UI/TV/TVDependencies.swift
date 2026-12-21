@@ -23,6 +23,7 @@ final class TVDependencies {
     let platformsRepository: PPlatformsRepository
     let romsRepository: PRomsRepository
     let collectionsRepository: PCollectionsRepository
+    let collectionsCache: PCollectionsCacheRepository
     let deviceAuthService: PDeviceAuthService
     let heartbeatRepository: PHeartbeatRepository
     let saveSetupConfigurationUseCase: PSaveSetupConfigurationUseCase
@@ -80,6 +81,7 @@ final class TVDependencies {
         self.platformsRepository = PlatformsRepository(apiClient: apiClient)
         self.romsRepository = RomsRepository(apiClient: apiClient, tokenProvider: tokenProvider)
         self.collectionsRepository = CollectionsRepository(apiClient: apiClient)
+        self.collectionsCache = FileCollectionsCacheRepository(serverURL: { tokenProvider.getServerURL() })
         self.deviceAuthService = deviceAuthService
         self.heartbeatRepository = HeartbeatRepository(apiClient: apiClient)
         self.saveSetupConfigurationUseCase = SaveSetupConfigurationUseCase(setupRepository: setupRepository)

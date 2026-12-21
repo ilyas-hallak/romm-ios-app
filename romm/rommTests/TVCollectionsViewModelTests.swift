@@ -100,11 +100,46 @@ struct TVCollectionsViewModelTests {
         #expect(viewModel.isLoading == false)
     }
 
-    private func makeViewModel(repository: FakeCollectionsRepository) -> TVCollectionsViewModel {
+    @Test func loadCachesWhatTheServerReturned() async {
+        let repository = FakeCollectionsRepository()
+        repository.collections = [.fixture(id: 1, name: "Couch", romIds: [1])]
+        repository.smartCollections = [.fixture(id: 2, name: "Unplayed", romIds: [2], isSmart: true)]
+        let cache = InMemoryCollectionsCache()
+        let viewModel = makeViewModel(repository: repository, cache: cache)
+
+        await viewModel.load()
+
+        #expect(cache.storedSnapshot?.collections.map(\.id) == [1])
+        #expect(cache.storedSnapshot?.smartCollections.map(\.id) == [2])
+        #expect(viewModel.isOffline == false)
+    }
+
+    @Test func loadShowsTheCacheWhenTheServerIsNotReachable() async {
+        let repository = FakeCollectionsRepository()
+        repository.collectionsError = URLError(.notConnectedToInternet)
+        let cache = InMemoryCollectionsCache()
+        cache.storedSnapshot = CollectionsSnapshot(
+            collections: [.fixture(id: 1, name: "Couch", romIds: [1])],
+            smartCollections: []
+        )
+        let viewModel = makeViewModel(repository: repository, cache: cache)
+
+        await viewModel.load()
+
+        #expect(viewModel.sections.flatMap(\.rows).map(\.name) == ["Couch"])
+        #expect(viewModel.isOffline)
+        #expect(viewModel.errorMessage == nil)
+    }
+
+    private func makeViewModel(
+        repository: FakeCollectionsRepository,
+        cache: InMemoryCollectionsCache = InMemoryCollectionsCache()
+    ) -> TVCollectionsViewModel {
         TVCollectionsViewModel(
             getCollectionsUseCase: GetCollectionsUseCase(collectionsRepository: repository),
             getSmartCollectionsUseCase: GetSmartCollectionsUseCase(collectionsRepository: repository),
             localROMRepository: RecordingLocalROMRepository(),
+            collectionsCache: cache,
             coverURLResolver: resolver
         )
     }

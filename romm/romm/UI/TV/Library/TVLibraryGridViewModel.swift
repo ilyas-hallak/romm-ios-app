@@ -3,6 +3,8 @@
 //  romm
 //
 //  The cover grid for one platform or collection, see `TVLibrarySource`.
+//  A collection also works offline from the list cached on its last load
+//  and the games already on this Apple TV.
 //
 
 import Foundation
@@ -21,12 +23,15 @@ final class TVLibraryGridViewModel {
     private(set) var downloadedRomIds: Set<Int> = []
     /// How many of those belong to this source, for the header's "on this Apple TV" count.
     private(set) var downloadedCountInSource = 0
+    /// The grid shows a collection's cached games because the server is not reachable.
+    private(set) var isOffline = false
     private(set) var sortOption: TVLibrarySortOption
     private(set) var filterOptions: TVLibraryFilterOptions
 
     private let getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase
     private let localROMRepository: PLocalROMRepository
     private let sortFilterPreferenceRepository: PTVLibrarySortFilterPreferenceRepository
+    private let collectionsCache: PCollectionsCacheRepository?
     private static let pageSize = 60
     /// Within this many items of the end of the loaded list, the next page starts fetching.
     private static let loadMoreThreshold = 12
@@ -51,12 +56,14 @@ final class TVLibraryGridViewModel {
         source: TVLibrarySource,
         getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase,
         localROMRepository: PLocalROMRepository,
-        sortFilterPreferenceRepository: PTVLibrarySortFilterPreferenceRepository = UserDefaultsTVLibrarySortFilterPreferenceStore()
+        sortFilterPreferenceRepository: PTVLibrarySortFilterPreferenceRepository = UserDefaultsTVLibrarySortFilterPreferenceStore(),
+        collectionsCache: PCollectionsCacheRepository? = nil
     ) {
         self.source = source
         self.getRomsWithFiltersUseCase = getRomsWithFiltersUseCase
         self.localROMRepository = localROMRepository
         self.sortFilterPreferenceRepository = sortFilterPreferenceRepository
+        self.collectionsCache = collectionsCache
         self.sortOption = sortFilterPreferenceRepository.sortOption(forKey: source.preferenceKey)
         self.filterOptions = sortFilterPreferenceRepository.filterOptions(forKey: source.preferenceKey)
     }
@@ -95,11 +102,34 @@ final class TVLibraryGridViewModel {
         roms = []
         do {
             try await loadPagesUntilVisibleGrowsOrExhausted()
+            isOffline = false
         } catch {
-            roms = []
-            errorMessage = error.localizedDescription
+            roms = offlineRoms()
+            isOffline = !roms.isEmpty
+            hasMoreRoms = false
+            if !isOffline {
+                errorMessage = error.localizedDescription
+            }
         }
         isLoading = false
+    }
+
+    /// The collection's games as cached on its last load, plus any game of it on this
+    /// Apple TV the cache doesn't know yet. Platforms have no offline list.
+    private func offlineRoms() -> [Rom] {
+        guard case .collection(let row) = source else { return [] }
+        let cached = collectionsCache?.roms(forCollectionKey: source.preferenceKey)?.map { $0.toRom() } ?? []
+        let cachedIds = Set(cached.map(\.id))
+        let downloaded = ((try? localROMRepository.getAllDownloadedROMs()) ?? [])
+            .filter { row.romIds.contains($0.id) && !cachedIds.contains($0.id) }
+            .map { $0.toRom() }
+        return cached + downloaded
+    }
+
+    /// Keeps the full, unfiltered list for offline use. A favourites-only list is a subset.
+    private func cacheLoadedRoms() {
+        guard case .collection = source, !filterOptions.favouritesOnly, let collectionsCache else { return }
+        collectionsCache.saveRoms(roms.map(CachedCollectionRom.init), forCollectionKey: source.preferenceKey)
     }
 
     /// Fetches the next page once `currentRom` is near the end of what is already loaded.
@@ -126,6 +156,7 @@ final class TVLibraryGridViewModel {
             roms += response.roms
             applyPaginationState(from: response)
         } while filterOptions.downloadedOnly && hasMoreRoms && visibleRoms.count == visibleCountBefore
+        cacheLoadedRoms()
     }
 
     private func isNearEnd(_ rom: Rom) -> Bool {

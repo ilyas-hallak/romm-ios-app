@@ -21,6 +21,7 @@ struct TVHomeViewModelTests {
         roms: FakeHomeRomsRepository = FakeHomeRomsRepository(),
         localROMRepository: FakeHomeLocalROMRepository = FakeHomeLocalROMRepository(),
         collections: FakeCollectionsRepository = FakeCollectionsRepository(),
+        collectionsCache: InMemoryCollectionsCache = InMemoryCollectionsCache(),
         showOnlyPlayablePlatforms: Bool = false,
         coreAvailable: Bool = true
     ) -> TVHomeViewModel {
@@ -28,6 +29,7 @@ struct TVHomeViewModelTests {
             getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: roms),
             getRecommendationsUseCase: GetRecommendationsUseCase(romsRepository: roms),
             getCollectionsUseCase: GetCollectionsUseCase(collectionsRepository: collections),
+            collectionsCache: collectionsCache,
             coverURLResolver: CoverURLResolver(serverURL: nil),
             platformCores: TVPlatformCores(availability: FakeLibretroCoreAvailability(available: coreAvailable)),
             localROMRepository: localROMRepository,
@@ -58,6 +60,18 @@ struct TVHomeViewModelTests {
         await viewModel.load()
 
         #expect(viewModel.collections.map(\.name) == ["Favorites", "Couch"])
+    }
+
+    @Test func loadFallsBackToCachedCollectionsWhenOffline() async {
+        let collections = FakeCollectionsRepository()
+        collections.collectionsError = URLError(.notConnectedToInternet)
+        let cache = InMemoryCollectionsCache()
+        cache.storedSnapshot = CollectionsSnapshot(collections: [.fixture(id: 1, name: "Couch", romIds: [1])], smartCollections: [])
+        let viewModel = makeViewModel(collections: collections, collectionsCache: cache)
+
+        await viewModel.load()
+
+        #expect(viewModel.collections.map(\.name) == ["Couch"])
     }
 
     @Test func loadHidesTheCollectionsShelfWhenCollectionsFail() async {
