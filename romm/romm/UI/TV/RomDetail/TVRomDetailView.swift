@@ -19,24 +19,22 @@ struct TVRomDetailView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
             backdrop
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
-                    TVRomDetailHeroView(viewModel: viewModel, isPlayFocused: $isPlayFocused)
+                    TVRomDetailHeroView(
+                        viewModel: viewModel,
+                        isPlayFocused: $isPlayFocused,
+                        showDeleteConfirmation: $showDeleteConfirmation
+                    )
                     TVRomDetailTabsView(viewModel: viewModel, isSummaryExpanded: $isSummaryExpanded)
                 }
                 .padding(.horizontal, RommSpacing.screenMarginHorizontal)
                 .padding(.vertical, RommSpacing.screenMarginVertical)
             }
             .scrollClipDisabled()
-
-            if !viewModel.actions.isEmpty {
-                moreMenu
-                    .padding(.trailing, RommSpacing.screenMarginHorizontal)
-                    .padding(.top, RommSpacing.screenMarginVertical)
-            }
         }
         .task { await viewModel.load() }
         .task { await viewModel.loadGameData() }
@@ -92,22 +90,5 @@ struct TVRomDetailView: View {
             .blur(radius: 50)
             .overlay(RommColors.background.opacity(0.75))
             .ignoresSafeArea()
-    }
-
-    /// Round "more actions" button, top trailing, shown only once the game
-    /// is on this Apple TV (the only state `viewModel.actions` is non-empty).
-    private var moreMenu: some View {
-        Menu {
-            TVGameActionButtons(
-                actions: viewModel.actions,
-                onToggleFavourite: { viewModel.toggleFavourite() },
-                onRequestDelete: { showDeleteConfirmation = true }
-            )
-        } label: {
-            Image(systemName: "ellipsis")
-                .frame(width: 64, height: 64)
-        }
-        .buttonStyle(.bordered)
-        .clipShape(Circle())
     }
 }
