@@ -141,6 +141,7 @@ final class FakeAPIClient: PRommAPIClient {
     func getCollection(id: Int) async throws -> CollectionSchema { fatalError("not used in these tests") }
     func getVirtualCollections(type: String, limit: Int?) async throws -> [VirtualCollectionSchema] { fatalError("not used in these tests") }
     func getVirtualCollection(id: String) async throws -> VirtualCollectionSchema { fatalError("not used in these tests") }
+    func getSmartCollections() async throws -> [SmartCollectionSchema] { fatalError("not used in these tests") }
     func updateCollection(id: Int, name: String, description: String, isPublic: Bool, romIds: [Int]?, artwork: URL?) async throws -> CollectionSchema { fatalError("not used in these tests") }
     func deleteCollection(id: Int) async throws -> String { fatalError("not used in these tests") }
     func getPlatforms() async throws -> [PlatformSchema] {

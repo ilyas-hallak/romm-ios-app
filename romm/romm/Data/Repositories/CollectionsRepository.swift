@@ -31,6 +31,10 @@ class CollectionsRepository: PCollectionsRepository {
         }
     }
     
+    func getSmartCollections() async throws -> [Collection] {
+        try await apiClient.getSmartCollections().map(CollectionMapper.mapSmartFromAPI)
+    }
+
     func getVirtualCollections(type: String, limit: Int? = nil) async throws -> [VirtualCollection] {
         logger.info("Getting virtual collections of type: \(type)")
         

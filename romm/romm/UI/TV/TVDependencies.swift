@@ -22,6 +22,7 @@ final class TVDependencies {
     let setupRepository: PSetupRepository
     let platformsRepository: PPlatformsRepository
     let romsRepository: PRomsRepository
+    let collectionsRepository: PCollectionsRepository
     let deviceAuthService: PDeviceAuthService
     let heartbeatRepository: PHeartbeatRepository
     let saveSetupConfigurationUseCase: PSaveSetupConfigurationUseCase
@@ -78,6 +79,7 @@ final class TVDependencies {
         self.setupRepository = setupRepository
         self.platformsRepository = PlatformsRepository(apiClient: apiClient)
         self.romsRepository = RomsRepository(apiClient: apiClient, tokenProvider: tokenProvider)
+        self.collectionsRepository = CollectionsRepository(apiClient: apiClient)
         self.deviceAuthService = deviceAuthService
         self.heartbeatRepository = HeartbeatRepository(apiClient: apiClient)
         self.saveSetupConfigurationUseCase = SaveSetupConfigurationUseCase(setupRepository: setupRepository)
@@ -117,6 +119,18 @@ final class TVDependencies {
 
     func makeGetRomsWithFiltersUseCase() -> GetRomsWithFiltersUseCase {
         GetRomsWithFiltersUseCase(romsRepository: romsRepository)
+    }
+
+    func makeGetCollectionsUseCase() -> GetCollectionsUseCase {
+        GetCollectionsUseCase(collectionsRepository: collectionsRepository)
+    }
+
+    func makeGetSmartCollectionsUseCase() -> GetSmartCollectionsUseCase {
+        GetSmartCollectionsUseCase(collectionsRepository: collectionsRepository)
+    }
+
+    func makeCoverURLResolver() -> CoverURLResolver {
+        CoverURLResolver(serverURL: tokenProvider.getServerURL())
     }
 
     func makeGetRomDetailsUseCase() -> GetRomDetailsUseCase {
