@@ -157,7 +157,10 @@ final class LibretroControllerInput {
         // newly mapped button and leave the old one stuck down in the core.
         releaseFaceButtons()
         resetHotkeyState()
-        guard let pad = controller?.extendedGamepad else { return }
+        guard let pad = controller?.extendedGamepad else {
+            Self.log.info("player \(self.player + 1): preference reload found no pad, bindings unchanged")
+            return
+        }
         self.pad = pad
         installButtonHandlers(on: pad)
     }
@@ -301,7 +304,7 @@ final class LibretroControllerInput {
         buttonBindings = Self.bindings(of: pad, faceButtonsSwapped: faceButtonsSwapped)
         Self.log.info("""
             player \(self.player + 1): \(controller?.vendorName ?? "unknown", privacy: .public) \
-            [\(controller?.productCategory ?? "?", privacy: .public)], \
+            [\(controller?.productCategory ?? "?", privacy: .public), \(String(describing: type(of: pad)), privacy: .public)], \
             detected: \(detected.map { String(describing: $0) } ?? "none", privacy: .public), \
             swapped: \(self.faceButtonsSwapped), confirmOnTheRight: \(self.menuConfirmsOnTheRight)
             """)

@@ -555,15 +555,15 @@ final class LibretroSession: NSObject {
         viewController.applyAspectConstraints()
     }
 
-    /// Picks up the face-button swap and the menu shortcut changed in the
-    /// in-game menu, live. Both only affect how the input bridge reads the pad,
-    /// so nothing about the running core has to be touched.
     /// The family of player one's pad, `nil` when none is attached or it
     /// cannot be told.
     var playerOneControllerLayout: ControllerLayout? {
         attachedControllers.first?.flatMap(ControllerLayout.detect)
     }
 
+    /// Picks up the face-button swap and the menu shortcut changed in the
+    /// in-game menu, live. Both only affect how the input bridge reads the pad,
+    /// so nothing about the running core has to be touched.
     func reloadControllerPreferences() {
         for (player, input) in controllerInputs.enumerated() {
             input.reloadPreferences(for: attachedControllers[player])
