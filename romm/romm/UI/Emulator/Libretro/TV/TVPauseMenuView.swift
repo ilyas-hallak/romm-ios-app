@@ -236,7 +236,7 @@ struct TVPauseMenuView: View {
     }
 
     private var hotkeyBar: some View {
-        HStack(spacing: 14) {
+        HotkeyBarFlowLayout(spacing: 14, lineSpacing: 14) {
             ForEach(TVHotkeyReference.rows(for: controllerLayout)) { row in
                 hotkeyChip(row)
             }
@@ -878,6 +878,57 @@ private struct TVPauseMenuButtonStyle: ButtonStyle {
     /// red on the accent fill would be hard to read.
     private func labelColor(role: ButtonRole?) -> Color {
         role == .destructive && !isHighlighted ? .red : .white
+    }
+}
+
+/// Lays out the hotkey bar's chips left to right, wrapping onto a new line
+/// between chips once a row runs out of width. Each chip is measured at its
+/// own natural size, so a combo like "SELECT+RT (hold)" never gets squeezed
+/// narrower than its text and wrapped mid-word, the way `HStack` would.
+private struct HotkeyBarFlowLayout: Layout {
+    var spacing: CGFloat
+    var lineSpacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var origin: CGFloat = 0
+        var lineHeight: CGFloat = 0
+        var totalHeight: CGFloat = 0
+        var usedWidth: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if origin > 0, origin + spacing + size.width > maxWidth {
+                totalHeight += lineHeight + lineSpacing
+                usedWidth = max(usedWidth, origin)
+                origin = 0
+                lineHeight = 0
+            }
+            origin += (origin > 0 ? spacing : 0) + size.width
+            lineHeight = max(lineHeight, size.height)
+        }
+        totalHeight += lineHeight
+        usedWidth = max(usedWidth, origin)
+        return CGSize(width: usedWidth, height: totalHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var lineHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + spacing + size.width > bounds.maxX {
+                x = bounds.minX
+                y += lineHeight + lineSpacing
+                lineHeight = 0
+            }
+            if x > bounds.minX { x += spacing }
+            subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(size))
+            x += size.width
+            lineHeight = max(lineHeight, size.height)
+        }
     }
 }
 
