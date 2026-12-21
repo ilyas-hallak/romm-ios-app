@@ -10,6 +10,8 @@ final class FakeCollectionsRepository: PCollectionsRepository {
     var collections: [Collection] = []
     var smartCollections: [Collection] = []
     var collectionsError: Error?
+    var updateError: Error?
+    private(set) var updatedRomIds: [Int: [Int]] = [:]
     var smartError: Error?
 
     func getCollections(limit: Int?, offset: Int?) async throws -> [Collection] {
@@ -27,7 +29,9 @@ final class FakeCollectionsRepository: PCollectionsRepository {
     func getVirtualCollection(id: String) async throws -> VirtualCollection { fatalError("not used in these tests") }
     func createCollection(data: CreateCollectionData) async throws -> Collection { fatalError("not used in these tests") }
     func updateCollection(id: Int, name: String, description: String, isPublic: Bool, romIds: [Int]) async throws -> Collection {
-        fatalError("not used in these tests")
+        if let updateError { throw updateError }
+        updatedRomIds[id] = romIds.sorted()
+        return .fixture(id: id, name: name, romIds: Set(romIds))
     }
     func deleteCollection(id: Int) async throws {}
 }

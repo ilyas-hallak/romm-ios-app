@@ -209,7 +209,12 @@ struct TVRomDetailViewModelTests {
                 statesRepository: statesRepository ?? FakeDetailStatesRepository(),
                 savesRepository: savesRepository ?? FakeDetailSavesRepository()
             ),
-            getLastSyncUseCase: FakeDetailGetLastSyncUseCase()
+            getLastSyncUseCase: FakeDetailGetLastSyncUseCase(),
+            collectionMembership: TVCollectionMembership(
+                romId: Self.romId,
+                getCollectionsUseCase: GetCollectionsUseCase(collectionsRepository: FakeCollectionsRepository()),
+                updateCollectionUseCase: UpdateCollectionUseCase(collectionsRepository: FakeCollectionsRepository())
+            )
         )
     }
 

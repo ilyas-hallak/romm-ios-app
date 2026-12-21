@@ -54,7 +54,7 @@ struct TVRomDetailHeroView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if let errorMessage = viewModel.errorMessage {
+                if let errorMessage = viewModel.errorMessage ?? membership.errorMessage {
                     Text(errorMessage)
                         .font(RommTypography.caption)
                         .foregroundStyle(.secondary)
@@ -124,13 +124,16 @@ struct TVRomDetailHeroView: View {
         }
     }
 
-    /// Only once the game is on this Apple TV (the only state
-    /// `viewModel.actions` is non-empty), right next to Favourite so the
-    /// remote reaches it without leaving the action row.
+    /// Shown when there is something to offer: deleting a game on this Apple
+    /// TV, or collections to put it in. Right next to Favourite so the remote
+    /// reaches it without leaving the action row.
     @ViewBuilder
     private var moreButton: some View {
-        if !viewModel.actions.isEmpty {
+        if !viewModel.actions.isEmpty || !membership.collections.isEmpty {
             Menu {
+                if !membership.collections.isEmpty {
+                    collectionsMenu
+                }
                 TVGameActionButtons(
                     actions: viewModel.actions,
                     onToggleFavourite: { viewModel.toggleFavourite() },
@@ -141,6 +144,28 @@ struct TVRomDetailHeroView: View {
             }
             .buttonStyle(.bordered)
             .clipShape(Circle())
+        }
+    }
+
+    private var membership: TVCollectionMembership { viewModel.collectionMembership }
+
+    /// One entry per collection, checked when the game is already in it.
+    private var collectionsMenu: some View {
+        Menu {
+            ForEach(membership.collections) { collection in
+                Button {
+                    Task { await membership.toggle(collection) }
+                } label: {
+                    if membership.contains(collection) {
+                        Label(collection.name, systemImage: "checkmark")
+                    } else {
+                        Text(collection.name)
+                    }
+                }
+                .disabled(membership.updatingCollectionId != nil)
+            }
+        } label: {
+            Label("Add to Collection", systemImage: "square.stack")
         }
     }
 

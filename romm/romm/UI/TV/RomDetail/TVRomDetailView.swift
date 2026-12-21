@@ -38,6 +38,7 @@ struct TVRomDetailView: View {
         }
         .task { await viewModel.load() }
         .task { await viewModel.loadGameData() }
+        .task { await viewModel.collectionMembership.load() }
         // The Download button that held focus is gone once the download ends.
         .onChange(of: viewModel.canPlay) { _, canPlay in
             if canPlay { isPlayFocused = true }

@@ -144,7 +144,8 @@ struct TVSearchView: View {
                                     localROMRepository: dependencies.localROMRepository,
                                     favoriteStatusStore: dependencies.favoriteStatusStore,
                                     gameDataLoader: dependencies.makeTVGameDataLoader(),
-                                    getLastSyncUseCase: dependencies.getLastSyncUseCase
+                                    getLastSyncUseCase: dependencies.getLastSyncUseCase,
+                                    collectionMembership: dependencies.makeTVCollectionMembership(romId: rom.id)
                                 )
                             )
                         } label: {

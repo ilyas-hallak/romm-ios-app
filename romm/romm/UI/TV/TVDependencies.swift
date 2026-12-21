@@ -135,6 +135,14 @@ final class TVDependencies {
         CoverURLResolver(serverURL: tokenProvider.getServerURL())
     }
 
+    func makeTVCollectionMembership(romId: Int) -> TVCollectionMembership {
+        TVCollectionMembership(
+            romId: romId,
+            getCollectionsUseCase: makeGetCollectionsUseCase(),
+            updateCollectionUseCase: UpdateCollectionUseCase(collectionsRepository: collectionsRepository)
+        )
+    }
+
     func makeGetRomDetailsUseCase() -> GetRomDetailsUseCase {
         GetRomDetailsUseCase(romsRepository: romsRepository)
     }
