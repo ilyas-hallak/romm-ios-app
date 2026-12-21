@@ -471,6 +471,7 @@
 				UI/TV/Playback/TVLibretroPlaybackHandler.swift,
 				UI/TV/Playback/TVPlatformCores.swift,
 				UI/TV/Playback/TVRomPlaybackHandling.swift,
+				UI/TV/RomDetail/TVCollectionMembership.swift,
 				UI/TV/RomDetail/TVGameDataEntry.swift,
 				UI/TV/RomDetail/TVGameDataLoader.swift,
 				UI/TV/RomDetail/TVGameDataRow.swift,

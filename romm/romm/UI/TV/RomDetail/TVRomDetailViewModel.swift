@@ -42,6 +42,7 @@ final class TVRomDetailViewModel {
     private let favoriteStatusStore: TVFavoriteStatusStore
     private let gameDataLoader: TVGameDataLoader
     let getLastSyncUseCase: PGetLastSyncUseCase
+    let collectionMembership: TVCollectionMembership
 
     /// Set once `deleteFromThisAppleTV()` runs, so the badge and the menu
     /// update right away instead of waiting for `downloadStatus` to change.
@@ -61,7 +62,8 @@ final class TVRomDetailViewModel {
         localROMRepository: PLocalROMRepository,
         favoriteStatusStore: TVFavoriteStatusStore,
         gameDataLoader: TVGameDataLoader,
-        getLastSyncUseCase: PGetLastSyncUseCase
+        getLastSyncUseCase: PGetLastSyncUseCase,
+        collectionMembership: TVCollectionMembership
     ) {
         self.rom = rom
         self.getRomDetailsUseCase = getRomDetailsUseCase
@@ -73,6 +75,7 @@ final class TVRomDetailViewModel {
         self.favoriteStatusStore = favoriteStatusStore
         self.gameDataLoader = gameDataLoader
         self.getLastSyncUseCase = getLastSyncUseCase
+        self.collectionMembership = collectionMembership
     }
 
     var isFavourite: Bool {
