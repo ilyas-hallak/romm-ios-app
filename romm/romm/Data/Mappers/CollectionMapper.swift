@@ -39,6 +39,26 @@ struct CollectionMapper {
         )
     }
     
+    static func mapSmartFromAPI(_ apiCollection: SmartCollectionSchema) -> Collection {
+        Collection(
+            id: apiCollection.id,
+            name: apiCollection.name,
+            description: apiCollection.description ?? "",
+            romIds: apiCollection.romIds,
+            romCount: apiCollection.romCount,
+            urlCover: nil,
+            pathCoversSmall: apiCollection.pathCoversSmall,
+            userId: apiCollection.userId,
+            userUsername: apiCollection.ownerUsername ?? "",
+            isPublic: apiCollection.isPublic ?? false,
+            isFavorite: false,
+            isVirtual: false,
+            isSmart: true,
+            createdAt: "",
+            updatedAt: ""
+        )
+    }
+
     static func mapVirtualFromAPI(_ apiCollection: VirtualCollectionSchema) -> VirtualCollection {
         return VirtualCollection(
             id: apiCollection.id,

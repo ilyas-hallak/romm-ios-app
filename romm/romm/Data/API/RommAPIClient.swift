@@ -67,6 +67,7 @@ protocol PRommAPIClient {
     func getCollections(limit: Int?, offset: Int?) async throws -> [CollectionSchema]
     func getCollection(id: Int) async throws -> CollectionSchema
     func getVirtualCollections(type: String, limit: Int?) async throws -> [VirtualCollectionSchema]
+    func getSmartCollections() async throws -> [SmartCollectionSchema]
     func getVirtualCollection(id: String) async throws -> VirtualCollectionSchema
     func createCollection(name: String, description: String, isPublic: Bool, isFavorite: Bool, artwork: URL?) async throws -> CollectionSchema
     func updateCollection(id: Int, name: String, description: String, isPublic: Bool, romIds: [Int]?, artwork: URL?) async throws -> CollectionSchema

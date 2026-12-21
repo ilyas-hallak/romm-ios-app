@@ -34,6 +34,7 @@ class StubRommAPIClient: PRommAPIClient {
     func getCollection(id: Int) async throws -> CollectionSchema { fatalError("getCollection not stubbed") }
     func getVirtualCollections(type: String, limit: Int?) async throws -> [VirtualCollectionSchema] { fatalError("getVirtualCollections not stubbed") }
     func getVirtualCollection(id: String) async throws -> VirtualCollectionSchema { fatalError("getVirtualCollection not stubbed") }
+    func getSmartCollections() async throws -> [SmartCollectionSchema] { fatalError("getSmartCollections not stubbed") }
     func createCollection(name: String, description: String, isPublic: Bool, isFavorite: Bool, artwork: URL?) async throws -> CollectionSchema { fatalError("createCollection not stubbed") }
     func updateCollection(id: Int, name: String, description: String, isPublic: Bool, romIds: [Int]?, artwork: URL?) async throws -> CollectionSchema { fatalError("updateCollection not stubbed") }
     func deleteCollection(id: Int) async throws -> String { fatalError("deleteCollection not stubbed") }

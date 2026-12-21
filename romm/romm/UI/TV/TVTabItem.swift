@@ -7,7 +7,7 @@
 //
 
 enum TVTabItem: Int, CaseIterable, Hashable {
-    case home, platforms, downloads, settings, search
+    case home, library, downloads, settings, search
 
     /// The tab `delta` steps left or right, or the same tab at either end:
     /// the bar doesn't wrap around.

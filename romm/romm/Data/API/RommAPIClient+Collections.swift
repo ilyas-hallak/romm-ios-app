@@ -25,6 +25,10 @@ extension RommAPIClient {
         return try await get(path, responseType: [VirtualCollectionSchema].self)
     }
 
+    func getSmartCollections() async throws -> [SmartCollectionSchema] {
+        try await get("api/collections/smart", responseType: [SmartCollectionSchema].self)
+    }
+
     func getVirtualCollection(id: String) async throws -> VirtualCollectionSchema {
         return try await get("api/collections/virtual/\(id)", responseType: VirtualCollectionSchema.self)
     }
