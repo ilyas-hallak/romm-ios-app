@@ -47,7 +47,14 @@ struct TVCollectionsView: View {
                 LazyHStack(alignment: .top, spacing: RommSpacing.cardSpacing) {
                     ForEach(section.rows) { row in
                         TVCollectionCard(row: row) {
-                            Text(row.name)
+                            TVLibraryGridView(
+                                viewModel: TVLibraryGridViewModel(
+                                    source: .collection(row),
+                                    getRomsWithFiltersUseCase: dependencies.makeGetRomsWithFiltersUseCase(),
+                                    localROMRepository: dependencies.localROMRepository
+                                ),
+                                dependencies: dependencies
+                            )
                         }
                         .frame(width: 400)
                     }

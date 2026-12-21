@@ -1,20 +1,20 @@
 //
-//  TVPlatformLibraryView.swift
+//  TVLibraryGridView.swift
 //  romm-tv
 //
-//  Cover grid of every ROM on one platform.
+//  Cover grid of every ROM on one platform or in one collection.
 //
 
 import SwiftUI
 
-struct TVPlatformLibraryView: View {
-    @State private var viewModel: TVPlatformLibraryViewModel
+struct TVLibraryGridView: View {
+    @State private var viewModel: TVLibraryGridViewModel
     let dependencies: TVDependencies
     @State private var backgroundCoverURL: String?
 
     private let columns = [GridItem(.adaptive(minimum: 220), spacing: RommSpacing.cardSpacing)]
 
-    init(viewModel: TVPlatformLibraryViewModel, dependencies: TVDependencies) {
+    init(viewModel: TVLibraryGridViewModel, dependencies: TVDependencies) {
         _viewModel = State(wrappedValue: viewModel)
         self.dependencies = dependencies
     }
@@ -83,11 +83,11 @@ struct TVPlatformLibraryView: View {
     /// Logo and count on a calm purple banner, in place of a plain title.
     private var header: some View {
         HStack(alignment: .center, spacing: 24) {
-            platformIcon
-                .frame(width: 64, height: 64)
+            sourceIcon
+                .frame(height: 64)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(viewModel.platform.displayName)
+                Text(viewModel.source.title)
                     .font(RommTypography.title)
                     .foregroundStyle(.white)
                 Text(countLine)
@@ -117,21 +117,49 @@ struct TVPlatformLibraryView: View {
     }
 
     private var countLine: String {
-        let games = "\(viewModel.platform.romCount) game\(viewModel.platform.romCount == 1 ? "" : "s")"
-        guard !viewModel.downloadedRomIds.isEmpty else { return games }
-        return "\(games) \u{00B7} \(viewModel.downloadedRomIds.count) on this Apple TV"
+        let games = "\(viewModel.source.romCount) game\(viewModel.source.romCount == 1 ? "" : "s")"
+        guard viewModel.downloadedCountInSource > 0 else { return games }
+        return "\(games) \u{00B7} \(viewModel.downloadedCountInSource) on this Apple TV"
     }
 
     @ViewBuilder
-    private var platformIcon: some View {
-        if PlatformIcon.hasIcon(for: viewModel.platform.slug) {
-            Image(PlatformIcon.assetName(for: viewModel.platform.slug))
+    private var sourceIcon: some View {
+        switch viewModel.source {
+        case .platform(let platform):
+            platformIcon(slug: platform.slug)
+                .frame(width: 64)
+        case .collection(let row):
+            collectionCovers(row.coverURLs)
+        }
+    }
+
+    @ViewBuilder
+    private func platformIcon(slug: String) -> some View {
+        if PlatformIcon.hasIcon(for: slug) {
+            Image(PlatformIcon.assetName(for: slug))
                 .resizable()
                 .scaledToFit()
         } else {
             Image(systemName: "gamecontroller.fill")
                 .font(.system(size: 40))
                 .foregroundStyle(.white.opacity(0.8))
+        }
+    }
+
+    @ViewBuilder
+    private func collectionCovers(_ urls: [URL]) -> some View {
+        if urls.isEmpty {
+            Image(systemName: "square.stack.fill")
+                .font(.system(size: 40))
+                .foregroundStyle(.white.opacity(0.8))
+                .frame(width: 64)
+        } else {
+            HStack(spacing: 6) {
+                ForEach(Array(urls.enumerated()), id: \.offset) { _, url in
+                    TVCoverImage(url: url, cornerRadius: 4)
+                        .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                }
+            }
         }
     }
 
@@ -150,9 +178,16 @@ struct TVPlatformLibraryView: View {
         .padding(.top, 120)
     }
 
+    private var emptySourceMessage: String {
+        switch viewModel.source {
+        case .platform: "No ROMs on this platform yet."
+        case .collection: "No ROMs in this collection yet."
+        }
+    }
+
     private var emptyStateMessage: String {
         viewModel.filterOptions.isActive
             ? "No ROMs match the current filter."
-            : "No ROMs on this platform yet."
+            : emptySourceMessage
     }
 }

@@ -39,6 +39,7 @@ extension RommAPIClient {
             ("search_term", searchTerm),
             ("platform_ids", platformId.map(String.init)),
             ("collection_id", collectionId.map(String.init)),
+            ("smart_collection_id", filters.smartCollectionId.map(String.init)),
             ("matched", filters.matched.map(String.init)),
             ("favorite", filters.favourite.map(String.init)),
             ("duplicate", filters.duplicate.map(String.init)),
