@@ -31,7 +31,8 @@ struct TVCollectionShelf: View {
                                 viewModel: TVLibraryGridViewModel(
                                     source: .collection(row),
                                     getRomsWithFiltersUseCase: dependencies.makeGetRomsWithFiltersUseCase(),
-                                    localROMRepository: dependencies.localROMRepository
+                                    localROMRepository: dependencies.localROMRepository,
+                                    collectionsCache: dependencies.collectionsCache
                                 ),
                                 dependencies: dependencies
                             )

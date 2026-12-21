@@ -24,6 +24,12 @@ struct TVLibraryGridView: View {
             VStack(alignment: .leading, spacing: RommSpacing.cardSpacing) {
                 header
 
+                if viewModel.isOffline {
+                    Label("Server not reachable, games on this Apple TV still play", systemImage: "wifi.slash")
+                        .font(RommTypography.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 if viewModel.isLoading && viewModel.visibleRoms.isEmpty {
                     ProgressView().padding(.top, 60)
                 } else if let errorMessage = viewModel.errorMessage, viewModel.visibleRoms.isEmpty {
@@ -33,36 +39,13 @@ struct TVLibraryGridView: View {
                 } else {
                     LazyVGrid(columns: columns, spacing: RommSpacing.cardSpacing) {
                         ForEach(viewModel.visibleRoms) { rom in
-                            NavigationLink {
-                                TVRomDetailView(
-                                    viewModel: TVRomDetailViewModel(
-                                        rom: rom,
-                                        getRomDetailsUseCase: dependencies.makeGetRomDetailsUseCase(),
-                                        downloadQueueManager: dependencies.downloadQueueManager,
-                                        playbackHandler: dependencies.playbackHandler,
-                                        gameReadyCoordinator: dependencies.gameReadyCoordinator,
-                                        toggleRomFavoriteUseCase: dependencies.makeToggleRomFavoriteUseCase(),
-                                        localROMRepository: dependencies.localROMRepository,
-                                        favoriteStatusStore: dependencies.favoriteStatusStore,
-                                        gameDataLoader: dependencies.makeTVGameDataLoader(),
-                                        getLastSyncUseCase: dependencies.getLastSyncUseCase,
-                                        collectionMembership: dependencies.makeTVCollectionMembership(romId: rom.id)
-                                    )
-                                )
-                            } label: {
-                                TVGameCard(
-                                    title: rom.name,
-                                    coverURL: rom.listCoverURL.flatMap(URL.init),
-                                    releaseYear: rom.releaseYear,
-                                    rating: rom.rating,
-                                    isFavourite: dependencies.favoriteStatusStore.isFavourite(rom.id, serverValue: rom.isFavourite),
-                                    isOnThisAppleTV: viewModel.downloadedRomIds.contains(rom.id)
-                                ) { focused in
-                                    guard focused, let coverURL = rom.listCoverURL else { return }
-                                    backgroundCoverURL = coverURL
+                            Group {
+                                if viewModel.isOffline && !viewModel.downloadedRomIds.contains(rom.id) {
+                                    needsServerCard(rom)
+                                } else {
+                                    romLink(rom)
                                 }
                             }
-                            .buttonStyle(.plain)
                             .onAppear {
                                 Task { await viewModel.loadMoreIfNeeded(currentRom: rom) }
                             }
@@ -79,6 +62,62 @@ struct TVLibraryGridView: View {
         }
         .background(TVFocusedCoverBackdrop(coverURL: backgroundCoverURL, dimOpacity: 0.9))
         .task { await viewModel.load() }
+    }
+
+    private func romLink(_ rom: Rom) -> some View {
+        NavigationLink {
+            TVRomDetailView(
+                viewModel: TVRomDetailViewModel(
+                    rom: rom,
+                    getRomDetailsUseCase: dependencies.makeGetRomDetailsUseCase(),
+                    downloadQueueManager: dependencies.downloadQueueManager,
+                    playbackHandler: dependencies.playbackHandler,
+                    gameReadyCoordinator: dependencies.gameReadyCoordinator,
+                    toggleRomFavoriteUseCase: dependencies.makeToggleRomFavoriteUseCase(),
+                    localROMRepository: dependencies.localROMRepository,
+                    favoriteStatusStore: dependencies.favoriteStatusStore,
+                    gameDataLoader: dependencies.makeTVGameDataLoader(),
+                    getLastSyncUseCase: dependencies.getLastSyncUseCase,
+                    collectionMembership: dependencies.makeTVCollectionMembership(romId: rom.id)
+                )
+            )
+        } label: {
+            TVGameCard(
+                title: rom.name,
+                coverURL: rom.listCoverURL.flatMap(URL.init),
+                releaseYear: rom.releaseYear,
+                rating: rom.rating,
+                isFavourite: dependencies.favoriteStatusStore.isFavourite(rom.id, serverValue: rom.isFavourite),
+                isOnThisAppleTV: viewModel.downloadedRomIds.contains(rom.id)
+            ) { focused in
+                guard focused, let coverURL = rom.listCoverURL else { return }
+                backgroundCoverURL = coverURL
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// A collection game that isn't on this Apple TV, shown offline but not openable.
+    /// Still a focusable button, so the grid can scroll past it.
+    private func needsServerCard(_ rom: Rom) -> some View {
+        Button {} label: {
+            TVGameCard(
+                title: rom.name,
+                coverURL: rom.listCoverURL.flatMap(URL.init),
+                releaseYear: rom.releaseYear
+            )
+            .opacity(0.4)
+            .overlay {
+                Text("Needs the server")
+                    .font(RommTypography.caption)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.black.opacity(0.6), in: Capsule())
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     /// Logo and count on a calm purple banner, in place of a plain title.
