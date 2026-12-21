@@ -70,6 +70,10 @@ final class TVDownloadsViewModel {
         self.gameDataLoader = gameDataLoader
     }
 
+    func title(for rom: DownloadedROM) -> String {
+        rom.title(among: downloadedROMs)
+    }
+
     func isFavourite(_ rom: DownloadedROM) -> Bool {
         favoriteStatusStore.isFavourite(rom.id, serverValue: false)
     }

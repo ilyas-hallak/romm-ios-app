@@ -4,8 +4,7 @@
 //
 //  A secondary action for one game, shared by the detail screen's "…" menu
 //  and the Downloads tab's context menu so the two never disagree. Reading
-//  the manual (#332) and choosing a disc (#337) become new cases here once
-//  they ship.
+//  the manual (#332) becomes a new case here once it ships.
 //
 
 import Foundation

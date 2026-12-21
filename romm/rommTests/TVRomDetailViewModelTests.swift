@@ -180,11 +180,179 @@ struct TVRomDetailViewModelTests {
         #expect(viewModel.isDownloaded == false)
     }
 
+    // MARK: - Variants
+
+    @Test func aGameWithoutSiblingsOffersNoChoice() async {
+        let viewModel = makeViewModel(details: makeDetails(isMissingFromServer: false), queue: FakeDetailDownloadQueue())
+
+        await viewModel.load()
+
+        #expect(!viewModel.hasVariantChoice)
+        #expect(viewModel.selectedRom.id == Self.romId)
+    }
+
+    @Test func playDownloadsTheSelectedVariant() async {
+        let queue = FakeDetailDownloadQueue()
+        let viewModel = makeDiscViewModel(queue: queue)
+        await viewModel.load()
+        #expect(viewModel.variants.map(\.label) == ["Disc 1", "Disc 2"])
+
+        viewModel.selectVariant(id: 2)
+        viewModel.play()
+
+        let enqueued = await waitUntil(timeout: .seconds(2)) { queue.enqueuedRomIds == [2] }
+        #expect(enqueued)
+        #expect(viewModel.selectedTitle == "Crash Team Racing · Disc 2")
+        #expect(viewModel.rom.id == Self.romId)
+    }
+
+    @Test func gameDataBelongsToTheSelectedVariant() async {
+        let statesRepository = FakeDetailStatesRepository()
+        statesRepository.states = [makeStateSchema(id: 1, fileName: "slot0.state", updatedAt: Date())]
+        let viewModel = makeDiscViewModel(statesRepository: statesRepository)
+        await viewModel.load()
+        await viewModel.loadGameData()
+        #expect(viewModel.stateEntries.count == 1)
+
+        viewModel.selectVariant(id: 2)
+
+        #expect(viewModel.stateEntries.isEmpty)
+        await viewModel.loadGameData()
+        #expect(statesRepository.requestedRomIds.last == 2)
+    }
+
+    @Test func deleteRemovesOnlyTheSelectedVariant() async {
+        let playbackHandler = FakeDetailPlaybackHandler()
+        playbackHandler.downloadedRomIds = [Self.romId, 2]
+        let localROMRepository = FakeDetailLocalROMRepository()
+        localROMRepository.roms = [makeDownloadedROM(Self.romId, name: "A"), makeDownloadedROM(2, name: "B")]
+        let viewModel = makeDiscViewModel(localROMRepository: localROMRepository, playbackHandler: playbackHandler)
+        await viewModel.load()
+
+        viewModel.selectVariant(id: 2)
+        viewModel.deleteFromThisAppleTV()
+
+        #expect(localROMRepository.deletedROMIds == [2])
+        #expect(!viewModel.isDownloaded)
+        viewModel.selectVariant(id: Self.romId)
+        #expect(viewModel.isDownloaded)
+    }
+
+    @Test func aVariantMissingOnTheServerCannotBeSelected() async {
+        let viewModel = makeDiscViewModel(isSecondDiscOnServer: false)
+        await viewModel.load()
+
+        viewModel.selectVariant(id: 2)
+
+        #expect(viewModel.variantOptions.map(\.isSelectable) == [true, false])
+        #expect(viewModel.selectedRom.id == Self.romId)
+    }
+
+    @Test func aDownloadedVariantMissingOnTheServerStillPlays() async {
+        let playbackHandler = FakeDetailPlaybackHandler()
+        playbackHandler.downloadedRomIds = [2]
+        playbackHandler.makePlaybackResult = .success(makeTVPlayback(romId: 2))
+        let localROMRepository = FakeDetailLocalROMRepository()
+        localROMRepository.roms = [makeDownloadedROM(2, name: "B")]
+        let viewModel = makeDiscViewModel(
+            isSecondDiscOnServer: false,
+            localROMRepository: localROMRepository,
+            playbackHandler: playbackHandler
+        )
+        await viewModel.load()
+
+        viewModel.selectVariant(id: 2)
+        viewModel.play()
+
+        let started = await waitUntil(timeout: .seconds(2)) { viewModel.activePlayback != nil }
+        #expect(started)
+        #expect(playbackHandler.playedRomIds == [2])
+    }
+
+    @Test func downloadedVariantsCanBeSelectedOffline() async {
+        let playbackHandler = FakeDetailPlaybackHandler()
+        playbackHandler.downloadedRomIds = [2]
+        let localROMRepository = FakeDetailLocalROMRepository()
+        var disc2 = makeDownloadedROM(2, name: "Crash Team Racing")
+        disc2.siblingIds = [Self.romId]
+        localROMRepository.roms = [disc2]
+        let viewModel = makeDiscViewModel(
+            isOffline: true,
+            localROMRepository: localROMRepository,
+            playbackHandler: playbackHandler
+        )
+        await viewModel.load()
+        #expect(viewModel.hasVariantChoice)
+
+        viewModel.selectVariant(id: 2)
+
+        #expect(viewModel.selectedRom.id == 2)
+        #expect(viewModel.canPlay)
+    }
+
+    @Test func openingADiscListSelectsTheFirstDisc() async {
+        let viewModel = makeDiscViewModel(openedFileName: "Crash Team Racing.m3u", otherDiscIds: [2, 3])
+
+        await viewModel.load()
+
+        #expect(viewModel.variants.map(\.id) == [2, 3])
+        #expect(viewModel.selectedRom.id == 2)
+    }
+
+    @Test func offersDownloadsTheServerNoLongerLists() async {
+        let playbackHandler = FakeDetailPlaybackHandler()
+        playbackHandler.downloadedRomIds = [3, 9]
+        let localROMRepository = FakeDetailLocalROMRepository()
+        var orphan = makeDownloadedROM(3, name: "Crash Team Racing")
+        orphan.siblingIds = [Self.romId]
+        localROMRepository.roms = [orphan, makeDownloadedROM(9, name: "Other Game")]
+        let viewModel = makeDiscViewModel(localROMRepository: localROMRepository, playbackHandler: playbackHandler)
+
+        await viewModel.load()
+
+        #expect(Set(viewModel.variants.map(\.id)) == [Self.romId, 2, 3])
+    }
+
     // MARK: - Helpers
+
+    /// The opened ROM plus further discs of the same game.
+    private func makeDiscViewModel(
+        openedFileName: String = "Crash Team Racing (Disc 1).chd",
+        otherDiscIds: [Int] = [2],
+        isSecondDiscOnServer: Bool = true,
+        isOffline: Bool = false,
+        queue: FakeDetailDownloadQueue? = nil,
+        localROMRepository: PLocalROMRepository? = nil,
+        playbackHandler: FakeDetailPlaybackHandler? = nil,
+        statesRepository: FakeDetailStatesRepository? = nil
+    ) -> TVRomDetailViewModel {
+        let opened = makeDisc(id: Self.romId, fileName: openedFileName)
+        let others = otherDiscIds.map {
+            makeDisc(id: $0, fileName: "Crash Team Racing (Disc \($0)).chd", isOnServer: isSecondDiscOnServer)
+        }
+        let details = makeDetails(isMissingFromServer: false, siblingIds: otherDiscIds)
+        let romsRepository = FakeDetailRomsRepository(details: details)
+        romsRepository.isOffline = isOffline
+        romsRepository.variants = [opened] + others
+        return makeViewModel(
+            rom: opened,
+            details: details,
+            queue: queue ?? FakeDetailDownloadQueue(),
+            romsRepository: romsRepository,
+            localROMRepository: localROMRepository,
+            playbackHandler: playbackHandler,
+            statesRepository: statesRepository
+        )
+    }
+
+    private func makeDisc(id: Int, fileName: String, isOnServer: Bool = true) -> Rom {
+        Rom(id: id, name: "Crash Team Racing", platformId: 14, isPlayable: isOnServer, fileName: fileName)
+    }
 
     private static let romId = 6684
 
     private func makeViewModel(
+        rom: Rom? = nil,
         details: RomDetails,
         queue: FakeDetailDownloadQueue,
         romsRepository: FakeDetailRomsRepository? = nil,
@@ -197,8 +365,12 @@ struct TVRomDetailViewModelTests {
         let localROMRepository = localROMRepository ?? FakeDetailLocalROMRepository()
         let playbackHandler = playbackHandler ?? FakeDetailPlaybackHandler()
         return TVRomDetailViewModel(
-            rom: Rom(id: Self.romId, name: "Crash Team Racing", platformId: 14),
+            rom: rom ?? Rom(id: Self.romId, name: "Crash Team Racing", platformId: 14),
             getRomDetailsUseCase: GetRomDetailsUseCase(romsRepository: romsRepository),
+            getRomVariantsUseCase: GetRomVariantsUseCase(
+                romsRepository: romsRepository,
+                localROMRepository: localROMRepository
+            ),
             downloadQueueManager: queue,
             playbackHandler: playbackHandler,
             gameReadyCoordinator: TVGameReadyCoordinator(downloadQueueManager: queue, playbackHandler: playbackHandler),
@@ -249,12 +421,15 @@ struct TVRomDetailViewModelTests {
         return condition()
     }
 
-    private func makeDetails(isMissingFromServer: Bool) -> RomDetails {
+    private func makeDetails(isMissingFromServer: Bool, siblingIds: [Int] = []) -> RomDetails {
         RomDetails(
             id: Self.romId,
             name: "Crash Team Racing",
             platformId: 14,
             platformDisplayName: "PlayStation",
+            siblings: siblingIds.map {
+                SiblingRom(id: $0, name: nil, fsNameNoTags: "", fsNameNoExt: "", sortComparator: "")
+            },
             isMissingFromServer: isMissingFromServer
         )
     }
@@ -308,23 +483,32 @@ private final class FakeDetailDownloadQueue: TVDownloadQueueHandling {
 private final class FakeDetailPlaybackHandler: TVRomPlaybackHandling {
     var isDownloadedResult = false
     var canPlayResult = false
+    /// ROM ids on this device, on top of the two results above.
+    var downloadedRomIds: Set<Int> = []
+    private(set) var playedRomIds: [Int] = []
     var stateScopeResult: StateCoreScope?
     var makePlaybackResult: Result<TVPlayback, Error> = .failure(CancellationError())
     private(set) var lastResumeSlot: Int?
 
-    func isDownloaded(rom: Rom) -> Bool { isDownloadedResult }
-    func canPlay(rom: Rom) -> Bool { canPlayResult }
+    func isDownloaded(rom: Rom) -> Bool { isDownloadedResult || downloadedRomIds.contains(rom.id) }
+    func canPlay(rom: Rom) -> Bool { canPlayResult || downloadedRomIds.contains(rom.id) }
     func hasCore(rom: Rom) -> Bool { true }
     func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback {
         lastResumeSlot = resumeSlot
+        playedRomIds.append(rom.id)
         return try makePlaybackResult.get()
     }
     func stateScope(for rom: Rom) -> StateCoreScope? { stateScopeResult }
+    func playableExtensions(for rom: Rom) -> Set<String>? { ["chd", "m3u"] }
 }
 
 private final class FakeDetailStatesRepository: PStatesRepository, @unchecked Sendable {
     var states: [StateSchema] = []
-    func listServerStates(romId: Int) async throws -> [StateSchema] { states }
+    private(set) var requestedRomIds: [Int] = []
+    func listServerStates(romId: Int) async throws -> [StateSchema] {
+        requestedRomIds.append(romId)
+        return states
+    }
     func uploadState(romId: Int, emulator: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> StateSchema {
         fatalError("not used in these tests")
     }
@@ -355,13 +539,18 @@ private final class FakeDetailGetLastSyncUseCase: PGetLastSyncUseCase {
 
 private final class FakeDetailRomsRepository: PRomsRepository, @unchecked Sendable {
     let details: RomDetails
+    var isOffline = false
+    var variants: [Rom] = []
     private(set) var toggledRomIds: [Int] = []
 
     init(details: RomDetails) {
         self.details = details
     }
 
-    func getRomDetails(id: Int) async throws -> RomDetails { details }
+    func getRomDetails(id: Int) async throws -> RomDetails {
+        if isOffline { throw URLError(.notConnectedToInternet) }
+        return details
+    }
 
     func getRomsWithFilters(
         platformId: Int?,
@@ -379,7 +568,7 @@ private final class FakeDetailRomsRepository: PRomsRepository, @unchecked Sendab
     func getRoms(platformId: Int?, searchTerm: String?, limit: Int, offset: Int, char: String?, orderBy: String?, orderDir: String?, collectionId: Int?) async throws -> PaginatedRomsResponse {
         fatalError("not used in these tests")
     }
-    func getRoms(byIds romIds: [Int]) async throws -> [Rom] { fatalError("not used in these tests") }
+    func getRoms(byIds romIds: [Int]) async throws -> [Rom] { variants.filter { romIds.contains($0.id) } }
     func toggleRomFavorite(romId: Int, isFavorite: Bool) async throws { toggledRomIds.append(romId) }
     func isRomFavorite(romId: Int) async throws -> Bool { false }
     func updateLastPlayed(romId: Int) async throws { fatalError("not used in these tests") }

@@ -59,7 +59,7 @@ struct TVRomDetailTabsView: View {
             if let summary = viewModel.details?.summary, !summary.isEmpty {
                 TVRomSummaryText(summary: summary, isExpanded: $isSummaryExpanded)
             }
-            TVRomMetadataSection(rom: viewModel.rom, details: viewModel.details)
+            TVRomMetadataSection(rom: viewModel.selectedRom, details: viewModel.details)
         }
         .focusSection()
     }

@@ -23,7 +23,7 @@ struct TVContinuePlayingRow: View {
                                 Task { await controller.play(entry) }
                             } label: {
                                 TVGameCard(
-                                    title: entry.rom.name,
+                                    title: controller.title(for: entry),
                                     coverURL: entry.rom.urlCover.flatMap(URL.init),
                                     platformSlug: entry.rom.platformSlug
                                 )

@@ -61,14 +61,14 @@ struct TVDownloadsView: View {
         }
         .redownloadOverlay(
             isPresented: viewModel.redownloadingROM != nil,
-            romName: viewModel.redownloadingROM?.name ?? "",
+            romName: viewModel.redownloadingROM.map(viewModel.title) ?? "",
             status: viewModel.redownloadStatus,
             failureMessage: viewModel.redownloadFailureMessage,
             onCancel: { viewModel.cancelRedownload() },
             onDismissFailure: { viewModel.dismissRedownloadFailure() }
         )
         .confirmationDialog(
-            "Delete \(pendingDeleteRom?.name ?? "") from this Apple TV?",
+            "Delete \(pendingDeleteRom.map(viewModel.title) ?? "") from this Apple TV?",
             isPresented: Binding(
                 get: { pendingDeleteRom != nil },
                 set: { if !$0 { pendingDeleteRom = nil } }
@@ -82,7 +82,7 @@ struct TVDownloadsView: View {
             Button("Cancel", role: .cancel) { pendingDeleteRom = nil }
         }
         .confirmationDialog(
-            pendingActionRom?.name ?? "",
+            pendingActionRom.map(viewModel.title) ?? "",
             isPresented: Binding(
                 get: { pendingActionRom != nil },
                 set: { if !$0 { pendingActionRom = nil } }
@@ -110,6 +110,7 @@ struct TVDownloadsView: View {
                 viewModel: TVRomDetailViewModel(
                     rom: rom.toRom(),
                     getRomDetailsUseCase: dependencies.makeGetRomDetailsUseCase(),
+                    getRomVariantsUseCase: dependencies.makeGetRomVariantsUseCase(),
                     downloadQueueManager: dependencies.downloadQueueManager,
                     playbackHandler: dependencies.playbackHandler,
                     gameReadyCoordinator: dependencies.gameReadyCoordinator,
@@ -219,7 +220,7 @@ struct TVDownloadsView: View {
             pendingActionRom = rom
         } label: {
             TVGameCard(
-                title: rom.name,
+                title: viewModel.title(for: rom),
                 coverURL: rom.urlCover.flatMap(URL.init),
                 platformSlug: rom.platformSlug,
                 isFavourite: viewModel.isFavourite(rom),

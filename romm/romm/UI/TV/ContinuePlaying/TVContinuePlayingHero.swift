@@ -27,7 +27,7 @@ struct TVContinuePlayingHero: View {
                     Text("Continue Playing")
                         .font(RommTypography.caption)
                         .foregroundStyle(.secondary)
-                    Text(entry.rom.name)
+                    Text(controller.title(for: entry))
                         .font(RommTypography.title)
                         .lineLimit(2)
                     Text(entry.rom.platformName)

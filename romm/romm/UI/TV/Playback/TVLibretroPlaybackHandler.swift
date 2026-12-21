@@ -81,6 +81,11 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         return .libretro(core)
     }
 
+    func playableExtensions(for rom: Rom) -> Set<String>? {
+        platformCores.core(forPlatformSlug: rom.platformSlug)
+            .map { $0.allowedExtensions.union(["zip", "7z"]) }
+    }
+
     func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback {
         guard let platformSlug = rom.platformSlug,
               let core = platformCores.core(forPlatformSlug: platformSlug) else {

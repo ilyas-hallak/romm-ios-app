@@ -11,7 +11,13 @@ import Observation
 @Observable
 @MainActor
 final class TVRomDetailViewModel {
+    /// The game this screen was opened for. Title, cover, metadata, favourite
+    /// and collections stay with it, whichever variant is selected.
     let rom: Rom
+    /// The file that Play, download, delete, saves and states apply to.
+    private(set) var selectedRom: Rom
+    /// Every file of this game, empty until loaded.
+    private(set) var variants: [RomVariant] = []
 
     private(set) var details: RomDetails?
     private(set) var isLoading = false
@@ -34,6 +40,7 @@ final class TVRomDetailViewModel {
     var latestState: TVStateEntry? { stateEntries.first }
 
     private let getRomDetailsUseCase: GetRomDetailsUseCase
+    private let getRomVariantsUseCase: GetRomVariantsUseCase
     private let downloadQueueManager: TVDownloadQueueHandling
     private let playbackHandler: TVRomPlaybackHandling
     private let gameReadyCoordinator: TVGameReadyCoordinator
@@ -44,17 +51,19 @@ final class TVRomDetailViewModel {
     let getLastSyncUseCase: PGetLastSyncUseCase
     let collectionMembership: TVCollectionMembership
 
-    /// Set once `deleteFromThisAppleTV()` runs, so the badge and the menu
+    /// Filled when `deleteFromThisAppleTV()` runs, so the badge and the menu
     /// update right away instead of waiting for `downloadStatus` to change.
-    /// `play()` clears it again, since that is the only way to make the ROM
+    /// `play()` removes the ROM again, since that is the only way to make it
     /// downloaded once more.
-    private var isDeleted = false
+    private var deletedRomIds: Set<Int> = []
+    private var hasPickedVariant = false
 
     @ObservationIgnored private var playTask: Task<Void, Never>?
 
     init(
         rom: Rom,
         getRomDetailsUseCase: GetRomDetailsUseCase,
+        getRomVariantsUseCase: GetRomVariantsUseCase,
         downloadQueueManager: TVDownloadQueueHandling,
         playbackHandler: TVRomPlaybackHandling,
         gameReadyCoordinator: TVGameReadyCoordinator,
@@ -66,7 +75,9 @@ final class TVRomDetailViewModel {
         collectionMembership: TVCollectionMembership
     ) {
         self.rom = rom
+        self.selectedRom = rom
         self.getRomDetailsUseCase = getRomDetailsUseCase
+        self.getRomVariantsUseCase = getRomVariantsUseCase
         self.downloadQueueManager = downloadQueueManager
         self.playbackHandler = playbackHandler
         self.gameReadyCoordinator = gameReadyCoordinator
@@ -103,51 +114,51 @@ final class TVRomDetailViewModel {
     }
 
     func deleteFromThisAppleTV() {
-        guard let downloaded = try? localROMRepository.getDownloadedROM(byId: rom.id) else { return }
+        guard let downloaded = try? localROMRepository.getDownloadedROM(byId: selectedRom.id) else { return }
         try? localROMRepository.deleteDownloadedROM(downloaded)
-        isDeleted = true
+        deletedRomIds.insert(downloaded.id)
     }
 
     var isRedownloading: Bool {
-        gameReadyCoordinator.isRedownloading(romId: rom.id)
+        gameReadyCoordinator.isRedownloading(romId: selectedRom.id)
     }
 
     var redownloadStatus: DownloadTask.Status? {
-        gameReadyCoordinator.downloadStatus(forRomId: rom.id)
+        gameReadyCoordinator.downloadStatus(forRomId: selectedRom.id)
     }
 
     var redownloadFailureMessage: String? {
-        gameReadyCoordinator.redownloadFailure(forRomId: rom.id)
+        gameReadyCoordinator.redownloadFailure(forRomId: selectedRom.id)
     }
 
     func cancelRedownload() {
-        gameReadyCoordinator.cancelRedownload(romId: rom.id)
+        gameReadyCoordinator.cancelRedownload(romId: selectedRom.id)
     }
 
     func dismissRedownloadFailure() {
-        gameReadyCoordinator.dismissRedownloadFailure(romId: rom.id)
+        gameReadyCoordinator.dismissRedownloadFailure(romId: selectedRom.id)
     }
 
     var downloadStatus: DownloadTask.Status? {
-        downloadQueueManager.status(forRomId: rom.id)
+        downloadQueueManager.status(forRomId: selectedRom.id)
     }
 
     /// Both read `downloadStatus` first, only so a view showing them is
     /// redrawn the moment a download finishes.
     var isDownloaded: Bool {
         _ = downloadStatus
-        return !isDeleted && playbackHandler.isDownloaded(rom: rom)
+        return isOnThisAppleTV(selectedRom)
     }
 
     var canPlay: Bool {
         _ = downloadStatus
-        return !isDeleted && playbackHandler.canPlay(rom: rom)
+        return !deletedRomIds.contains(selectedRom.id) && playbackHandler.canPlay(rom: selectedRom)
     }
 
     /// The server lists the ROM but has no file for it, so a download could
-    /// only fail. Unknown until the details have loaded.
+    /// only fail.
     var isMissingFromServer: Bool {
-        details?.isMissingFromServer == true
+        isMissingFromServer(selectedRom)
     }
 
     /// Why the latest download of this ROM failed. Without it a failure looks
@@ -160,38 +171,31 @@ final class TVRomDetailViewModel {
     func load() async {
         isLoading = true
         errorMessage = nil
+        // Known without a server, so the picker also works offline.
+        if variants.isEmpty {
+            show(getRomVariantsUseCase.downloaded(for: rom))
+        }
         do {
-            details = try await getRomDetailsUseCase.execute(romId: rom.id)
+            let details = try await getRomDetailsUseCase.execute(romId: rom.id)
+            self.details = details
+            await loadVariants(siblingIds: details.siblings.map(\.id))
         } catch {
             errorMessage = error.localizedDescription
         }
         isLoading = false
     }
 
-    /// Plays this ROM, redownloading it first if its files are gone. The
-    /// single action behind every button the screen shows: a core but no
-    /// file yet enqueues and waits, a missing server file does nothing.
+    /// Plays the selected variant, redownloading it first if its files are
+    /// gone. The single action behind every button the screen shows: a core
+    /// but no file yet enqueues and waits, a missing server file does nothing.
     func play() {
-        guard !isMissingFromServer else { return }
+        guard canPlay || !isMissingFromServer else { return }
+        let rom = selectedRom
         errorMessage = nil
-        isDeleted = false
+        deletedRomIds.remove(rom.id)
         playTask?.cancel()
         playTask = Task { [weak self] in
-            guard let self else { return }
-            switch await self.gameReadyCoordinator.makeReady(rom: self.rom) {
-            case .ready:
-                do {
-                    self.activePlayback = try await self.playbackHandler.makePlayback(rom: self.rom)
-                } catch {
-                    self.errorMessage = error.localizedDescription
-                }
-            case .failed:
-                // Shown and dismissed through the overlay, via
-                // `redownloadFailureMessage` and `dismissRedownloadFailure()`.
-                break
-            case .cancelled:
-                break
-            }
+            await self?.launch(rom)
         }
     }
 
@@ -200,52 +204,158 @@ final class TVRomDetailViewModel {
     }
 
     /// Loads the Game Data section: the server's save states and saves for
-    /// this ROM, mixed with this device's local slots. Call again (e.g. on
+    /// the selected variant, mixed with this device's local slots. Call again (e.g. on
     /// pull-to-refresh or returning to the screen) to pick up anything a
     /// session on another device just wrote.
     func loadGameData() async {
+        let rom = selectedRom
         isLoadingGameData = true
         let scope = playbackHandler.stateScope(for: rom)
+        let states: [TVStateEntry]
+        var isOffline = false
         do {
-            stateEntries = try await gameDataLoader.loadStates(romId: rom.id, scope: scope)
-            isGameDataOffline = false
+            states = try await gameDataLoader.loadStates(romId: rom.id, scope: scope)
         } catch {
-            stateEntries = gameDataLoader.localStatesOnly(romId: rom.id)
-            isGameDataOffline = true
+            states = gameDataLoader.localStatesOnly(romId: rom.id)
+            isOffline = true
         }
-        saveEntries = (try? await gameDataLoader.loadSaves(romId: rom.id)) ?? []
+        // Another variant may have been picked meanwhile, it has its own load.
+        guard rom.id == selectedRom.id else { return }
+        stateEntries = states
+        isGameDataOffline = isOffline
+        let saves = (try? await gameDataLoader.loadSaves(romId: rom.id)) ?? []
+        guard rom.id == selectedRom.id else { return }
+        saveEntries = saves
         isLoadingGameData = false
     }
 
-    /// Starts this ROM from `entry`, pulling its save state down from the
+    /// Starts the selected variant from `entry`, pulling its save state down from the
     /// server first if this device doesn't have it locally yet. Ignored for
     /// an entry no core on this device can load.
     func playFromState(_ entry: TVStateEntry) {
-        guard !isMissingFromServer, entry.isSelectable, let scope = playbackHandler.stateScope(for: rom) else { return }
+        let rom = selectedRom
+        guard canPlay || !isMissingFromServer,
+              entry.isSelectable,
+              let scope = playbackHandler.stateScope(for: rom) else { return }
         errorMessage = nil
-        isDeleted = false
+        deletedRomIds.remove(rom.id)
         playTask?.cancel()
         playTask = Task { [weak self] in
             guard let self else { return }
             self.resolvingStateId = entry.id
-            let slot = await self.gameDataLoader.resolveSlotForLaunch(romId: self.rom.id, entry: entry, scope: scope)
+            let slot = await self.gameDataLoader.resolveSlotForLaunch(romId: rom.id, entry: entry, scope: scope)
+            guard !Task.isCancelled else { return }
             self.resolvingStateId = nil
             guard let slot else {
                 self.errorMessage = String(localized: "Could not fetch this save state from the server.")
                 return
             }
-            switch await self.gameReadyCoordinator.makeReady(rom: self.rom) {
-            case .ready:
-                do {
-                    self.activePlayback = try await self.playbackHandler.makePlayback(rom: self.rom, resumeSlot: slot)
-                } catch {
-                    self.errorMessage = error.localizedDescription
-                }
-            case .failed:
-                break
-            case .cancelled:
-                break
-            }
+            await self.launch(rom, resumeSlot: slot)
         }
+    }
+
+    /// A failed redownload is shown and dismissed through the overlay, via
+    /// `redownloadFailureMessage` and `dismissRedownloadFailure()`.
+    private func launch(_ rom: Rom, resumeSlot: Int? = nil) async {
+        guard await gameReadyCoordinator.makeReady(rom: rom) == .ready, !Task.isCancelled else { return }
+        do {
+            let playback = try await playbackHandler.makePlayback(rom: rom, resumeSlot: resumeSlot)
+            guard !Task.isCancelled else { return }
+            activePlayback = playback
+        } catch {
+            guard !Task.isCancelled else { return }
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+// MARK: - Variants
+
+extension TVRomDetailViewModel {
+    /// One entry of the version menu.
+    struct VariantOption: Identifiable {
+        let variant: RomVariant
+        let isSelected: Bool
+        let isOnThisAppleTV: Bool
+        let isMissingFromServer: Bool
+
+        var id: Int { variant.id }
+        /// Without a file here or on the server there is nothing to play.
+        var isSelectable: Bool { isOnThisAppleTV || !isMissingFromServer }
+    }
+
+    var hasVariantChoice: Bool { variants.count > 1 }
+
+    var selectedVariantLabel: String? {
+        variants.first { $0.id == selectedRom.id }?.label
+    }
+
+    /// Names the variant too, so it is clear which one gets deleted or downloaded.
+    var selectedTitle: String {
+        guard hasVariantChoice, let selectedVariantLabel else { return selectedRom.name }
+        return RomVariantLabel.title(name: selectedRom.name, label: selectedVariantLabel)
+    }
+
+    /// The opened ROM's size comes with its details, the list entry may lack it.
+    var selectedSizeBytes: Int? {
+        selectedRom.id == rom.id ? details?.sizeBytes ?? rom.sizeBytes : selectedRom.sizeBytes
+    }
+
+    var variantOptions: [VariantOption] {
+        _ = downloadStatus
+        // One look at the disk for the whole list, a game can have dozens of variants.
+        let downloadedIds = Set(((try? localROMRepository.getAllDownloadedROMs()) ?? []).map(\.id))
+        return variants.map { variant in
+            VariantOption(
+                variant: variant,
+                isSelected: variant.id == selectedRom.id,
+                isOnThisAppleTV: downloadedIds.contains(variant.id) && isOnThisAppleTV(variant.rom),
+                isMissingFromServer: isMissingFromServer(variant.rom)
+            )
+        }
+    }
+
+    func selectVariant(id: Int) {
+        guard id != selectedRom.id,
+              let option = variantOptions.first(where: { $0.id == id }),
+              option.isSelectable else { return }
+        hasPickedVariant = true
+        select(option.variant.rom)
+    }
+
+    private func loadVariants(siblingIds: [Int]) async {
+        guard !siblingIds.isEmpty,
+              let roms = try? await getRomVariantsUseCase.execute(rom: rom, siblingIds: siblingIds) else { return }
+        show(roms)
+    }
+
+    private func show(_ roms: [Rom]) {
+        variants = RomVariant.list(from: roms, playableExtensions: playbackHandler.playableExtensions(for: rom))
+        if let current = variants.first(where: { $0.id == selectedRom.id }) {
+            selectedRom = current.rom
+        } else if !hasPickedVariant, playTask == nil,
+                  let first = variantOptions.first(where: \.isSelectable) {
+            // The opened entry is no game itself, for example a disc list.
+            select(first.variant.rom)
+        }
+    }
+
+    private func select(_ rom: Rom) {
+        playTask?.cancel()
+        selectedRom = rom
+        errorMessage = nil
+        resolvingStateId = nil
+        stateEntries = []
+        saveEntries = []
+        isGameDataOffline = false
+    }
+
+    private func isOnThisAppleTV(_ rom: Rom) -> Bool {
+        !deletedRomIds.contains(rom.id) && playbackHandler.isDownloaded(rom: rom)
+    }
+
+    private func isMissingFromServer(_ rom: Rom) -> Bool {
+        // The opened ROM can come from a cache, only its details are reliable.
+        rom.id == self.rom.id ? details?.isMissingFromServer == true : !rom.isPlayable
     }
 }

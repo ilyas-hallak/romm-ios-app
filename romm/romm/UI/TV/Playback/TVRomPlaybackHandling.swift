@@ -58,6 +58,9 @@ protocol TVRomPlaybackHandling {
     /// The core this device would play `rom` with, as a save-state scope for
     /// `TVGameDataLoader`. `nil` when no core ships for its platform.
     func stateScope(for rom: Rom) -> StateCoreScope?
+    /// File extensions the core for `rom` can load, archives included. `nil`
+    /// when no core ships for its platform.
+    func playableExtensions(for rom: Rom) -> Set<String>?
 }
 
 extension TVRomPlaybackHandling {

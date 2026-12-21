@@ -137,6 +137,7 @@ struct TVSearchView: View {
                                 viewModel: TVRomDetailViewModel(
                                     rom: rom,
                                     getRomDetailsUseCase: dependencies.makeGetRomDetailsUseCase(),
+                                    getRomVariantsUseCase: dependencies.makeGetRomVariantsUseCase(),
                                     downloadQueueManager: dependencies.downloadQueueManager,
                                     playbackHandler: dependencies.playbackHandler,
                                     gameReadyCoordinator: dependencies.gameReadyCoordinator,
