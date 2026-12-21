@@ -32,6 +32,10 @@ struct TVRomMetadataSection: View {
                         Text(field.value)
                             .font(RommTypography.body)
                     }
+                    // Without this, a row's cells center vertically against
+                    // whichever one wraps the most lines, so the next row's
+                    // labels drift out of alignment with each other.
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             }
             .frame(maxWidth: 900, alignment: .leading)
