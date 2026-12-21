@@ -47,6 +47,7 @@ struct TVPauseMenuView: View {
     @State private var pictureMode = PictureMode.sharp
     @State private var analogSticksEnabled = false
     @State private var hasPad = false
+    @State private var tileGridWidth: CGFloat?
     @State private var isFastForwarding = false
     @State private var showPALFrameRateHint = false
 
@@ -147,8 +148,15 @@ struct TVPauseMenuView: View {
         VStack(spacing: RommSpacing.sectionSpacing) {
             header
             tileGrid
+                .frame(maxWidth: .infinity)
+                .background(
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: TileGridWidthKey.self, value: geometry.size.width)
+                    }
+                )
             if hasPad { hotkeyBar }
         }
+        .onPreferenceChange(TileGridWidthKey.self) { tileGridWidth = $0 }
     }
 
     private var header: some View {
@@ -236,12 +244,12 @@ struct TVPauseMenuView: View {
     }
 
     private var hotkeyBar: some View {
-        HStack(spacing: 14) {
+        HotkeyBarFlowLayout(spacing: 14, lineSpacing: 14) {
             ForEach(TVHotkeyReference.rows(for: controllerLayout)) { row in
                 hotkeyChip(row)
             }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: tileGridWidth ?? .infinity)
     }
 
     private func hotkeyChip(_ row: TVHotkeyReference.Row) -> some View {
@@ -878,6 +886,78 @@ private struct TVPauseMenuButtonStyle: ButtonStyle {
     /// red on the accent fill would be hard to read.
     private func labelColor(role: ButtonRole?) -> Color {
         role == .destructive && !isHighlighted ? .red : .white
+    }
+}
+
+/// Lays out the hotkey bar's chips left to right, wrapping onto a new line
+/// between chips once a row runs out of width. Each chip is measured at its
+/// own natural size, so a combo like "SELECT+RT (hold)" never gets squeezed
+/// narrower than its text and wrapped mid-word, the way `HStack` would. Every
+/// line is centered within the available width, so a shorter last line
+/// doesn't hang off to one side under a longer one above it.
+private struct HotkeyBarFlowLayout: Layout {
+    var spacing: CGFloat
+    var lineSpacing: CGFloat
+
+    private struct Line {
+        var range: Range<Int>
+        var width: CGFloat
+        var height: CGFloat
+    }
+
+    private func lines(for subviews: Subviews, maxWidth: CGFloat) -> [Line] {
+        var lines: [Line] = []
+        var start = 0
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+
+        for (index, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(.unspecified)
+            if width > 0, width + spacing + size.width > maxWidth {
+                lines.append(Line(range: start..<index, width: width, height: height))
+                start = index
+                width = 0
+                height = 0
+            }
+            width += (width > 0 ? spacing : 0) + size.width
+            height = max(height, size.height)
+        }
+        if start < subviews.count {
+            lines.append(Line(range: start..<subviews.count, width: width, height: height))
+        }
+        return lines
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let computedLines = lines(for: subviews, maxWidth: proposal.width ?? .infinity)
+        let width = computedLines.map(\.width).max() ?? 0
+        let height = computedLines.reduce(0) { $0 + $1.height }
+            + CGFloat(max(0, computedLines.count - 1)) * lineSpacing
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+
+        for line in lines(for: subviews, maxWidth: bounds.width) {
+            var x = bounds.minX + (bounds.width - line.width) / 2
+            for index in line.range {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += line.height + lineSpacing
+        }
+    }
+}
+
+/// Reports the quick menu's tile grid width, so the hotkey bar below it can
+/// cap its own width to the grid's instead of the wider card, keeping both
+/// centered on the same axis.
+private struct TileGridWidthKey: PreferenceKey {
+    static let defaultValue: CGFloat? = nil
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
+        value = nextValue() ?? value
     }
 }
 
