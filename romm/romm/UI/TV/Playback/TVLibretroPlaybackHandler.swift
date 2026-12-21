@@ -23,6 +23,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
     private let recordLastPlayed: PRecordLocalLastPlayedUseCase
     private let controllerProfilePreference: PControllerProfilePreference?
     private let ps1ResolutionPreference: PPS1ResolutionPreference?
+    private let picturePreference: PPicturePreference?
     private let rewindPreference: PRewindPreference?
     private let analogSticksPreference: PAnalogSticksPreference?
     private let rumblePreference: PRumblePreference?
@@ -36,6 +37,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         recordLastPlayed: PRecordLocalLastPlayedUseCase,
         controllerProfilePreference: PControllerProfilePreference? = nil,
         ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
+        picturePreference: PPicturePreference? = nil,
         rewindPreference: PRewindPreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
         rumblePreference: PRumblePreference? = nil
@@ -48,6 +50,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         self.recordLastPlayed = recordLastPlayed
         self.controllerProfilePreference = controllerProfilePreference
         self.ps1ResolutionPreference = ps1ResolutionPreference
+        self.picturePreference = picturePreference
         self.rewindPreference = rewindPreference
         self.analogSticksPreference = analogSticksPreference
         self.rumblePreference = rumblePreference
@@ -109,6 +112,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
             sharesStatesWithIPhone: StateCoreScope.iPhoneSharesStates(platformSlug: rom.platformSlug, with: core),
             controllerProfilePreference: controllerProfilePreference,
             ps1ResolutionPreference: ps1ResolutionPreference,
+            picturePreference: picturePreference,
             rewindPreference: rewindPreference,
             analogSticksPreference: analogSticksPreference,
             rumblePreference: rumblePreference

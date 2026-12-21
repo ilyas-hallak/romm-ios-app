@@ -22,6 +22,7 @@ struct TVPlayback: Identifiable {
     let sharesStatesWithIPhone: Bool
     let controllerProfilePreference: PControllerProfilePreference?
     var ps1ResolutionPreference: PPS1ResolutionPreference? = nil
+    var picturePreference: PPicturePreference? = nil
     var rewindPreference: PRewindPreference? = nil
     var analogSticksPreference: PAnalogSticksPreference? = nil
     var rumblePreference: PRumblePreference? = nil

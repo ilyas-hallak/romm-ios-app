@@ -15,6 +15,13 @@ final class LibretroMetalRenderer {
         var pixelFormat: UInt32
     }
 
+    /// Matches `SharpLayout` in `LibretroVideoShader`.
+    private struct SharpLayout {
+        var sourceSize: SIMD2<Float>
+        var targetSize: SIMD2<Float>
+        var prescale: SIMD2<Float>
+    }
+
     /// The CPU fills one buffer while the GPU may still read the others.
     private static let maxFramesInFlight = 3
 
@@ -24,6 +31,8 @@ final class LibretroMetalRenderer {
     private let commandQueue: MTLCommandQueue
     private let pipeline: MTLRenderPipelineState
     private let hwPassthroughPipeline: MTLRenderPipelineState
+    private let sharpPipeline: MTLRenderPipelineState
+    private var sharpSource: MTLTexture?
     private let framesInFlight = DispatchSemaphore(value: maxFramesInFlight)
     private var buffers: [MTLBuffer] = []
     private var nextBuffer = 0
@@ -48,10 +57,17 @@ final class LibretroMetalRenderer {
         hwDescriptor.colorAttachments[0].pixelFormat = Self.targetPixelFormat
         guard let hwPipeline = try? device.makeRenderPipelineState(descriptor: hwDescriptor) else { return nil }
 
+        let sharpDescriptor = MTLRenderPipelineDescriptor()
+        sharpDescriptor.vertexFunction = library.makeFunction(name: "libretroHWVertex")
+        sharpDescriptor.fragmentFunction = library.makeFunction(name: "libretroSharpFragment")
+        sharpDescriptor.colorAttachments[0].pixelFormat = Self.targetPixelFormat
+        guard let sharpPipeline = try? device.makeRenderPipelineState(descriptor: sharpDescriptor) else { return nil }
+
         self.device = device
         self.commandQueue = commandQueue
         self.pipeline = pipeline
         self.hwPassthroughPipeline = hwPipeline
+        self.sharpPipeline = sharpPipeline
     }
 
     /// Draws `frame` into `target`, which has to be exactly as large as the
@@ -59,6 +75,31 @@ final class LibretroMetalRenderer {
     /// the frame was dropped.
     @discardableResult
     func draw(_ frame: LibretroFrame, into target: MTLTexture, presenting drawable: MTLDrawable? = nil) -> MTLCommandBuffer? {
+        render(frame, presenting: drawable, signpostName: "classic") { commandBuffer, buffer in
+            encodeUnpack(frame, from: buffer, into: target, on: commandBuffer)
+        }
+    }
+
+    /// Draws `frame` scaled to `target` of any size with sharp bilinear: first
+    /// unpacked 1:1 into a texture, then sampled from there (see
+    /// `libretroSharpFragment`). Returns `nil` when the frame was dropped.
+    @discardableResult
+    func drawSharp(_ frame: LibretroFrame, into target: MTLTexture, presenting drawable: MTLDrawable? = nil) -> MTLCommandBuffer? {
+        render(frame, presenting: drawable, signpostName: "sharp") { commandBuffer, buffer in
+            guard let source = sourceTexture(width: frame.width, height: frame.height),
+                  encodeUnpack(frame, from: buffer, into: source, on: commandBuffer) else { return false }
+            return encodeSharp(source, into: target, on: commandBuffer)
+        }
+    }
+
+    /// Copies `frame` into the next ring buffer, lets `encode` fill the command
+    /// buffer and commits it.
+    private func render(
+        _ frame: LibretroFrame,
+        presenting drawable: MTLDrawable?,
+        signpostName: String,
+        encode: (MTLCommandBuffer, MTLBuffer) -> Bool
+    ) -> MTLCommandBuffer? {
         // Dropped rather than waited for: with every buffer still on the GPU
         // the core is catching up several frames in one refresh, and only the
         // last of them reaches the screen anyway. Waiting would stall the
@@ -71,24 +112,18 @@ final class LibretroMetalRenderer {
         }
         buffer.contents().copyMemory(from: frame.data, byteCount: frame.byteCount)
 
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = target
-        pass.colorAttachments[0].loadAction = .dontCare
-        pass.colorAttachments[0].storeAction = .store
-        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else {
+        guard encode(commandBuffer, buffer) else {
             framesInFlight.signal()
             return nil
         }
-        var layout = FrameLayout(pitch: UInt32(frame.pitch), pixelFormat: UInt32(frame.pixelFormat.rawValue))
-        encoder.setRenderPipelineState(pipeline)
-        encoder.setFragmentBuffer(buffer, offset: 0, index: 0)
-        encoder.setFragmentBytes(&layout, length: MemoryLayout<FrameLayout>.stride, index: 1)
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        encoder.endEncoding()
 
         if let drawable { commandBuffer.present(drawable) }
         let framesInFlight = framesInFlight
-        commandBuffer.addCompletedHandler { _ in framesInFlight.signal() }
+        commandBuffer.addCompletedHandler { commandBuffer in
+            framesInFlight.signal()
+            let microseconds = Int((commandBuffer.gpuEndTime - commandBuffer.gpuStartTime) * 1_000_000)
+            LibretroSignposts.frame.emitEvent("videoGPU", "\(signpostName, privacy: .public) \(microseconds) us")
+        }
         commandBuffer.commit()
 
         lastFrame = LibretroFrame(
@@ -96,6 +131,64 @@ final class LibretroMetalRenderer {
             pitch: frame.pitch, pixelFormat: frame.pixelFormat
         )
         return commandBuffer
+    }
+
+    private func encodeUnpack(
+        _ frame: LibretroFrame,
+        from buffer: MTLBuffer,
+        into target: MTLTexture,
+        on commandBuffer: MTLCommandBuffer
+    ) -> Bool {
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: Self.pass(into: target)) else { return false }
+        var layout = FrameLayout(pitch: UInt32(frame.pitch), pixelFormat: UInt32(frame.pixelFormat.rawValue))
+        encoder.setRenderPipelineState(pipeline)
+        encoder.setFragmentBuffer(buffer, offset: 0, index: 0)
+        encoder.setFragmentBytes(&layout, length: MemoryLayout<FrameLayout>.stride, index: 1)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+        return true
+    }
+
+    private func encodeSharp(_ source: MTLTexture, into target: MTLTexture, on commandBuffer: MTLCommandBuffer) -> Bool {
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: Self.pass(into: target)) else { return false }
+        var layout = SharpLayout(
+            sourceSize: SIMD2(Float(source.width), Float(source.height)),
+            targetSize: SIMD2(Float(target.width), Float(target.height)),
+            prescale: SIMD2(
+                Float(LibretroSharpScaling.prescale(source: source.width, target: target.width)),
+                Float(LibretroSharpScaling.prescale(source: source.height, target: target.height))
+            )
+        )
+        encoder.setRenderPipelineState(sharpPipeline)
+        encoder.setFragmentTexture(source, index: 0)
+        encoder.setFragmentBytes(&layout, length: MemoryLayout<SharpLayout>.stride, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+        return true
+    }
+
+    private static func pass(into target: MTLTexture) -> MTLRenderPassDescriptor {
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = target
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        return pass
+    }
+
+    /// The frame unpacked at its own size for the sharp pass, rebuilt only when
+    /// the core changes resolution. Reusing it across frames in flight is safe,
+    /// Metal orders the write of one frame after the read of the previous one.
+    private func sourceTexture(width: Int, height: Int) -> MTLTexture? {
+        if let sharpSource, sharpSource.width == width, sharpSource.height == height {
+            return sharpSource
+        }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: Self.targetPixelFormat, width: width, height: height, mipmapped: false
+        )
+        descriptor.usage = [.renderTarget, .shaderRead]
+        descriptor.storageMode = .private
+        sharpSource = device.makeTexture(descriptor: descriptor)
+        return sharpSource
     }
 
     /// Draws a HW-rendered `texture` straight into `target`, no CPU copy: the

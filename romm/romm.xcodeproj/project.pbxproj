@@ -407,6 +407,7 @@
 				UI/Emulator/Libretro/LibretroMetalRenderer.swift,
 				"UI/Emulator/Libretro/LibretroSession+Rewind.swift",
 				UI/Emulator/Libretro/LibretroSession.swift,
+				UI/Emulator/Libretro/LibretroSharpScaling.swift,
 				UI/Emulator/Libretro/LibretroSignposts.swift,
 				UI/Emulator/Libretro/Mupen64PlusCoreOptions.swift,
 				UI/Emulator/Libretro/LibretroTouchControllerView.swift,
