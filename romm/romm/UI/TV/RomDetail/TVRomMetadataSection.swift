@@ -15,31 +15,37 @@ struct TVRomMetadataSection: View {
     let rom: Rom
     let details: RomDetails?
 
-    private let columns = [
-        GridItem(.flexible(), spacing: RommSpacing.cardSpacing),
-        GridItem(.flexible(), spacing: RommSpacing.cardSpacing),
-    ]
-
     var body: some View {
         if !fields.isEmpty {
-            LazyVGrid(columns: columns, alignment: .leading, spacing: RommSpacing.contentSpacing) {
-                ForEach(fields) { field in
-                    VStack(alignment: .leading, spacing: RommSpacing.tightSpacing) {
-                        Text(field.label)
-                            .font(RommTypography.caption)
-                            .textCase(.uppercase)
-                            .foregroundStyle(.secondary)
-                        Text(field.value)
-                            .font(RommTypography.body)
+            // `Grid`, not `LazyVGrid`: a `LazyVGrid` cell centers vertically
+            // against the row's tallest cell no matter its own frame, so a
+            // two-line value next to a one-line one throws off the next
+            // row's label. `GridRow(alignment: .top)` aligns the row itself.
+            Grid(alignment: .leading, horizontalSpacing: RommSpacing.cardSpacing, verticalSpacing: RommSpacing.contentSpacing) {
+                ForEach(fieldRows.indices, id: \.self) { rowIndex in
+                    GridRow(alignment: .top) {
+                        ForEach(fieldRows[rowIndex]) { field in
+                            VStack(alignment: .leading, spacing: RommSpacing.tightSpacing) {
+                                Text(field.label)
+                                    .font(RommTypography.caption)
+                                    .textCase(.uppercase)
+                                    .foregroundStyle(.secondary)
+                                Text(field.value)
+                                    .font(RommTypography.body)
+                            }
+                        }
+                        if fieldRows[rowIndex].count == 1 {
+                            Color.clear
+                        }
                     }
-                    // Without this, a row's cells center vertically against
-                    // whichever one wraps the most lines, so the next row's
-                    // labels drift out of alignment with each other.
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
             }
             .frame(maxWidth: 900, alignment: .leading)
         }
+    }
+
+    private var fieldRows: [[RomMetadataFormatter.Field]] {
+        stride(from: 0, to: fields.count, by: 2).map { Array(fields[$0..<min($0 + 2, fields.count)]) }
     }
 
     private var fields: [RomMetadataFormatter.Field] {
