@@ -239,7 +239,7 @@ final class LibretroControllerInput {
     // MARK: - Face button layout
 
     /// Where a face button sits on the pad, independent of what is printed on it.
-    enum FaceButtonPosition {
+    enum FaceButtonPosition: CaseIterable {
         case bottom, right, left, top
     }
 

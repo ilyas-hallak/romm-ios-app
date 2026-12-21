@@ -110,6 +110,12 @@ struct TVLibretroPlayerView: View {
                     viewModel.session?.beginMenuNavigation()
                 } else if !isQuitting {
                     viewModel.session?.endMenuNavigation()
+                    // Belt and suspenders alongside the toggle's own reload
+                    // (see `TVPauseMenuView.toggleSwapFaceButtons`): resuming
+                    // is the one place every settings path funnels through,
+                    // so re-applying here too means gameplay never resumes on
+                    // a stale mapping no matter how it got out of date.
+                    viewModel.session?.reloadControllerPreferences()
                     viewModel.session?.resume()
                 }
             }
