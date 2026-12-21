@@ -26,6 +26,8 @@ struct TVTabView: View {
                         viewModel: TVHomeViewModel(
                             getRomsWithFiltersUseCase: dependencies.makeGetRomsWithFiltersUseCase(),
                             getRecommendationsUseCase: dependencies.makeGetRecommendationsUseCase(),
+                            getCollectionsUseCase: dependencies.makeGetCollectionsUseCase(),
+                            coverURLResolver: dependencies.makeCoverURLResolver(),
                             platformCores: dependencies.platformCores,
                             localROMRepository: dependencies.localROMRepository,
                             platformVisibilityPreference: dependencies.platformVisibilityPreference

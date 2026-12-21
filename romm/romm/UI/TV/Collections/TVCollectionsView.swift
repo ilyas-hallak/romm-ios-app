@@ -27,7 +27,12 @@ struct TVCollectionsView: View {
             } else {
                 LazyVStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
                     ForEach(viewModel.sections) { section in
-                        shelf(section)
+                        TVCollectionShelf(
+                            title: section.title,
+                            rows: section.rows,
+                            dependencies: dependencies,
+                            horizontalInset: RommSpacing.screenMarginHorizontal
+                        )
                     }
                 }
                 .padding(.vertical, RommSpacing.screenMarginVertical)
@@ -35,36 +40,6 @@ struct TVCollectionsView: View {
         }
         .background(RommColors.background.ignoresSafeArea())
         .task { await viewModel.load() }
-    }
-
-    private func shelf(_ section: TVCollectionSection) -> some View {
-        VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 2) {
-            Text(section.title)
-                .font(RommTypography.heading)
-                .padding(.horizontal, RommSpacing.screenMarginHorizontal)
-
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: RommSpacing.cardSpacing) {
-                    ForEach(section.rows) { row in
-                        TVCollectionCard(row: row) {
-                            TVLibraryGridView(
-                                viewModel: TVLibraryGridViewModel(
-                                    source: .collection(row),
-                                    getRomsWithFiltersUseCase: dependencies.makeGetRomsWithFiltersUseCase(),
-                                    localROMRepository: dependencies.localROMRepository
-                                ),
-                                dependencies: dependencies
-                            )
-                        }
-                        .frame(width: 400)
-                    }
-                }
-                .padding(.horizontal, RommSpacing.screenMarginHorizontal)
-                .padding(.vertical, 20)
-            }
-            .scrollClipDisabled()
-        }
-        .focusSection()
     }
 
     private var emptyState: some View {

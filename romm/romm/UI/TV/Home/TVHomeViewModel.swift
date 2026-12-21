@@ -3,10 +3,10 @@
 //  romm
 //
 //  Mirrors the iPhone HomeViewModel's server sections (Recently Added,
-//  Recommended for You), loaded in parallel. Continue Playing comes from this
-//  Apple TV instead, see `TVContinuePlayingController`. Platforms live in
-//  their own tab, so Home doesn't repeat that grid. Collections are left out
-//  on purpose, see the iPhone HomeViewModel for the rationale.
+//  Recommended for You), plus the user's own collections, loaded in
+//  parallel. Continue Playing comes from this Apple TV instead, see
+//  `TVContinuePlayingController`. Platforms live in the Library tab, so Home
+//  doesn't repeat that grid.
 //
 
 import Foundation
@@ -17,6 +17,7 @@ import Observation
 final class TVHomeViewModel {
     private(set) var recentlyAdded: [Rom] = []
     private(set) var recommendations: [Recommendation] = []
+    private(set) var collections: [TVCollectionRow] = []
     /// ROM ids already on this Apple TV, so shelves can show the "On this Apple TV" badge.
     private(set) var downloadedRomIds: Set<Int> = []
 
@@ -25,6 +26,8 @@ final class TVHomeViewModel {
 
     private let getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase
     private let getRecommendationsUseCase: GetRecommendationsUseCase
+    private let getCollectionsUseCase: GetCollectionsUseCase
+    private let coverURLResolver: CoverURLResolver
     private let platformCores: TVPlatformCores
     private let localROMRepository: PLocalROMRepository
     private let platformVisibilityPreference: PTVPlatformVisibilityPreference
@@ -32,12 +35,16 @@ final class TVHomeViewModel {
     init(
         getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase,
         getRecommendationsUseCase: GetRecommendationsUseCase,
+        getCollectionsUseCase: GetCollectionsUseCase,
+        coverURLResolver: CoverURLResolver,
         platformCores: TVPlatformCores,
         localROMRepository: PLocalROMRepository,
         platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
     ) {
         self.getRomsWithFiltersUseCase = getRomsWithFiltersUseCase
         self.getRecommendationsUseCase = getRecommendationsUseCase
+        self.getCollectionsUseCase = getCollectionsUseCase
+        self.coverURLResolver = coverURLResolver
         self.platformCores = platformCores
         self.localROMRepository = localROMRepository
         self.platformVisibilityPreference = platformVisibilityPreference
@@ -52,6 +59,7 @@ final class TVHomeViewModel {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.fetchRecentlyAdded() }
             group.addTask { await self.fetchRecommendations() }
+            group.addTask { await self.fetchCollections() }
         }
     }
 
@@ -90,6 +98,19 @@ final class TVHomeViewModel {
             recommendations = []
         }
         isLoadingRecommendations = false
+    }
+
+    private func fetchCollections() async {
+        do {
+            collections = TVCollectionRow.rows(
+                from: try await getCollectionsUseCase.execute(),
+                downloadedRomIds: downloadedRomIds,
+                resolver: coverURLResolver
+            )
+        } catch {
+            // Home stays usable without collections, the Library tab shows the error.
+            collections = []
+        }
     }
 
     private func applyPlatformVisibility(to roms: [Rom]) -> [Rom] {

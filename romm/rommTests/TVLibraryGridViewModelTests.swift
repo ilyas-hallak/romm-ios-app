@@ -455,12 +455,7 @@ struct TVLibraryGridViewModelTests {
 
     private func makeCollectionRow(id: Int, isSmart: Bool, romIds: Set<Int> = [1]) -> TVCollectionRow {
         TVCollectionRow(
-            collection: Collection(
-                id: id, name: "Couch", description: "", romIds: romIds, romCount: romIds.count,
-                urlCover: nil, pathCoversSmall: [], userId: 1, userUsername: "player",
-                isPublic: false, isFavorite: false, isVirtual: false, isSmart: isSmart,
-                createdAt: "", updatedAt: ""
-            ),
+            collection: .fixture(id: id, name: "Couch", romIds: romIds, isSmart: isSmart),
             downloadedRomIds: [],
             resolver: CoverURLResolver(serverURL: nil)
         )

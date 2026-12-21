@@ -6,7 +6,8 @@
 //  source, a failing recommendations call hides that section without an
 //  error, downloadedRomIds comes from the local ROM repository, and both
 //  shelves drop titles this Apple TV cannot play when that setting is on
-//  (#341, applied to Home as well as Search and the Platforms tab).
+//  (#341, applied to Home as well as Search and the Platforms tab), and the
+//  user's own collections show up as their own shelf.
 //
 
 import Testing
@@ -19,12 +20,15 @@ struct TVHomeViewModelTests {
     private func makeViewModel(
         roms: FakeHomeRomsRepository = FakeHomeRomsRepository(),
         localROMRepository: FakeHomeLocalROMRepository = FakeHomeLocalROMRepository(),
+        collections: FakeCollectionsRepository = FakeCollectionsRepository(),
         showOnlyPlayablePlatforms: Bool = false,
         coreAvailable: Bool = true
     ) -> TVHomeViewModel {
         TVHomeViewModel(
             getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: roms),
             getRecommendationsUseCase: GetRecommendationsUseCase(romsRepository: roms),
+            getCollectionsUseCase: GetCollectionsUseCase(collectionsRepository: collections),
+            coverURLResolver: CoverURLResolver(serverURL: nil),
             platformCores: TVPlatformCores(availability: FakeLibretroCoreAvailability(available: coreAvailable)),
             localROMRepository: localROMRepository,
             platformVisibilityPreference: FakeHomePlatformVisibilityPreference(showOnlyPlayablePlatforms: showOnlyPlayablePlatforms)
@@ -40,6 +44,33 @@ struct TVHomeViewModelTests {
 
         #expect(viewModel.recentlyAdded.map(\.id) == [2])
         #expect(viewModel.isLoadingRecentlyAdded == false)
+    }
+
+    @Test func loadFillsTheCollectionsShelfWithOwnNonEmptyCollections() async {
+        let collections = FakeCollectionsRepository()
+        collections.collections = [
+            .fixture(id: 1, name: "Couch", romIds: [1]),
+            .fixture(id: 2, name: "Empty", romIds: []),
+            .fixture(id: 3, name: "Favorites", romIds: [2], isFavorite: true)
+        ]
+        let viewModel = makeViewModel(collections: collections)
+
+        await viewModel.load()
+
+        #expect(viewModel.collections.map(\.name) == ["Favorites", "Couch"])
+    }
+
+    @Test func loadHidesTheCollectionsShelfWhenCollectionsFail() async {
+        let collections = FakeCollectionsRepository()
+        collections.collectionsError = URLError(.notConnectedToInternet)
+        let roms = FakeHomeRomsRepository()
+        roms.recentlyAdded = [Rom(id: 2, name: "Secret of Mana", platformId: 1, platformSlug: "gb")]
+        let viewModel = makeViewModel(roms: roms, collections: collections)
+
+        await viewModel.load()
+
+        #expect(viewModel.collections.isEmpty)
+        #expect(viewModel.recentlyAdded.map(\.id) == [2])
     }
 
     @Test func loadHidesRecommendationsWhenEndpointFailsWithoutSettingAPageError() async {
