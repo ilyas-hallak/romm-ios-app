@@ -3,9 +3,11 @@
 //  romm-tv
 //
 //  Top tab bar shown once this Apple TV is paired: Home, Library,
-//  Downloads, Settings, Search, each its own NavigationStack so pushes on
-//  one tab don't affect the others. Search carries `role: .search`, so the
-//  system pins it to the trailing edge regardless of declaration order.
+//  Downloads, Search, Settings, each its own NavigationStack so pushes on
+//  one tab don't affect the others. Search is a plain tab, not `role:
+//  .search`: that role pins the tab to the trailing edge regardless of
+//  declaration order, and `TVSearchView` already brings its own search
+//  field via `.searchable`, so the role adds nothing here.
 //
 
 import SwiftUI
@@ -61,18 +63,7 @@ struct TVTabView: View {
                 }
             }
 
-            Tab("Settings", systemImage: "gearshape", value: .settings) {
-                NavigationStack {
-                    TVSettingsView(
-                        controllerProfilePreference: dependencies.controllerProfilePreference,
-                        platformVisibilityPreference: dependencies.platformVisibilityPreference,
-                        dependencies: dependencies,
-                        onLogOut: onLogOut
-                    )
-                }
-            }
-
-            Tab("Search", systemImage: "magnifyingglass", value: .search, role: .search) {
+            Tab("Search", systemImage: "magnifyingglass", value: .search) {
                 NavigationStack {
                     TVSearchView(
                         viewModel: TVSearchViewModel(
@@ -83,6 +74,17 @@ struct TVTabView: View {
                             recentSearchesStore: dependencies.recentSearchesStore
                         ),
                         dependencies: dependencies
+                    )
+                }
+            }
+
+            Tab("Settings", systemImage: "gearshape", value: .settings) {
+                NavigationStack {
+                    TVSettingsView(
+                        controllerProfilePreference: dependencies.controllerProfilePreference,
+                        platformVisibilityPreference: dependencies.platformVisibilityPreference,
+                        dependencies: dependencies,
+                        onLogOut: onLogOut
                     )
                 }
             }

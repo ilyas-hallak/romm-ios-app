@@ -3,7 +3,7 @@
 //  romm-tv
 //
 //  The detail screen's hero: cover, title, chips and the Play/Continue/
-//  Favourite action row, side by side above the pill tabs.
+//  Favourite/"…" action row, side by side above the pill tabs.
 //
 
 import SwiftUI
@@ -11,6 +11,7 @@ import SwiftUI
 struct TVRomDetailHeroView: View {
     let viewModel: TVRomDetailViewModel
     var isPlayFocused: FocusState<Bool>.Binding
+    @Binding var showDeleteConfirmation: Bool
 
     var body: some View {
         HStack(alignment: .center, spacing: RommSpacing.sectionSpacing) {
@@ -21,7 +22,8 @@ struct TVRomDetailHeroView: View {
                     Text(eyebrow)
                         .font(RommTypography.caption)
                         .fontWeight(.semibold)
-                        .foregroundStyle(RommColors.accent)
+                        .foregroundStyle(RommColors.accentOnBackdrop)
+                        .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
                 }
 
                 Text(viewModel.rom.name)
@@ -99,10 +101,10 @@ struct TVRomDetailHeroView: View {
     private var chips: [Chip] {
         var chips: [Chip] = []
         for genre in (viewModel.details?.genre ?? []).prefix(2) {
-            chips.append(Chip(text: genre, tint: RommColors.accent))
+            chips.append(Chip(text: genre, tint: RommColors.accentOnBackdrop))
         }
         if let ageRating = viewModel.details?.ageRatings.first {
-            chips.append(Chip(text: ageRating, tint: RommColors.accent))
+            chips.append(Chip(text: ageRating, tint: RommColors.accentOnBackdrop))
         }
         if let averageRating = viewModel.details?.averageRating {
             chips.append(Chip(text: RomMetadataFormatter.ratingBadgeText(averageRating), tint: RommColors.amber))
@@ -115,9 +117,30 @@ struct TVRomDetailHeroView: View {
             playButton
             continueButton
             favouriteButton
+            moreButton
             if viewModel.canPlay {
                 syncStatusLine
             }
+        }
+    }
+
+    /// Only once the game is on this Apple TV (the only state
+    /// `viewModel.actions` is non-empty), right next to Favourite so the
+    /// remote reaches it without leaving the action row.
+    @ViewBuilder
+    private var moreButton: some View {
+        if !viewModel.actions.isEmpty {
+            Menu {
+                TVGameActionButtons(
+                    actions: viewModel.actions,
+                    onToggleFavourite: { viewModel.toggleFavourite() },
+                    onRequestDelete: { showDeleteConfirmation = true }
+                )
+            } label: {
+                Self.actionLabel(Image(systemName: "ellipsis"))
+            }
+            .buttonStyle(.bordered)
+            .clipShape(Circle())
         }
     }
 
@@ -232,6 +255,6 @@ private struct TVDetailChip: View {
             .foregroundStyle(tint)
             .padding(.horizontal, RommSpacing.rowSpacing)
             .padding(.vertical, RommSpacing.tightSpacing)
-            .background(tint.opacity(0.15), in: Capsule())
+            .background(Color.black.opacity(0.35), in: Capsule())
     }
 }

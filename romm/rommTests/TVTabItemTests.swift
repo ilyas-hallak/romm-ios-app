@@ -14,19 +14,19 @@ struct TVTabItemTests {
     @Test func stepsForwardThroughEachTab() {
         #expect(TVTabItem.home.stepped(by: 1) == .library)
         #expect(TVTabItem.library.stepped(by: 1) == .downloads)
-        #expect(TVTabItem.downloads.stepped(by: 1) == .settings)
-        #expect(TVTabItem.settings.stepped(by: 1) == .search)
+        #expect(TVTabItem.downloads.stepped(by: 1) == .search)
+        #expect(TVTabItem.search.stepped(by: 1) == .settings)
     }
 
     @Test func stepsBackwardThroughEachTab() {
-        #expect(TVTabItem.search.stepped(by: -1) == .settings)
-        #expect(TVTabItem.settings.stepped(by: -1) == .downloads)
+        #expect(TVTabItem.settings.stepped(by: -1) == .search)
+        #expect(TVTabItem.search.stepped(by: -1) == .downloads)
         #expect(TVTabItem.downloads.stepped(by: -1) == .library)
         #expect(TVTabItem.library.stepped(by: -1) == .home)
     }
 
     @Test func staysPutPastEitherEnd() {
         #expect(TVTabItem.home.stepped(by: -1) == .home)
-        #expect(TVTabItem.search.stepped(by: 1) == .search)
+        #expect(TVTabItem.settings.stepped(by: 1) == .settings)
     }
 }
