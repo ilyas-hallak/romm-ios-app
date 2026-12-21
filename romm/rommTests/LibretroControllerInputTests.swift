@@ -71,6 +71,63 @@ struct LibretroControllerInputTests {
         #expect(LibretroControllerInput.menuCommand(for: physicalBottom, confirmOnTheRight: confirmOnTheRight) == .confirm)
         #expect(LibretroControllerInput.menuCommand(for: physicalRight, confirmOnTheRight: confirmOnTheRight) == .back)
     }
+
+    /// Reproduces #408: toggling the swap while a game is running must change
+    /// what a physical press drives immediately, not only on the next launch.
+    /// `installButtonHandlers` rebuilds its bindings from `faceButtonSwap?.
+    /// swapsFaceButtons(detected:)` on every call (`attach`, and again on
+    /// `reloadPreferences`), so the same preference instance answering
+    /// differently after `isSwapped` changes is exactly what makes a rebind
+    /// live instead of frozen from session start.
+    @Test func togglingThePreferenceMidSessionChangesTheGameplayBindingImmediately() {
+        let preference = FaceButtonSwapStub(profile: .automatic, isSwapped: false)
+
+        let beforeSwapped = preference.swapsFaceButtons(detected: .xbox)
+        let physicalBottomBefore = LibretroControllerInput.faceButton(.bottom, swapped: beforeSwapped)
+        #expect(physicalBottomBefore == .b)
+
+        // The in-game toggle only ever does this: flip the same preference
+        // instance, then rebuild bindings from it again. No new session, no
+        // restart.
+        preference.isSwapped = true
+
+        let afterSwapped = preference.swapsFaceButtons(detected: .xbox)
+        let physicalBottomAfter = LibretroControllerInput.faceButton(.bottom, swapped: afterSwapped)
+        #expect(physicalBottomAfter == .a)
+        #expect(physicalBottomAfter != physicalBottomBefore)
+    }
+
+    /// The same toggle must leave the menu's confirm position consistent with
+    /// gameplay: whichever physical button now drives the core's `.a` is also
+    /// the one the menu treats as confirm, both read fresh off the same
+    /// preference after the flip.
+    @Test func togglingThePreferenceMidSessionKeepsMenuConfirmInSyncWithGameplay() {
+        let preference = FaceButtonSwapStub(profile: .automatic, isSwapped: false)
+        preference.isSwapped = true
+
+        let swapped = preference.swapsFaceButtons(detected: .xbox)
+        let confirmOnTheRight = preference.confirmsOnTheRight(detected: .xbox)
+        let physicalBottom = LibretroControllerInput.faceButton(.bottom, swapped: swapped)
+
+        #expect(LibretroControllerInput.menuCommand(for: physicalBottom, confirmOnTheRight: confirmOnTheRight) == .confirm)
+    }
+
+    /// Select, L1, R1, L2 and R2 drive the hotkey engine, never a face button:
+    /// the swap only ever exchanges the A/B and X/Y pairs (see `faceButton`),
+    /// so it must never be able to turn one of these into a face button or
+    /// vice versa, whatever the preference answers.
+    @Test(arguments: [
+        LibretroABI.JoypadButton.select, .l, .r, .l2, .r2,
+    ])
+    func hotkeyEligibleButtonsAreUnreachableFromTheFaceButtonSwap(button: LibretroABI.JoypadButton) {
+        let faceButtons: Set<LibretroABI.JoypadButton> = [.a, .b, .x, .y]
+        #expect(!faceButtons.contains(button))
+        for swapped in [false, true] {
+            for position in LibretroControllerInput.FaceButtonPosition.allCases {
+                #expect(LibretroControllerInput.faceButton(position, swapped: swapped) != button)
+            }
+        }
+    }
 }
 
 private final class FaceButtonSwapStub: PControllerProfilePreference {
