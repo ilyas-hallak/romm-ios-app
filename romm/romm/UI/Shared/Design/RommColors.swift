@@ -22,6 +22,10 @@ enum RommColors {
     static let accent = rgb(0x553E98)
     static let background = rgb(0x1D232F)
 
+    /// `accent`, lightened for text placed directly on the blurred cover
+    /// backdrop (RomDetail hero): full-strength purple reads too dark there.
+    static let accentOnBackdrop = accent.mix(with: .white, by: 0.4)
+
     // Setup/pairing palette, matches SetupTheme.swift.
     static let setupTop = rgb(0x43377C)
     static let setupMid = rgb(0x382D68)
