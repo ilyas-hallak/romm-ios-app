@@ -271,6 +271,7 @@ final class LibretroSession: NSObject {
     ///   `retro_unserialize`, so this must not race the boot.
     func start(resumeSlot: Int? = nil) {
         let videoView = viewController.videoView
+        videoView.coreIdentifier = core.rawValue
         frontend.videoSink = videoView
         reloadPictureMode()
 

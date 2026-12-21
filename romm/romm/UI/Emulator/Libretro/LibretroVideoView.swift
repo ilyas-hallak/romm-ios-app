@@ -1,6 +1,7 @@
 import UIKit
 import QuartzCore
 import Metal
+import os
 
 /// Shows the core's frames, drawn with Metal (see `LibretroMetalRenderer`).
 final class LibretroVideoView: UIView, LibretroVideoSink {
@@ -11,6 +12,13 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
 
     /// `nil` only without a Metal device, which no supported device lacks.
     private let renderer = LibretroMetalRenderer()
+
+    /// Set once by `LibretroSession.start()`, purely for the log line below.
+    var coreIdentifier = "?"
+
+    /// Read on the device with
+    /// `log stream --level info --predicate 'category == "Video"'`.
+    private static let log = os.Logger(subsystem: Bundle.main.bundleIdentifier ?? "romm", category: "Video")
 
     #if os(iOS)
     /// Second layer that receives the same frame, used to paint an external
@@ -118,17 +126,63 @@ final class LibretroVideoView: UIView, LibretroVideoSink {
     /// for the 2D cores; HW-rendered frames always keep the classic path.
     var pictureMode = PictureMode.classic {
         didSet {
-            guard pictureMode != oldValue, let lastFrame = renderer?.lastFrame else { return }
+            guard pictureMode != oldValue else { return }
+            guard let lastFrame = renderer?.lastFrame else {
+                // Nothing to redraw immediately; the new mode only takes effect
+                // once the next frame reaches `draw(_:)` below.
+                Self.log.info("""
+                    picture mode changed to \(self.pictureMode.rawValue, privacy: .public), \
+                    no frame yet to redraw
+                    """)
+                return
+            }
             // Shows the change behind the pause menu instead of on the next frame.
             draw(lastFrame)
         }
     }
 
+    /// Key of the state last reported by `logPictureModeIfNeeded`, so a redraw
+    /// every frame does not spam the log, only an actual change in mode or
+    /// geometry does.
+    private var lastLoggedPictureState: String?
+
     private func draw(_ frame: LibretroFrame) {
+        let hadLastFrame = renderer?.lastFrame != nil
         switch pictureMode {
         case .classic: drawClassic(frame)
         case .sharp: drawSharp(frame)
         }
+        // After the switch above, `metalLayer.drawableSize` is whatever this
+        // mode just set it to, so the log reports the size actually in effect.
+        logPictureModeIfNeeded(frame: frame, hadLastFrame: hadLastFrame)
+    }
+
+    /// Logs the one line #419 asks for: what the current picture mode
+    /// resolves to, once per distinct mode/geometry rather than per frame.
+    /// Covers both the start (first frame) and a live switch from the pause
+    /// menu (the mode in the key changes, so the next draw, whether a fresh
+    /// frame or `pictureMode`'s immediate redraw of `lastFrame` above, logs).
+    private func logPictureModeIfNeeded(frame: LibretroFrame, hadLastFrame: Bool) {
+        let source = CGSize(width: frame.width, height: frame.height)
+        let scale = traitCollection.displayScale
+        let key = """
+            \(pictureMode.rawValue)|\(Int(source.width))x\(Int(source.height))|\
+            \(Int(bounds.width))x\(Int(bounds.height))|\(scale)
+            """
+        guard key != lastLoggedPictureState else { return }
+        lastLoggedPictureState = key
+
+        let aspect = displayAspectRatio ?? source.width / source.height
+        let target = LibretroSharpScaling.targetSize(bounds: bounds.size, scale: scale, aspectRatio: aspect, source: source)
+        let factor = LibretroSharpScaling.prescale(source: Int(source.height), target: Int(target.height))
+
+        Self.log.info("""
+            picture mode \(self.pictureMode.rawValue, privacy: .public) core \(self.coreIdentifier, privacy: .public) \
+            source \(Int(source.width))x\(Int(source.height)) \
+            bounds \(Int(self.bounds.width))x\(Int(self.bounds.height))pt scale \(Double(scale)) \
+            drawable \(Int(self.metalLayer.drawableSize.width))x\(Int(self.metalLayer.drawableSize.height)) \
+            factor \(factor)x hadLastFrame \(hadLastFrame, privacy: .public) redrew true
+            """)
     }
 
     /// Renders at the frame's own size and leaves the scaling to Core Animation,
