@@ -44,6 +44,15 @@ nonisolated final class PlaySessionStore: PPlaySessionStore {
         }
     }
 
+    func finishedSessions(of account: PlaySessionAccount) -> [PlaySession] {
+        let content = read()
+        let logins = Set(content.logins.filter { $0.account == account }.map(\.date))
+        return content.sessions
+            .filter { $0.isFinished && logins.contains($0.loginDate) }
+            .sorted { $0.startTime < $1.startTime }
+    }
+
+    /// Of every account, also the ones the server has not named yet.
     func finishedSessions() -> [PlaySession] {
         read().sessions.filter(\.isFinished).sorted { $0.startTime < $1.startTime }
     }

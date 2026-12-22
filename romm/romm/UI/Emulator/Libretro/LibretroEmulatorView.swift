@@ -68,7 +68,7 @@ struct LibretroEmulatorView: View {
             guard let session = viewModel.session else { return }
             switch phase {
             case .active:
-                // The open menu keeps the game paused, closing it resumes.
+                // With the menu open, closing it resumes.
                 if !showMenu { session.resume() }
                 // Same reasoning as the native path: re-assert Phone as
                 // Controller's hidden state rather than rely on `isActive`

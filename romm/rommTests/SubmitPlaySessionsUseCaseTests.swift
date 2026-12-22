@@ -166,7 +166,7 @@ struct SubmitPlaySessionsUseCaseTests {
         #expect(repository.deviceIds == ["device-2"])
     }
 
-    @Test func registersAgainOnlyOncePerLaunch() async {
+    @Test func registersAgainOnlyOncePerSignIn() async {
         queue(romId: 1)
         repository.unknownDeviceIds = ["device-1", "device-2", "device-3"]
         repository.error = APIClientError.invalidResponse(404, "")
@@ -176,6 +176,30 @@ struct SubmitPlaySessionsUseCaseTests {
         await useCase.execute()
 
         #expect(device.registrations == 2)
+        #expect(repository.deviceIds == ["device-2"], "An unknown device must not be sent")
+        #expect(store.finishedSessions().count == 1)
+    }
+
+    /// Going back to the first account finds the device of the second one.
+    @Test func everyAccountSwitchGetsItsOwnDevice() async {
+        let useCase = makeUseCase()
+        repository.userId = 1
+        await useCase.execute()
+        queue(romId: 1)
+
+        setup.signIn()
+        repository.userId = 2
+        queue(romId: 2)
+        repository.unknownDeviceIds = ["device-1"]
+        await useCase.execute()
+
+        setup.signIn()
+        repository.userId = 1
+        repository.unknownDeviceIds = ["device-2"]
+        await useCase.execute()
+
+        #expect(repository.storedRomIds == [2, 1])
+        #expect(repository.deviceIds == ["device-2", "device-3"])
     }
 
     @Test func waitsForADeviceInsteadOfSendingWithoutOne() async {

@@ -21,9 +21,9 @@ final class SubmitPlaySessionsUseCase: PSubmitPlaySessionsUseCase {
 
     private var running: Task<Void, Never>?
     private var needsAnotherRun = false
-    /// Once per launch, so a server that never accepts the device does not
-    /// collect a new one on every attempt.
-    private var hasReregisteredDevice = false
+    /// The sign-in the device was last registered again for. Once is enough, a
+    /// server that never accepts it must not collect a new one every time.
+    private var reregisteredLogin: Date?
 
     init(
         store: PPlaySessionStore,
@@ -67,23 +67,19 @@ final class SubmitPlaySessionsUseCase: PSubmitPlaySessionsUseCase {
         // The account is also looked up with nothing to send, so sessions from
         // this sign-in can still be matched after signing out and in again.
         let knownAccount = store.account(forLogin: login.setupDate)
-        if let knownAccount, pendingSessions(of: knownAccount).isEmpty { return }
+        if let knownAccount, store.finishedSessions(of: knownAccount).isEmpty { return }
 
         guard await repository.isServerReachable(),
               case .available = await syncDevice.syncAPIAvailability(),
               let account = await resolveAccount(knownAccount, login: login) else { return }
 
-        let pending = pendingSessions(of: account)
-        guard !pending.isEmpty, let deviceId = await confirmedDeviceId() else { return }
+        let pending = store.finishedSessions(of: account)
+        guard !pending.isEmpty, let deviceId = await confirmedDeviceId(loginDate: login.setupDate) else { return }
 
         for start in stride(from: 0, to: pending.count, by: Self.maxBatchSize) {
             let batch = Array(pending[start..<min(start + Self.maxBatchSize, pending.count)])
             guard await submit(batch, deviceId: deviceId, loginDate: login.setupDate) else { return }
         }
-    }
-
-    private func pendingSessions(of account: PlaySessionAccount) -> [PlaySession] {
-        store.finishedSessions().filter { store.account(forLogin: $0.loginDate) == account }
     }
 
     private func resolveAccount(_ known: PlaySessionAccount?, login: SetupConfiguration) async -> PlaySessionAccount? {
@@ -96,10 +92,11 @@ final class SubmitPlaySessionsUseCase: PSubmitPlaySessionsUseCase {
 
     /// The server silently drops a device id it does not know, so a leftover
     /// one from another account has to be found before sending.
-    private func confirmedDeviceId() async -> String? {
+    private func confirmedDeviceId(loginDate: Date) async -> String? {
         guard let deviceId = await syncDevice.deviceId() else { return nil }
-        guard !hasReregisteredDevice, await !repository.isDeviceKnown(id: deviceId) else { return deviceId }
-        hasReregisteredDevice = true
+        if await repository.isDeviceKnown(id: deviceId) { return deviceId }
+        guard reregisteredLogin != loginDate, isCurrentLogin(loginDate) else { return nil }
+        reregisteredLogin = loginDate
         syncDevice.forgetDevice()
         return await syncDevice.deviceId()
     }
