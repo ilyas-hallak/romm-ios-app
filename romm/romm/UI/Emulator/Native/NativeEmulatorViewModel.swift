@@ -91,7 +91,8 @@ final class NativeEmulatorViewModel {
                 controllerSkinURL: skinURL,
                 faceButtonPreference: factory.gamepadFaceButtonPreference,
                 menuShortcutPreference: factory.emulatorMenuShortcutPreference,
-                cloudSync: cloudSync
+                cloudSync: cloudSync,
+                playTime: factory.makePlayTimeRecorder(romId: rom.id)
             )
             session?.onControlsHiddenChanged = { [weak self] hidden in
                 self?.controlsHidden = hidden

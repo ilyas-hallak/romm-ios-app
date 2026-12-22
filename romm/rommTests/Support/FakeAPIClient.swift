@@ -168,6 +168,8 @@ final class FakeAPIClient: PRommAPIClient {
     func downloadState(id: Int) async throws -> Data { fatalError("not used in these tests") }
     func deleteStates(ids: [Int]) async throws {}
     func registerDevice(_ body: DeviceRegisterRequest) async throws -> DeviceSchema { fatalError("not used in these tests") }
+    func getDevice(id: String) async throws -> DeviceSchema { fatalError("not used in these tests") }
+    func submitPlaySessions(_ body: PlaySessionIngestRequest) async throws -> PlaySessionIngestResponse { fatalError("not used in these tests") }
     func negotiateSync(_ body: SyncNegotiateRequest) async throws -> SyncNegotiateResponse { fatalError("not used in these tests") }
     /// Controls `getTasksStatus`: nil error returns `tasksStatusToReturn`.
     var tasksStatusToReturn: [TaskStatusSchema] = []

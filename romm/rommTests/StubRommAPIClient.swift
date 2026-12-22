@@ -84,6 +84,8 @@ class StubRommAPIClient: PRommAPIClient {
     func completeRomUpload(uploadId: String) async throws { fatalError("completeRomUpload not stubbed") }
     func cancelRomUpload(uploadId: String) async throws { fatalError("cancelRomUpload not stubbed") }
     func registerDevice(_ body: DeviceRegisterRequest) async throws -> DeviceSchema { fatalError("registerDevice not stubbed") }
+    func getDevice(id: String) async throws -> DeviceSchema { fatalError("getDevice not stubbed") }
+    func submitPlaySessions(_ body: PlaySessionIngestRequest) async throws -> PlaySessionIngestResponse { fatalError("submitPlaySessions not stubbed") }
     func negotiateSync(_ body: SyncNegotiateRequest) async throws -> SyncNegotiateResponse { fatalError("negotiateSync not stubbed") }
     func getTasksStatus() async throws -> [TaskStatusSchema] { fatalError("getTasksStatus not stubbed") }
     func startLibraryScan(_ request: ScanStartRequest) async throws { fatalError("startLibraryScan not stubbed") }

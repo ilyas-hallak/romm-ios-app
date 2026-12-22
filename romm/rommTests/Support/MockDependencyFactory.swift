@@ -584,6 +584,11 @@ class MockDependencyFactory: PDependencyFactory {
         PushSnapshotUseCase(repository: snapshotsRepository)
     }
 
+    /// Does nothing, submitting has its own tests.
+    var submitPlaySessionsUseCase: PSubmitPlaySessionsUseCase = NoOpSubmitPlaySessionsUseCase()
+
+    @MainActor func makePlayTimeRecorder(romId: Int) -> PlayTimeRecorder? { nil }
+
     @MainActor func makeCloudSaveSyncService(romId: Int, emulator: String, batteryFileName: String, platformSlug: String?) -> CloudSaveSyncService {
         CloudSaveSyncService(
             config: .init(romId: romId, emulator: emulator, batteryFileName: batteryFileName, platformSlug: platformSlug),
@@ -718,4 +723,8 @@ class MockDependencyFactory: PDependencyFactory {
             getDownloadedROMUseCase: makeGetDownloadedROMUseCase()
         )
     }
+}
+
+final class NoOpSubmitPlaySessionsUseCase: PSubmitPlaySessionsUseCase {
+    func execute() async {}
 }

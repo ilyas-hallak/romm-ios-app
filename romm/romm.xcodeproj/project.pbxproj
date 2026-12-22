@@ -284,6 +284,7 @@
 				UI/Emulator/CloudSync/CloudSaveSyncService.swift,
 				UI/Emulator/Common/CoreBatteryFile.swift,
 				UI/Emulator/Common/EmulatorMenuButtonOverlay.swift,
+				UI/Emulator/Common/PlayTimeRecorder.swift,
 				UI/Emulator/Common/RumbleOutput.swift,
 				UI/Emulator/DeltaCoreSmokeTest.swift,
 				UI/Emulator/EmulatorAudioSession.swift,

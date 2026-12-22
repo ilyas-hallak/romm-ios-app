@@ -233,6 +233,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     private let saveStates: PEmulatorSaveStatesUseCase
     private let romId: Int
     private let cloudSync: CloudSaveSyncService?
+    private let playTime: PlayTimeRecorder?
     private let logger = Logger.ui
     let screenPositionPreference: PEmulatorScreenPositionPreference
     private let faceButtonPreference: PGamepadFaceButtonPreference?
@@ -293,12 +294,13 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         viewController.emulatorCore
     }
 
-    init(gameURL: URL, gameType: GameType, romId: Int, saveStates: PEmulatorSaveStatesUseCase, screenPositionPreference: PEmulatorScreenPositionPreference, controllerSkinURL: URL? = nil, faceButtonPreference: PGamepadFaceButtonPreference? = nil, menuShortcutPreference: PEmulatorMenuShortcutPreference? = nil, cloudSync: CloudSaveSyncService? = nil) {
+    init(gameURL: URL, gameType: GameType, romId: Int, saveStates: PEmulatorSaveStatesUseCase, screenPositionPreference: PEmulatorScreenPositionPreference, controllerSkinURL: URL? = nil, faceButtonPreference: PGamepadFaceButtonPreference? = nil, menuShortcutPreference: PEmulatorMenuShortcutPreference? = nil, cloudSync: CloudSaveSyncService? = nil, playTime: PlayTimeRecorder? = nil) {
         self.gameURL = gameURL
         self.gameType = gameType
         self.romId = romId
         self.saveStates = saveStates
         self.cloudSync = cloudSync
+        self.playTime = playTime
         self.screenPositionPreference = screenPositionPreference
         self.faceButtonPreference = faceButtonPreference
         self.menuInput = NativeMenuInput(
@@ -401,6 +403,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
             self.recheckOutputVolumeAfterStart()
             self.registerExternalRenderTarget()
             self.phase = .running
+            self.playTime?.gameDidStart()
             guard let slot = resumeSlot else { return }
             try? await Task.sleep(nanoseconds: 600_000_000)
             self.viewController.pauseEmulation()
@@ -415,6 +418,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     }
 
     func pause() {
+        playTime?.pause()
         setFastForwarding(false)
         viewController.pauseEmulation()
         // A pause is often the last thing that runs: iOS can end a backgrounded
@@ -422,6 +426,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         flushBattery()
     }
     func resume() {
+        playTime?.resume()
         guard phase == .running else { return }
         viewController.resumeEmulation()
         // Controller may have (dis)connected while paused in the menu.
@@ -438,6 +443,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         // user's to push, the core holds at most the file it booted from.
         let pushesBattery = phase == .running
         phase = .stopped
+        playTime?.finish()
         setFastForwarding(false)
         SecondControllerManager.shared.setInput(nil)
         detachExternalControllers()

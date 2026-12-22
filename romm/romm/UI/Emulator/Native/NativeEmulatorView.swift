@@ -73,7 +73,8 @@ struct NativeEmulatorView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
-                viewModel.session?.resume()
+                // The open menu keeps the game paused, closing it resumes.
+                if !showMenu { viewModel.session?.resume() }
                 // Re-assert the hidden state, a background trip can drop it.
                 viewModel.session?.updatePhoneVideoVisibility()
             case .inactive, .background: viewModel.session?.pause()
