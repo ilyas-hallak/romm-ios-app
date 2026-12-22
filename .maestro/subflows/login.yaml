@@ -1,0 +1,34 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Logs in with a RomM server URL + username/password.
+# Needs ROMM_URL, ROMM_USER, ROMM_PASSWORD as env vars (pass them with -e, never commit them).
+- tapOn: "https://romm.example.com"
+- inputText: ${ROMM_URL}
+- tapOn: "ROM Management System"
+- extendedWaitUntil:
+    visible: "Other sign-in options"
+    timeout: 15000
+- tapOn: "Other sign-in options"
+# The URL field now shows our own text instead of the placeholder, so we tap it by
+# that text to refocus it, then drive the rest with the keyboard's return key:
+# the app chains focus url -> username -> password -> submit on each return press.
+- tapOn: ${ROMM_URL}
+- pressKey: Enter
+- inputText: ${ROMM_USER}
+- pressKey: Enter
+- inputText: ${ROMM_PASSWORD}
+- pressKey: Enter
+# Either the Home screen or the iOS "save password?" prompt can come up first.
+- extendedWaitUntil:
+    visible: "Später|Home"
+    timeout: 15000
+# iOS may offer to save the password in the keychain; keep it out of the way.
+- tapOn:
+    text: "Später"
+    optional: true
+- tapOn:
+    text: "Later"
+    optional: true
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 15000
