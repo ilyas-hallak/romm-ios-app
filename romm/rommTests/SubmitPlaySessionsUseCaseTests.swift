@@ -166,6 +166,22 @@ struct SubmitPlaySessionsUseCaseTests {
         #expect(repository.deviceIds == ["device-2"])
     }
 
+    /// Sent now, a leftover device would be dropped by the server for good.
+    @Test func waitsWhenTheDeviceCannotBeChecked() async {
+        queue(romId: 1)
+        repository.deviceCheckError = APIClientError.networkError(URLError(.timedOut))
+        let useCase = makeUseCase()
+
+        await useCase.execute()
+        #expect(repository.batches.isEmpty)
+        #expect(device.registrations == 1)
+
+        repository.deviceCheckError = nil
+        await useCase.execute()
+        #expect(repository.deviceIds == ["device-1"])
+        #expect(store.finishedSessions().isEmpty)
+    }
+
     @Test func registersAgainOnlyOncePerSignIn() async {
         queue(romId: 1)
         repository.unknownDeviceIds = ["device-1", "device-2", "device-3"]
@@ -287,15 +303,15 @@ struct PlaySessionRequestTests {
         #expect(results == [.stored, .stored, .rejected, nil])
     }
 
-    @Test(arguments: [(200, true), (404, false), (403, true), (500, true)])
-    func onlyA404MeansTheDeviceIsUnknown(statusCode: Int, isKnown: Bool) async {
+    @Test(arguments: [(200, true), (404, false), (403, true), (500, nil)])
+    func aFailedCheckSaysNothingAboutTheDevice(statusCode: Int, isKnown: Bool?) async {
         let (client, host) = makeStubbedClient()
         URLProtocolStubRegistry.shared.setResponse(
             StubbedResponse(statusCode: statusCode, body: Data(#"{"id": "device-1"}"#.utf8)),
             forHost: host
         )
 
-        #expect(await PlaySessionRepository(apiClient: client).isDeviceKnown(id: "device-1") == isKnown)
+        #expect(await (try? PlaySessionRepository(apiClient: client).isDeviceKnown(id: "device-1")) == isKnown)
     }
 }
 
@@ -309,6 +325,7 @@ private final class FakePlaySessionRepository: PPlaySessionRepository {
     var unprocessableRomIds: Set<Int> = []
     var rejectedRomIds: Set<Int> = []
     var unknownDeviceIds: Set<String> = []
+    var deviceCheckError: Error?
     var onSubmit: (() async -> Void)?
 
     private(set) var userIdRequests = 0
@@ -323,7 +340,10 @@ private final class FakePlaySessionRepository: PPlaySessionRepository {
         return userId
     }
 
-    func isDeviceKnown(id: String) async -> Bool { !unknownDeviceIds.contains(id) }
+    func isDeviceKnown(id: String) async throws -> Bool {
+        if let deviceCheckError { throw deviceCheckError }
+        return !unknownDeviceIds.contains(id)
+    }
 
     func submit(_ sessions: [PlaySession], deviceId: String) async throws -> [PlaySessionSubmitResult?] {
         batches.append(sessions)

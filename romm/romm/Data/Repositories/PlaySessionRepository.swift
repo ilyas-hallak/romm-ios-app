@@ -15,13 +15,14 @@ final class PlaySessionRepository: PPlaySessionRepository {
         try await apiClient.getCurrentUser().id
     }
 
-    func isDeviceKnown(id: String) async -> Bool {
+    func isDeviceKnown(id: String) async throws -> Bool {
         do {
             _ = try await apiClient.getDevice(id: id)
             return true
         } catch APIClientError.invalidResponse(404, _) {
             return false
-        } catch {
+        } catch APIClientError.invalidResponse(403, _) {
+            // This sign-in may not read devices, so there is nothing to check.
             return true
         }
     }

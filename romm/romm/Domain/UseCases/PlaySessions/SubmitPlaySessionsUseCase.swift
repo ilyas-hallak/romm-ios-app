@@ -93,8 +93,9 @@ final class SubmitPlaySessionsUseCase: PSubmitPlaySessionsUseCase {
     /// The server silently drops a device id it does not know, so a leftover
     /// one from another account has to be found before sending.
     private func confirmedDeviceId(loginDate: Date) async -> String? {
-        guard let deviceId = await syncDevice.deviceId() else { return nil }
-        if await repository.isDeviceKnown(id: deviceId) { return deviceId }
+        guard let deviceId = await syncDevice.deviceId(),
+              let isKnown = try? await repository.isDeviceKnown(id: deviceId) else { return nil }
+        if isKnown { return deviceId }
         guard reregisteredLogin != loginDate, isCurrentLogin(loginDate) else { return nil }
         reregisteredLogin = loginDate
         syncDevice.forgetDevice()
