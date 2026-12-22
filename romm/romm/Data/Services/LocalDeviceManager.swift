@@ -17,7 +17,7 @@ class LocalDeviceManager: ObservableObject {
         if let savedDevice = LocalDeviceManager.loadSavedDevice() {
             self.currentDevice = savedDevice
         } else {
-            self.currentDevice = LocalDevice.current()
+            self.currentDevice = LocalDevice.current(storageURL: DefaultFileSystemService.documentsDirectory())
             saveDevice()
         }
 
@@ -30,7 +30,7 @@ class LocalDeviceManager: ObservableObject {
     /// Updates the storage information for the current device
     /// - Note: This is synchronous and should only be used when blocking is acceptable
     func updateStorageInfo() {
-        currentDevice.updateStorageInfo()
+        currentDevice.updateStorageInfo(storageURL: DefaultFileSystemService.documentsDirectory())
         saveDevice()
     }
 
@@ -39,10 +39,7 @@ class LocalDeviceManager: ObservableObject {
     func updateStorageInfoAsync() async {
         // Perform storage check in background
         let storage = await Task.detached(priority: .utility) {
-            let fileManager = FileManager.default
-            guard let documentURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else {
-                return (available: Int64(0), total: Int64(0))
-            }
+            let documentURL = DefaultFileSystemService.documentsDirectory()
 
             do {
                 let values = try documentURL.resourceValues(forKeys: [
@@ -131,7 +128,7 @@ class LocalDeviceManager: ObservableObject {
             var device = try decoder.decode(LocalDevice.self, from: data)
 
             // Always update storage info when loading
-            device.updateStorageInfo()
+            device.updateStorageInfo(storageURL: DefaultFileSystemService.documentsDirectory())
 
             return device
         } catch {
@@ -142,7 +139,7 @@ class LocalDeviceManager: ObservableObject {
 
     /// Resets the local device to current device state
     func reset() {
-        currentDevice = LocalDevice.current()
+        currentDevice = LocalDevice.current(storageURL: DefaultFileSystemService.documentsDirectory())
         saveDevice()
     }
 }

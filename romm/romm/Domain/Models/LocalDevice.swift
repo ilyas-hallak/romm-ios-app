@@ -69,20 +69,18 @@ struct LocalDevice: PDevice, Codable {
     // MARK: - Static Factory
 
     /// Creates a LocalDevice instance representing the current device
-    static func current() -> LocalDevice {
+    /// - Parameter storageURL: Any URL on the volume the app stores its files on
+    static func current(storageURL: URL) -> LocalDevice {
         let deviceName = UIDevice.current.name
         let deviceModel = UIDevice.current.model
         let systemVersion = UIDevice.current.systemVersion
-
-        let fileManager = FileManager.default
-        let documentURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first!
 
         // Get available storage
         var availableBytes: Int64 = 0
         var totalBytes: Int64 = 0
 
         do {
-            let values = try documentURL.resourceValues(forKeys: [
+            let values = try storageURL.resourceValues(forKeys: [
                 .volumeAvailableCapacityForImportantUsageKey,
                 .volumeTotalCapacityKey
             ])
@@ -106,12 +104,9 @@ struct LocalDevice: PDevice, Codable {
     // MARK: - Storage Update
 
     /// Updates the storage information for this device
-    mutating func updateStorageInfo() {
-        let fileManager = FileManager.default
-        let documentURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first!
-
+    mutating func updateStorageInfo(storageURL: URL) {
         do {
-            let values = try documentURL.resourceValues(forKeys: [
+            let values = try storageURL.resourceValues(forKeys: [
                 .volumeAvailableCapacityForImportantUsageKey,
                 .volumeTotalCapacityKey
             ])
