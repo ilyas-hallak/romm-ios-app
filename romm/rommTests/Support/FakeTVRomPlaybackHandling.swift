@@ -16,6 +16,7 @@ final class FakeTVRomPlaybackHandling: TVRomPlaybackHandling {
     func isDownloaded(rom: Rom) -> Bool { isDownloadedResult }
     func canPlay(rom: Rom) -> Bool { canPlayResult && !unplayableRomIds.contains(rom.id) }
     func hasCore(rom: Rom) -> Bool { hasCoreResult }
+    func playableExtensions(for rom: Rom) -> Set<String>? { nil }
     func stateScope(for rom: Rom) -> StateCoreScope? { stateScopeResult }
 
     func makePlayback(rom: Rom, resumeSlot: Int?) async throws -> TVPlayback {

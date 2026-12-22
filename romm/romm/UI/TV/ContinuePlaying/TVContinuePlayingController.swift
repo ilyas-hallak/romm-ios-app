@@ -52,6 +52,10 @@ final class TVContinuePlayingController {
         self.getLastSyncUseCase = getLastSyncUseCase
     }
 
+    func title(for entry: ContinuePlayingEntry) -> String {
+        entry.rom.title(among: entries.map(\.rom))
+    }
+
     func isRedownloading(romId: Int) -> Bool {
         gameReadyCoordinator.isRedownloading(romId: romId)
     }

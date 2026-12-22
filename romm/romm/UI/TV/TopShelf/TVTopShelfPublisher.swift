@@ -30,7 +30,8 @@ final class TVTopShelfPublisher: TVContinuePlayingPublishing {
                 addedCover = await saveCover(of: entry.rom, to: store) || addedCover
                 if Task.isCancelled { return }
             }
-            let items = entries.map { TopShelfItem(romId: $0.id, title: $0.rom.name) }
+            let roms = entries.map(\.rom)
+            let items = roms.map { TopShelfItem(romId: $0.id, title: $0.title(among: roms)) }
             guard addedCover || items != store.items() else { return }
             store.write(items)
             TVTopShelfContentProvider.topShelfContentDidChange()

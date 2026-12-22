@@ -147,6 +147,10 @@ final class TVDependencies {
         GetRomDetailsUseCase(romsRepository: romsRepository)
     }
 
+    func makeGetRomVariantsUseCase() -> GetRomVariantsUseCase {
+        GetRomVariantsUseCase(romsRepository: romsRepository, localROMRepository: localROMRepository)
+    }
+
     func makeGetRecommendationsUseCase() -> GetRecommendationsUseCase {
         GetRecommendationsUseCase(romsRepository: romsRepository)
     }

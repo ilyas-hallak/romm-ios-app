@@ -133,10 +133,7 @@ class ROMDownloadFinalizer: PROMDownloadFinalizer {
             )
         }
 
-        let relativePath = LocalROMRepository.createROMDirectoryPath(
-            platformName: Self.platformName(of: rom),
-            romName: rom.name
-        )
+        let relativePath = directoryPath(for: rom)
         let directoryURL = repository.romsBaseURL.appendingPathComponent(relativePath)
         let didCreateDirectory = !fileManager.fileExists(atPath: directoryURL.path)
 
@@ -225,7 +222,8 @@ class ROMDownloadFinalizer: PROMDownloadFinalizer {
             totalSizeBytes: validatedFiles.reduce(0) { $0 + $1.fileSizeBytes },
             localDirectory: destination.relativePath,
             files: validatedFiles,
-            urlCover: rom.listCoverURL
+            urlCover: rom.listCoverURL,
+            siblingIds: rom.siblingIds
         )
 
         do {
@@ -250,6 +248,27 @@ class ROMDownloadFinalizer: PROMDownloadFinalizer {
     }
 
     // MARK: - Private Helper Methods
+
+    /// Variants of a game often share one name, so a ROM with siblings gets its
+    /// id in the directory name. Otherwise the second download would overwrite
+    /// the first one's metadata. Has to give the same answer again after a
+    /// restart, when `prepare` runs a second time for the same download.
+    private func directoryPath(for rom: Rom) -> String {
+        let downloaded = (try? repository.getAllDownloadedROMs()) ?? []
+        if let existing = downloaded.first(where: { $0.id == rom.id }) {
+            return existing.localDirectory
+        }
+
+        let platformName = Self.platformName(of: rom)
+        let plainPath = LocalROMRepository.createROMDirectoryPath(platformName: platformName, romName: rom.name)
+        let isTaken = downloaded.contains { $0.localDirectory.caseInsensitiveCompare(plainPath) == .orderedSame }
+        guard isTaken || !rom.siblingIds.isEmpty else { return plainPath }
+
+        return LocalROMRepository.createROMDirectoryPath(
+            platformName: platformName,
+            romName: "\(rom.name) (\(rom.id))"
+        )
+    }
 
     /// The platform name the ROM directory is filed under. The slug stands in
     /// when the platform was not loaded with the ROM.

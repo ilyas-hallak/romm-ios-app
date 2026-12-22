@@ -47,6 +47,13 @@ struct TVRomDetailHeroView: View {
                 actionRow
                     .padding(.top, RommSpacing.tightSpacing)
                     .focusSection()
+                    // A long version label would otherwise lead up to Favourite.
+                    .defaultFocus(isPlayFocused, true, priority: .userInitiated)
+
+                if viewModel.hasVariantChoice {
+                    TVRomVariantPicker(viewModel: viewModel)
+                        .focusSection()
+                }
 
                 if let downloadFailureMessage = viewModel.downloadFailureMessage {
                     Label(downloadFailureMessage, systemImage: "exclamationmark.triangle")
@@ -83,7 +90,7 @@ struct TVRomDetailHeroView: View {
         RomMetadataFormatter.eyebrowLine(
             platformDisplayName: viewModel.details?.platformDisplayName,
             releaseYear: viewModel.rom.releaseYear,
-            sizeBytes: viewModel.details?.sizeBytes
+            sizeBytes: viewModel.selectedSizeBytes
         )
     }
 
@@ -239,7 +246,7 @@ struct TVRomDetailHeroView: View {
 
     @ViewBuilder
     private var syncStatusLine: some View {
-        if let lastSync = viewModel.getLastSyncUseCase.execute(romId: viewModel.rom.id) {
+        if let lastSync = viewModel.getLastSyncUseCase.execute(romId: viewModel.selectedRom.id) {
             Label("Saved to server", systemImage: "checkmark.circle.fill")
                 .font(RommTypography.caption)
                 .foregroundStyle(RommColors.success)

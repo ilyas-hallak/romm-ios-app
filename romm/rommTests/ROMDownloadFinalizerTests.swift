@@ -101,6 +101,44 @@ struct ROMDownloadFinalizerTests {
         #expect(stored.totalSizeBytes == 30)
     }
 
+    @Test func variantsWithTheSameNameGetTheirOwnDirectory() async throws {
+        let root = makeRoot()
+        defer { remove(root) }
+        let repository = FakeLocalROMs(romsBaseURL: root)
+        let finalizer = ROMDownloadFinalizer(
+            repository: repository,
+            storageProbe: FakeStorageProbe(availableBytes: 1_000)
+        )
+        let disc = Rom(id: 8, name: "Pokemon Red", platformId: 1, platformSlug: "gb", siblingIds: [7])
+
+        let destination = try await finalizer.prepare(rom: disc, files: [], reservedBytes: 0)
+        let stored = try finalizer.finish(rom: disc, files: [], destination: destination)
+
+        #expect(destination.relativePath == "gb/Pokemon Red (8)")
+        #expect(stored.siblingIds == [7])
+    }
+
+    /// Downloads made before variants had their own directory stay where they are.
+    @Test func anExistingDownloadKeepsItsDirectory() async throws {
+        let root = makeRoot()
+        defer { remove(root) }
+        let repository = FakeLocalROMs(romsBaseURL: root)
+        let finalizer = ROMDownloadFinalizer(
+            repository: repository,
+            storageProbe: FakeStorageProbe(availableBytes: 1_000)
+        )
+        let old = try await finalizer.prepare(rom: rom(), files: [], reservedBytes: 0)
+        _ = try finalizer.finish(rom: rom(), files: [], destination: old)
+        let sameRom = Rom(id: 7, name: "Pokemon Red", platformId: 1, platformSlug: "gb", siblingIds: [8])
+        let otherRom = Rom(id: 9, name: "Pokemon Red", platformId: 1, platformSlug: "gb")
+
+        let again = try await finalizer.prepare(rom: sameRom, files: [], reservedBytes: 0)
+        let other = try await finalizer.prepare(rom: otherRom, files: [], reservedBytes: 0)
+
+        #expect(again.relativePath == "gb/Pokemon Red")
+        #expect(other.relativePath == "gb/Pokemon Red (9)")
+    }
+
     /// Announced and actual sizes can differ legitimately, so the size on disk is
     /// stored and the transfer counts as finished.
     @Test func doesNotThrowOnASizeMismatch() async throws {

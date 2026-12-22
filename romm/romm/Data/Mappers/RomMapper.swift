@@ -74,12 +74,14 @@ struct RomMapper {
             rating: apiRom.metadatum.averageRating,
             languages: apiRom.languages,
             regions: apiRom.regions,
-            fileName: apiRom.files.first?.fileName ?? "",
+            // List responses leave `files` empty.
+            fileName: apiRom.files.first?.fileName ?? apiRom.fsName,
             platformSlug: apiRom.platformSlug,
             genres: genres,
             franchises: franchises,
             companies: companies,
-            ageRatings: ageRatings
+            ageRatings: ageRatings,
+            siblingIds: apiRom.siblings.map(\.id)
         )
     }
     

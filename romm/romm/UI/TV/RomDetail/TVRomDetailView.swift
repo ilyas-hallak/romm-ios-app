@@ -37,11 +37,12 @@ struct TVRomDetailView: View {
             .scrollClipDisabled()
         }
         .task { await viewModel.load() }
-        .task { await viewModel.loadGameData() }
+        .task(id: viewModel.selectedRom.id) { await viewModel.loadGameData() }
         .task { await viewModel.collectionMembership.load() }
         // The Download button that held focus is gone once the download ends.
-        .onChange(of: viewModel.canPlay) { _, canPlay in
-            if canPlay { isPlayFocused = true }
+        // Switching to a downloaded variant leaves focus on the version menu.
+        .onChange(of: PlayTarget(romId: viewModel.selectedRom.id, canPlay: viewModel.canPlay)) { old, new in
+            if new.canPlay, old.romId == new.romId { isPlayFocused = true }
         }
         // Back only pops this screen while something on it holds focus, so
         // put it back on Play rather than trusting the cover to restore it.
@@ -69,20 +70,25 @@ struct TVRomDetailView: View {
         }
         .redownloadOverlay(
             isPresented: viewModel.isRedownloading || viewModel.redownloadFailureMessage != nil,
-            romName: viewModel.rom.name,
+            romName: viewModel.selectedTitle,
             status: viewModel.redownloadStatus,
             failureMessage: viewModel.redownloadFailureMessage,
             onCancel: { viewModel.cancelRedownload() },
             onDismissFailure: { viewModel.dismissRedownloadFailure() }
         )
         .confirmationDialog(
-            "Delete \(viewModel.rom.name) from this Apple TV?",
+            "Delete \(viewModel.selectedTitle) from this Apple TV?",
             isPresented: $showDeleteConfirmation,
             titleVisibility: .visible
         ) {
             Button("Delete", role: .destructive) { viewModel.deleteFromThisAppleTV() }
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    private struct PlayTarget: Equatable {
+        let romId: Int
+        let canPlay: Bool
     }
 
     private var backdrop: some View {
