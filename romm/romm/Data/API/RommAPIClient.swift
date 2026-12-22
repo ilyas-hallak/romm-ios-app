@@ -130,8 +130,12 @@ protocol PRommAPIClient {
 
     // Save-sync API (RomM 5.0+)
     func registerDevice(_ body: DeviceRegisterRequest) async throws -> DeviceSchema
+    func getDevice(id: String) async throws -> DeviceSchema
     func negotiateSync(_ body: SyncNegotiateRequest) async throws -> SyncNegotiateResponse
     func completeSyncSession(sessionId: String, operationsCompleted: Int, operationsFailed: Int) async throws
+
+    // Play sessions (RomM 4.9+)
+    func submitPlaySessions(_ body: PlaySessionIngestRequest) async throws -> PlaySessionIngestResponse
 
     // Snapshot sync (RomM 5.5+)
     func getSaveChannels(romFileIds: [Int], deviceId: String?) async throws -> [ChannelSchema]

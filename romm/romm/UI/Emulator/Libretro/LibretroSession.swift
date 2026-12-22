@@ -15,6 +15,7 @@ final class LibretroSession: NSObject {
     private let rumblePreference: PRumblePreference?
     private let analogSticksPreference: PAnalogSticksPreference?
     private let cloudSync: CloudSaveSyncService?
+    private let playTime: PlayTimeRecorder?
     private let frontend = LibretroFrontend.shared
 
     // MARK: - Rumble
@@ -74,7 +75,8 @@ final class LibretroSession: NSObject {
         faceButtonPreference: PGamepadFaceButtonPreference? = nil,
         rumblePreference: PRumblePreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
-        cloudSync: CloudSaveSyncService? = nil
+        cloudSync: CloudSaveSyncService? = nil,
+        playTime: PlayTimeRecorder? = nil
     ) {
         self.gameURL = gameURL
         self.core = core
@@ -86,6 +88,7 @@ final class LibretroSession: NSObject {
         self.rumblePreference = rumblePreference
         self.analogSticksPreference = analogSticksPreference
         self.cloudSync = cloudSync
+        self.playTime = playTime
         self.externalRenderTarget = nil
         self.viewController = LibretroGameViewController(
             controllerLayout: .forCore(
@@ -322,6 +325,7 @@ final class LibretroSession: NSObject {
 
             switchPadToAnalogIfNeeded()
             frontend.startRunLoop()
+            playTime?.gameDidStart()
         } catch let error as LibretroFrontend.FrontendError {
             print("[Libretro] start failed: \(error.diagnosticDescription)")
             viewController.showError(error.localizedDescription)
@@ -332,12 +336,16 @@ final class LibretroSession: NSObject {
     }
 
     func pause() {
+        playTime?.pause()
         frontend.pause()
         // A pause is often the last thing that runs: iOS can end a backgrounded
         // app without `stop()` ever being called.
         flushBatteryFromSaveDir(pushesUnchanged: false)
     }
-    func resume() { frontend.resume() }
+    func resume() {
+        playTime?.resume()
+        frontend.resume()
+    }
 
     /// Hands the pads to the in-game menu. The frontend keeps reading the
     /// button state while paused, so the bridges stop writing to it.
@@ -447,6 +455,7 @@ final class LibretroSession: NSObject {
 
     func stop() {
         isStopped = true
+        playTime?.finish()
         // Detach both input sides before tearing down the frontend so their
         // button-lifting runs while it is still live.
         SecondControllerManager.shared.setInput(nil)

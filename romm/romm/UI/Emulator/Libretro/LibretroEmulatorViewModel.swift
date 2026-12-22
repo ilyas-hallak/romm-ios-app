@@ -112,7 +112,8 @@ final class LibretroEmulatorViewModel {
                 faceButtonPreference: factory.gamepadFaceButtonPreference,
                 rumblePreference: factory.rumblePreference,
                 analogSticksPreference: factory.analogSticksPreference,
-                cloudSync: cloudSync
+                cloudSync: cloudSync,
+                playTime: factory.makePlayTimeRecorder(romId: rom.id)
             )
             s.onMenuRequested = { [weak self] in self?.onMenuRequested?() }
             s.onControlsHiddenChanged = { [weak self] hidden in self?.controlsHidden = hidden }

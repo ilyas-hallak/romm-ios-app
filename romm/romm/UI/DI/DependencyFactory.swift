@@ -117,6 +117,8 @@ protocol PDependencyFactory {
     func makeUpdateStateUseCase() -> PUpdateStateUseCase
     func makeConfirmSaveDownloadUseCase() -> PConfirmSaveDownloadUseCase
     func makeCompleteSyncSessionUseCase() -> PCompleteSyncSessionUseCase
+    /// Shared, see `SubmitPlaySessionsUseCase`.
+    var submitPlaySessionsUseCase: PSubmitPlaySessionsUseCase { get }
     func makeRecordSyncUseCase() -> PRecordSyncUseCase
     func makeGetLastSyncUseCase() -> PGetLastSyncUseCase
     func makeGetLocalDataSummaryUseCase() -> PGetLocalDataSummaryUseCase
@@ -156,6 +158,8 @@ protocol PDependencyFactory {
     #if !APP_STORE
     func makeBIOSSyncUseCase() -> PBIOSSyncUseCase
     @MainActor func makeCloudSaveSyncService(romId: Int, emulator: String, batteryFileName: String, platformSlug: String?) -> CloudSaveSyncService
+    /// Nil without a sign-in, there is no account to report the time to then.
+    @MainActor func makePlayTimeRecorder(romId: Int) -> PlayTimeRecorder?
     #endif
     @MainActor func makeSaveSyncRunner() -> PSaveSyncRunner
     #if !APP_STORE
@@ -607,6 +611,14 @@ class DefaultDependencyFactory: PDependencyFactory {
         apiClient: apiClient,
         heartbeat: heartbeatRepository
     )
+    private lazy var playSessionStore: PPlaySessionStore = PlaySessionStore()
+    lazy var submitPlaySessionsUseCase: PSubmitPlaySessionsUseCase = SubmitPlaySessionsUseCase(
+        store: playSessionStore,
+        repository: PlaySessionRepository(apiClient: apiClient),
+        syncDevice: syncDeviceRepository,
+        setupRepository: setupRepository,
+        tokenProvider: tokenProvider
+    )
 
     func makeGetDownloadedROMUseCase() -> PGetDownloadedROMUseCase {
         GetDownloadedROMUseCase(localROMRepository: localROMRepository)
@@ -658,6 +670,14 @@ class DefaultDependencyFactory: PDependencyFactory {
     #if !APP_STORE
     func makeBIOSSyncUseCase() -> PBIOSSyncUseCase {
         BIOSSyncUseCase(apiClient: apiClient, fileSystem: fileSystemService)
+    }
+
+    @MainActor func makePlayTimeRecorder(romId: Int) -> PlayTimeRecorder? {
+        guard let login = setupRepository.getSetupConfiguration() else { return nil }
+        let submit = submitPlaySessionsUseCase
+        return PlayTimeRecorder(romId: romId, loginDate: login.setupDate, store: playSessionStore) {
+            Task { await submit.execute() }
+        }
     }
 
     @MainActor func makeCloudSaveSyncService(romId: Int, emulator: String, batteryFileName: String, platformSlug: String?) -> CloudSaveSyncService {

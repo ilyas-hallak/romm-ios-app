@@ -60,6 +60,7 @@ class AppViewModel {
     private let getHeartbeatUseCase: GetHeartbeatUseCase
     private let getCurrentUserUseCase: GetCurrentUserUseCase
     private let resolveServerEndpointUseCase: PResolveServerEndpointUseCase
+    private let submitPlaySessionsUseCase: PSubmitPlaySessionsUseCase
 
     /// Launch, coming back to the foreground and a network change can all ask
     /// at once, they share the one check that is running.
@@ -88,6 +89,7 @@ class AppViewModel {
         self.getHeartbeatUseCase = factory.makeGetHeartbeatUseCase()
         self.getCurrentUserUseCase = factory.makeGetCurrentUserUseCase()
         self.resolveServerEndpointUseCase = factory.makeResolveServerEndpointUseCase()
+        self.submitPlaySessionsUseCase = factory.submitPlaySessionsUseCase
 
         // Listen for restart setup requests
         notificationCenter.addObserver(
@@ -152,6 +154,7 @@ class AppViewModel {
                 await loadCurrentUser()
                 // Verify the server version right after launch, not only on foreground.
                 await checkServerVersionOnForeground()
+                submitPlaySessions()
             } else {
                 logger.info("Setup not complete, showing setup")
                 appState = .setup
@@ -192,6 +195,7 @@ class AppViewModel {
             isHandlingSessionExpiration = false
             appState = .authenticated
             await loadCurrentUser()
+            submitPlaySessions()
         } catch {
             logger.error("Setup configuration failed: \(error)")
             appData.updateLoading(false)
@@ -297,6 +301,16 @@ class AppViewModel {
             await resolveServerEndpoint()
         }
         await checkServerVersionOnForeground()
+        submitPlaySessions()
+    }
+
+    /// Catches up on play time that could not be sent when the game ended. The
+    /// App Store variant has no emulator and so nothing to report.
+    private func submitPlaySessions() {
+        #if !APP_STORE
+        guard appState == .authenticated, !isUITesting else { return }
+        Task { await submitPlaySessionsUseCase.execute() }
+        #endif
     }
 
     private func resolveServerEndpoint() async {
@@ -322,6 +336,7 @@ class AppViewModel {
                 Task { @MainActor in
                     guard let self, self.appState == .authenticated else { return }
                     await self.resolveServerEndpoint()
+                    self.submitPlaySessions()
                 }
             }
             .store(in: &cancellables)

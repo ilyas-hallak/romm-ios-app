@@ -5,6 +5,7 @@ import DeltaCore
 struct NativeEmulatorView: View {
     @SwiftUI.State private var viewModel: NativeEmulatorViewModel
     @SwiftUI.State private var showMenu = false
+    @SwiftUI.State private var isQuitting = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
@@ -73,7 +74,8 @@ struct NativeEmulatorView: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
-                viewModel.session?.resume()
+                // With the menu open, closing it resumes.
+                if !showMenu { viewModel.session?.resume() }
                 // Re-assert the hidden state, a background trip can drop it.
                 viewModel.session?.updatePhoneVideoVisibility()
             case .inactive, .background: viewModel.session?.pause()
@@ -86,7 +88,8 @@ struct NativeEmulatorView: View {
                 viewModel.session?.beginMenuNavigation()
             } else {
                 viewModel.session?.endMenuNavigation()
-                viewModel.session?.resume()
+                // Quitting must not start the game, and its play time, again.
+                if !isQuitting { viewModel.session?.resume() }
             }
         }
         .onChange(of: externalDisplay.isActive) { _, _ in viewModel.session?.updatePhoneVideoVisibility() }
@@ -98,6 +101,7 @@ struct NativeEmulatorView: View {
                 menuShortcutPreference: viewModel.emulatorMenuShortcutPreference,
                 onResume: { showMenu = false },
                 onQuit: {
+                    isQuitting = true
                     showMenu = false
                     dismiss()
                 }
