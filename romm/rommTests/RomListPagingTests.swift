@@ -110,3 +110,27 @@ struct CollectionRomListTests {
         #expect(roms.first?.name == "C0")
     }
 }
+
+private final class IndexRequestClient: StubRommAPIClient, @unchecked Sendable {
+    private(set) var withCharIndex: Bool?
+
+    override func getRomsWithFilters(searchTerm: String?, platformId: Int?, collectionId: Int?, limit: Int, offset: Int?, withCharIndex: Bool?, orderBy: String?, orderDir: String?, filters: RomFilters) async throws -> CustomLimitOffsetPageSimpleRomSchema {
+        self.withCharIndex = withCharIndex
+        return CustomLimitOffsetPageSimpleRomSchema(items: [], total: 0, limit: limit, offset: offset, charIndex: [:])
+    }
+}
+
+@MainActor
+struct LetterIndexRequestTests {
+
+    /// For other sorts the index holds years or platforms, not letters.
+    @Test(arguments: [("name", true), ("created_at", false)])
+    func lettersAreOnlyAskedForWhenSortedByName(orderBy: String, expected: Bool) async throws {
+        let client = IndexRequestClient()
+
+        _ = try await RomsRepository(apiClient: client)
+            .getRomsWithFilters(platformId: 1, searchTerm: nil, limit: 10, orderBy: orderBy, filters: .empty)
+
+        #expect(client.withCharIndex == expected)
+    }
+}

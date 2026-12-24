@@ -23,6 +23,12 @@ class RomsRepository: PRomsRepository {
         self.tokenProvider = tokenProvider
     }
     
+    /// Newer servers also group other sorts, by year for example, and name those
+    /// groups in the same index.
+    private static func hasLetters(_ orderBy: String?) -> Bool {
+        (orderBy ?? "name") == "name"
+    }
+
     func getRoms(platformId: Int?, searchTerm: String?, limit: Int, offset: Int = 0, orderBy: String? = nil, orderDir: String? = nil, collectionId: Int? = nil) async throws -> PaginatedRomsResponse {
         // Keep the old implementation for backward compatibility 
         // This uses OpenAPI but without filter parameters
@@ -35,7 +41,7 @@ class RomsRepository: PRomsRepository {
                 collectionId: collectionId,
                 limit: limit,
                 offset: offset,
-                withCharIndex: true,
+                withCharIndex: Self.hasLetters(orderBy),
                 orderBy: orderBy ?? "name",
                 orderDir: orderDir ?? "asc",
                 filters: .empty // No filter parameters - keep it simple
@@ -80,7 +86,7 @@ class RomsRepository: PRomsRepository {
                 collectionId: collectionId,
                 limit: limit,
                 offset: offset,
-                withCharIndex: true,
+                withCharIndex: Self.hasLetters(orderBy),
                 orderBy: orderBy ?? "name",
                 orderDir: orderDir ?? "asc",
                 filters: filters
