@@ -250,7 +250,7 @@ final class LibretroFrontend {
             switch self {
             case .dylibNotFound(let path): return String(localized: "Dynamic library not found: \(path)")
             case .symbolMissing(let name): return String(localized: "Libretro symbol not found: \(name)")
-            case .loadGameFailed: return String(localized: "retro_load_game failed.")
+            case .loadGameFailed: return String(localized: "This game could not be opened. The file may be damaged or in a format the emulator does not support.")
             }
         }
 
