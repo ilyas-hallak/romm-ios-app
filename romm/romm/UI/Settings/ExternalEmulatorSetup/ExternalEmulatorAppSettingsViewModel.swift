@@ -16,6 +16,8 @@ final class ExternalEmulatorAppSettingsViewModel {
     private(set) var isInstalled = false
     var errorMessage: String?
 
+    /// Lets a scan that was overtaken by a newer one be told apart.
+    private var latestScan = 0
     private let folderStore: PExternalSaveFolderStore
     private let setupStore: PExternalEmulatorSetupStore
     private let scanUseCase: PScanExternalSavesUseCase
@@ -42,9 +44,12 @@ final class ExternalEmulatorAppSettingsViewModel {
     func refresh() async {
         updateStatus()
         guard hasFolder else { return }
-        scan = try? await scanUseCase.execute(for: emulator)
-        // The folder may have been disconnected while it was read.
-        if !hasFolder { scan = nil }
+        latestScan += 1
+        let current = latestScan
+        let result = try? await scanUseCase.execute(for: emulator)
+        // The folder may have been disconnected or replaced while it was read.
+        guard hasFolder, current == latestScan else { return }
+        scan = result
     }
 
     private func updateStatus() {
