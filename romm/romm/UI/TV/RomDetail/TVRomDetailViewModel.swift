@@ -117,6 +117,7 @@ final class TVRomDetailViewModel {
         guard let downloaded = try? localROMRepository.getDownloadedROM(byId: selectedRom.id) else { return }
         try? localROMRepository.deleteDownloadedROM(downloaded)
         deletedRomIds.insert(downloaded.id)
+        downloadQueueManager.remove(id: downloaded.id)
     }
 
     var isRedownloading: Bool {

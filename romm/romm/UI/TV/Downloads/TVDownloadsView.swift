@@ -42,20 +42,8 @@ struct TVDownloadsView: View {
             TVPlayerFocusLog.logFocusAfterDismiss(from: "downloads")
         }) { playback in
             TVLibretroPlayerView(
-                romFileURL: playback.romFileURL,
-                romId: playback.romId,
-                romName: playback.romName,
-                romCoverURL: playback.romCoverURL,
-                core: playback.core,
-                cloudSync: playback.cloudSync,
+                playback: playback,
                 getLastSyncUseCase: viewModel.getLastSyncUseCase,
-                sharesStatesWithIPhone: playback.sharesStatesWithIPhone,
-                controllerProfilePreference: playback.controllerProfilePreference,
-                ps1ResolutionPreference: playback.ps1ResolutionPreference,
-                picturePreference: playback.picturePreference,
-                rewindPreference: playback.rewindPreference,
-                analogSticksPreference: playback.analogSticksPreference,
-                rumblePreference: playback.rumblePreference,
                 onQuit: { viewModel.endPlayback() }
             )
         }

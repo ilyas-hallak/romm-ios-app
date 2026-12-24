@@ -39,6 +39,8 @@ final class CloudSaveSyncService {
     private let settings: PCloudSaveSyncSettings
     private let recordSyncUseCase: PRecordSyncUseCase
     private let recordRunUseCase: PRecordSaveSyncRunUseCase
+    /// `nil` where nothing shows them, which is the iPhone.
+    private let pendingUploads: PPendingUploadStore?
     private let apiClient: PRommAPIClient
     private let syncDevice: PSyncDeviceRepository
 
@@ -51,6 +53,9 @@ final class CloudSaveSyncService {
     /// slots saved seconds apart would otherwise both build on the same
     /// snapshot and the second would come back as a branch.
     private var lastStatePush: Task<Void, Never>?
+    /// Same for the battery: overlapping pushes could settle in the wrong order
+    /// and show an older upload as the current progress.
+    private var lastBatteryPush: Task<Void, Never>?
     /// Routes every state slot through the same decision logic `SaveSyncRunner`
     /// uses, so the two never grow different ideas of "changed".
     private let stateSyncCoordinator: PStateSyncCoordinator
@@ -74,6 +79,7 @@ final class CloudSaveSyncService {
         settings: PCloudSaveSyncSettings? = nil,
         recordSyncUseCase: PRecordSyncUseCase? = nil,
         recordRunUseCase: PRecordSaveSyncRunUseCase? = nil,
+        pendingUploads: PPendingUploadStore? = nil,
         apiClient: PRommAPIClient,
         syncDevice: PSyncDeviceRepository
     ) {
@@ -85,6 +91,7 @@ final class CloudSaveSyncService {
         self.settings = settings ?? CloudSaveSyncSettings.shared
         self.recordSyncUseCase = recordSyncUseCase ?? RecordSyncUseCase(store: CloudSaveSyncSettings.shared)
         self.recordRunUseCase = recordRunUseCase ?? RecordSaveSyncRunUseCase(store: CloudSaveSyncSettings.shared)
+        self.pendingUploads = pendingUploads
         self.apiClient = apiClient
         self.syncDevice = syncDevice
         self.stateSyncCoordinator = stateSyncCoordinator ?? StateSyncCoordinator(
@@ -128,6 +135,7 @@ final class CloudSaveSyncService {
         await pullStates()
         await learnBatteryUpdatedAt()
         recordSyncUseCase.execute(romId: config.romId, trigger: .automatic)
+        retryPendingStates()
     }
 
     // MARK: - Negotiated pull (RomM 5.0+)
@@ -336,17 +344,68 @@ final class CloudSaveSyncService {
                 logger.info("State pulled")
             case .failed(let message):
                 logger.error(message)
-            case .uploaded, .skipped, .recordedBaseline, .heldBySyncChannel, .keptAsBranch:
+            case .uploaded, .inSync, .skipped, .recordedBaseline, .heldBySyncChannel, .keptAsBranch:
                 break
             }
         }
     }
 
+    // MARK: - Pending uploads
+
+    /// Whether the server holds what was pushed.
+    private enum PushResult {
+        case onServer
+        case notUploaded
+    }
+
+    /// Pushes per file that have not started yet. While there is one, an older
+    /// push must not settle the file.
+    private var queuedPushes: [String: Int] = [:]
+
+    /// Only the server's word settles a file. Anything else leaves the mark, so
+    /// an app that is ended halfway still knows about it on the next launch.
+    private func trackPending(file: String, isNew: Bool, push: () async -> PushResult) async {
+        if isNew { setPending(true, file: file) }
+        guard await push() == .onServer, queuedPushes[file, default: 0] == 0 else { return }
+        setPending(false, file: file)
+    }
+
+    private func setPending(_ isPending: Bool, file: String) {
+        pendingUploads?.setPendingUpload(isPending, romId: config.romId, file: file)
+    }
+
+    /// Nothing else would upload an old slot again. The battery needs no retry,
+    /// it is pushed on every quit.
+    private func retryPendingStates() {
+        guard let pendingUploads else { return }
+        for slot in StateSlots.all {
+            let file = Self.pendingFile(slot: slot)
+            guard pendingUploads.hasPendingUpload(romId: config.romId, file: file) else { continue }
+            if (try? saveStore.readState(romId: config.romId, slot: slot)) == nil {
+                setPending(false, file: file)
+            } else {
+                pushState(slot: slot)
+            }
+        }
+    }
+
+    private static let pendingBatteryFile = "battery"
+    private static func pendingFile(slot: Int) -> String { "state\(slot)" }
+
     // MARK: - Push (fire-and-forget after local write)
 
-    func pushBattery(data: Data) {
+    /// - Parameter isNew: False for a save that was handed over before and is
+    ///   only pushed again in case the server missed it.
+    func pushBattery(data: Data, isNew: Bool = true) {
+        if isNew, !BatterySaveBlank.isBlank(data) { setPending(true, file: Self.pendingBatteryFile) }
         guard isEnabled else { return }
-        Task { await self.pushBatteryAsync(data: data) }
+        let previous = lastBatteryPush
+        queuedPushes[Self.pendingBatteryFile, default: 0] += 1
+        lastBatteryPush = Task {
+            await previous?.value
+            self.queuedPushes[Self.pendingBatteryFile, default: 0] -= 1
+            await self.pushBatteryAsync(data: data, isNew: isNew)
+        }
     }
 
     /// Does the actual battery upload/update `pushBattery` fires and forgets.
@@ -358,14 +417,17 @@ final class CloudSaveSyncService {
     /// client comparing timestamps itself. Falls back to the legacy
     /// `batteryTarget()` path when there is no device id or negotiate itself
     /// fails (old server, offline), so those servers keep working unchanged.
-    func pushBatteryAsync(data: Data) async {
+    func pushBatteryAsync(data: Data, isNew: Bool = true) async {
         guard !BatterySaveBlank.isBlank(data) else {
             logger.info("Battery push skipped: local save is blank")
             return
         }
+        await trackPending(file: Self.pendingBatteryFile, isNew: isNew) { await self.negotiateBatteryPush(data: data) }
+    }
+
+    private func negotiateBatteryPush(data: Data) async -> PushResult {
         guard let deviceId = await syncDevice.deviceId() else {
-            await pushBatteryViaLegacyTarget(data: data)
-            return
+            return await pushBatteryViaLegacyTarget(data: data)
         }
         let response: SyncNegotiateResponse
         do {
@@ -376,54 +438,60 @@ final class CloudSaveSyncService {
             ))
         } catch {
             logger.warning("Negotiate failed at push, falling back: \(error.localizedDescription)")
-            await pushBatteryViaLegacyTarget(data: data)
-            return
+            return await pushBatteryViaLegacyTarget(data: data)
         }
         guard let operation = pickBatteryOperation(in: response.operations) else {
             logger.info("Battery push: negotiate named no verdict for this ROM")
-            return
+            return .notUploaded
         }
-        await applyBatteryPush(operation, data: data, deviceId: deviceId)
+        return await applyBatteryPush(operation, data: data, deviceId: deviceId)
     }
 
     /// Acts on the negotiate verdict for the battery file.
-    private func applyBatteryPush(_ operation: SyncOperationSchema, data: Data, deviceId: String) async {
+    private func applyBatteryPush(_ operation: SyncOperationSchema, data: Data, deviceId: String) async -> PushResult {
         switch operation.action {
         case .noOp:
             logger.info("Battery unchanged, push skipped")
+            return .onServer
         case .upload:
-            await uploadBattery(data: data, deviceId: deviceId, serverId: operation.saveId)
+            return await uploadBattery(data: data, deviceId: deviceId, serverId: operation.saveId)
         case .conflict:
             // A user-facing force option is a later step; for now the row is
             // left alone rather than risking an overwrite of someone else's save.
             logger.warning("Battery push skipped: negotiate reported a conflict (\(operation.reason ?? "-"))")
             recordPushRun(conflicts: 1)
+            return .notUploaded
         case .download:
             // The server holds a newer save; the next launch's pull picks it up.
             logger.info("Battery push skipped: server save is newer, next launch pulls it")
+            return .notUploaded
         case .unknown:
             logger.warning("Battery push skipped: unrecognized negotiate action")
+            return .notUploaded
         }
     }
 
     /// `serverId` set means there is an existing server row to update in
     /// place; nil means upload a fresh one. Shared by the negotiated push and
     /// its legacy fallback, which only differ in how they arrive at `serverId`.
-    private func uploadBattery(data: Data, deviceId: String?, serverId: Int?) async {
+    private func uploadBattery(data: Data, deviceId: String?, serverId: Int?) async -> PushResult {
         do {
             let result = try await writeBattery(data: data, deviceId: deviceId, serverId: serverId)
             recordBattery(result)
             recordAutoSync()
             recordPushRun(uploaded: 1)
             logger.info("Battery pushed id=\(result.id)")
+            return .onServer
         } catch APIClientError.conflict {
             // The slot moved since our last sync. Nothing to recover here,
             // the next negotiate/pull will pick up the current state.
             logger.warning("Battery push skipped: slot moved on the server (conflict)")
             recordPushRun(conflicts: 1)
+            return .notUploaded
         } catch {
             logger.error("Battery push failed: \(error.localizedDescription)")
             recordPushRun(failed: 1)
+            return .notUploaded
         }
     }
 
@@ -468,16 +536,17 @@ final class CloudSaveSyncService {
     /// Pre-negotiate push path: client-side timestamp comparison against the
     /// server row this session last read or wrote. Kept for servers negotiate
     /// is unavailable on (no device id registered, or the call itself failed).
-    private func pushBatteryViaLegacyTarget(data: Data) async {
+    private func pushBatteryViaLegacyTarget(data: Data) async -> PushResult {
         switch await batteryTarget() {
         case .leaveAlone(let reason):
             logger.warning("Battery push skipped: \(reason)")
+            return .notUploaded
         case .update(let serverId):
             let deviceId = await syncDevice.deviceId()
-            await uploadBattery(data: data, deviceId: deviceId, serverId: serverId)
+            return await uploadBattery(data: data, deviceId: deviceId, serverId: serverId)
         case .create:
             let deviceId = await syncDevice.deviceId()
-            await uploadBattery(data: data, deviceId: deviceId, serverId: nil)
+            return await uploadBattery(data: data, deviceId: deviceId, serverId: nil)
         }
     }
 
@@ -485,10 +554,13 @@ final class CloudSaveSyncService {
     /// the caller before this is invoked, so this only has to trigger a sync
     /// for the slot; the coordinator re-reads it from disk itself.
     func pushState(slot: Int) {
+        setPending(true, file: Self.pendingFile(slot: slot))
         guard isEnabled else { return }
         let previous = lastStatePush
+        queuedPushes[Self.pendingFile(slot: slot), default: 0] += 1
         lastStatePush = Task {
             await previous?.value
+            self.queuedPushes[Self.pendingFile(slot: slot), default: 0] -= 1
             await self.pushStateAsync(slot: slot)
         }
     }
@@ -497,21 +569,31 @@ final class CloudSaveSyncService {
     /// and awaitable, so it can be driven directly (e.g. by tests) instead of
     /// only observed indirectly through its side effects.
     func pushStateAsync(slot: Int) async {
+        await trackPending(file: Self.pendingFile(slot: slot), isNew: true) { await self.syncStateSlot(slot) }
+    }
+
+    private func syncStateSlot(_ slot: Int) async -> PushResult {
         let outcome = await stateSyncCoordinator.syncSlot(romId: config.romId, slot: slot, scope: config.stateScope)
         switch outcome {
         case .uploaded, .downloaded:
             recordAutoSync()
             recordPushRun(uploaded: 1)
             logger.info("State slot \(slot) synced")
+            return .onServer
         case .heldBySyncChannel:
             recordPushRun(failed: 1, reason: StateSyncCoordinator.heldBySyncChannelReason)
+            return .notUploaded
         case .keptAsBranch:
             recordPushRun(failed: 1, reason: StateSyncCoordinator.keptAsBranchReason)
+            return .onServer
         case .failed(let message):
             logger.error(message)
             recordPushRun(failed: 1)
-        case .skipped, .recordedBaseline:
-            break
+            return .notUploaded
+        case .inSync, .recordedBaseline:
+            return .onServer
+        case .skipped:
+            return .notUploaded
         }
     }
 

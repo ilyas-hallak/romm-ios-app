@@ -70,6 +70,39 @@ struct LibretroInputPollTests {
         #expect(frontend.stickAxis(index: LibretroABI.AnalogStick.right.rawValue, axis: LibretroABI.ANALOG_AXIS_X, player: player) == 32767)
     }
 
+    /// The frontend is shared, so the speed must not reach the next game.
+    @Test func fastForwardEndsWithTheGame() {
+        frontend.setFastForwarding(true)
+        defer { frontend.setFastForwarding(false) }
+
+        frontend.stop()
+
+        #expect(!frontend.isFastForwarding)
+    }
+
+    /// Saving a state halfway through `retro_run` is not safe for a core.
+    @Test func aHotkeyPressedDuringAFrameWaitsForItsEnd() throws {
+        let controller = GCController.withExtendedGamepad()
+        let pad = try #require(controller.extendedGamepad)
+        let select = try #require(pad.buttonOptions)
+        let input = makeInput(with: controller)
+        let hotkeys = HotkeySpy()
+        input.hotkeys = hotkeys
+        defer { input.detach(from: controller) }
+
+        select.setValue(1)
+        pad.rightShoulder.setValue(1)
+        var savesDuringFrame = 0
+        frontend.frameGate.runFrame {
+            input.pollPad()
+            input.pollPad()
+            savesDuringFrame = hotkeys.quickSaveCount
+        }
+
+        #expect(savesDuringFrame == 0)
+        #expect(hotkeys.quickSaveCount == 1)
+    }
+
     /// The menu reads the pad through its handlers, the core gets nothing.
     @Test func staysOutOfTheWayWhileTheMenuIsOpen() throws {
         let controller = GCController.withExtendedGamepad()
@@ -83,4 +116,14 @@ struct LibretroInputPollTests {
 
         #expect(!isPressed(.b))
     }
+}
+
+@MainActor
+private final class HotkeySpy: PControllerHotkeyActions {
+    private(set) var quickSaveCount = 0
+
+    func quickSave() { quickSaveCount += 1 }
+    func quickLoad() {}
+    func setFastForwarding(_ active: Bool) {}
+    func setRewinding(_ active: Bool) {}
 }

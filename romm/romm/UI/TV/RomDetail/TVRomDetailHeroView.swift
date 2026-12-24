@@ -244,14 +244,11 @@ struct TVRomDetailHeroView: View {
         .accessibilityLabel(viewModel.isFavourite ? "Remove from Favourites" : "Add to Favourites")
     }
 
-    @ViewBuilder
     private var syncStatusLine: some View {
-        if let lastSync = viewModel.getLastSyncUseCase.execute(romId: viewModel.selectedRom.id) {
-            Label("Saved to server", systemImage: "checkmark.circle.fill")
-                .font(RommTypography.caption)
-                .foregroundStyle(RommColors.success)
-                .help(lastSync.date.formatted(.relative(presentation: .named)))
-        }
+        TVSaveUploadStatusLabel(
+            romId: viewModel.selectedRom.id,
+            lastSync: viewModel.getLastSyncUseCase.execute(romId: viewModel.selectedRom.id)
+        )
     }
 
     /// Shared minimum size for the action row's label content, so the

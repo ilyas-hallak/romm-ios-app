@@ -314,6 +314,32 @@ struct DownloadQueueManagerTests {
         #expect(fixture.manager.tasks.count == 1)
     }
 
+    /// Deleted on the Apple TV, or cleared by tvOS, while the finished row of
+    /// this session is still around.
+    @Test func playingAFinishedGameWhoseFilesAreGoneDownloadsItAgain() async throws {
+        let fixture = makeFixture(files: [file("red.gb", 10)])
+        fixture.manager.enqueue(rom: rom())
+        await settle { isRunning(7, in: fixture.store) }
+        let jobId = try #require(fixture.store.job(romId: 7)).id
+        fixture.coordinator.downloadFinished(
+            key: DownloadTaskKey(jobId: jobId, fileName: "red.gb"),
+            bytesOnDisk: 10
+        )
+        await settle { fixture.manager.finishedCount == 1 }
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+        let gameReady = TVGameReadyCoordinator(
+            downloadQueueManager: fixture.manager, playbackHandler: playbackHandler
+        )
+
+        let waiting = Task { await gameReady.makeReady(rom: rom()) }
+        await settle { isRunning(7, in: fixture.store) }
+
+        #expect(fixture.manager.status(forRomId: 7) == .downloading(progress: 0, bytesPerSecond: nil))
+        waiting.cancel()
+        _ = await waiting.value
+    }
+
     @Test func enqueueingTwiceBeforeTheFileListArrivesDoesNothingEither() async throws {
         let fixture = makeFixture()
 

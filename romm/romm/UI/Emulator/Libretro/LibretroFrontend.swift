@@ -46,6 +46,8 @@ final class LibretroFrontend {
     /// while skipping ahead.
     private static let fastForwardFactor = 3.0
     private(set) var isFastForwarding = false
+    /// Holds back whatever the input poll triggers until the frame is done.
+    let frameGate = LibretroFrameGate()
     var frameCount: UInt64 = 0
     /// Last shape handed to the video sink, so it only hears about changes.
     private var reportedDisplayAspectRatio: CGFloat?
@@ -590,9 +592,7 @@ final class LibretroFrontend {
             // buffered while fast forwarding (see `enqueueAudio`), so there is
             // nothing left for this to pace against.
             guard isFastForwarding || !coreIsAheadOfAudio() else { throttled += 1; break }
-            LibretroSignposts.frame.withIntervalSignpost("retro_run") {
-                retro_run?()
-            }
+            runCoreFrame()
             analogSwitch.frameDidRun()
             onFrameDidRun?()
             runs += 1
@@ -669,6 +669,8 @@ final class LibretroFrontend {
     #endif
 
     func stop() {
+        // This instance outlives the game, the next one starts at normal speed.
+        isFastForwarding = false
         guard handle != nil else { return }
         displayLink?.invalidate()
         displayLink = nil
@@ -762,8 +764,14 @@ final class LibretroFrontend {
     /// this after loading a past state to actually repaint it; the one frame of
     /// forward drift this causes is overwritten by the next rewind step.
     func stepOnce() {
-        LibretroSignposts.frame.withIntervalSignpost("retro_run") {
-            retro_run?()
+        runCoreFrame()
+    }
+
+    private func runCoreFrame() {
+        frameGate.runFrame {
+            LibretroSignposts.frame.withIntervalSignpost("retro_run") {
+                retro_run?()
+            }
         }
     }
 

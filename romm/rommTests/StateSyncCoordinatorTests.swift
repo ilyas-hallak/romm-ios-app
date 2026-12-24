@@ -463,7 +463,7 @@ struct StateSyncCoordinatorTests {
 
         let outcome = await makeCoordinator().syncSlot(romId: 1, slot: 0, scope: .deltaCore)
 
-        guard case .skipped = outcome else { Issue.record("expected skipped (nothing changed), got \(outcome)"); return }
+        guard case .inSync = outcome else { Issue.record("expected inSync (nothing changed), got \(outcome)"); return }
         #expect(store.isStateFromOtherEmulator(romId: 1, slot: 0) == true)
         #expect(uploadState.emulators.isEmpty)
         #expect(updateState.emulators.isEmpty)

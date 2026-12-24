@@ -100,6 +100,12 @@ final class LibretroSession: NSObject {
     private var hasRemotePad = false
     #endif
     private var isStopped = false
+    /// Remembered because a pause can arrive before the core is up, while the
+    /// save is still being pulled.
+    private var isPauseRequested = false
+    /// The slot `start` still has to load. Cleared when the player loads another
+    /// state or restarts from the menu first, that choice wins.
+    private var pendingResumeSlot: Int?
     /// Flushing before the stored save reached the core would treat whatever
     /// file is lying around as this game's progress.
     private var isBatteryStaged = false
@@ -270,6 +276,7 @@ final class LibretroSession: NSObject {
     ///   menu uses. Loading into a running core makes pcsx_rearmed reject
     ///   `retro_unserialize`, so this must not race the boot.
     func start(resumeSlot: Int? = nil) {
+        pendingResumeSlot = resumeSlot
         let videoView = viewController.videoView
         videoView.coreIdentifier = core.rawValue
         frontend.videoSink = videoView
@@ -298,17 +305,22 @@ final class LibretroSession: NSObject {
             // session), out of scope here.
             SecondControllerManager.shared.setInput(self)
             #endif
-            guard let slot = resumeSlot else { return }
+            if self.isPauseRequested { self.frontend.pause() }
+            guard resumeSlot != nil else { return }
             // Give the core a few frames so its serialize size is initialized,
-            // then load while paused.
+            // then load while paused. None run while the player is paused.
+            while self.isPauseRequested, !self.isStopped {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
             try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !self.isStopped, let slot = self.pendingResumeSlot else { return }
             self.frontend.pause()
             do {
                 try self.loadState(slot: slot)
             } catch {
                 print("[Libretro] resume from slot \(slot) failed: \(error.localizedDescription)")
             }
-            self.frontend.resume()
+            if !self.isPauseRequested { self.frontend.resume() }
         }
     }
 
@@ -463,7 +475,7 @@ final class LibretroSession: NSObject {
                 self?.controllerInputs.forEach { $0.pollPad() }
             }
 
-            if core.supportsRewind, rewindPreference?.isEnabled ?? true {
+            if Self.recordsRewind(core: core, preference: rewindPreference, hotkeysEnabled: enableControllerHotkeys) {
                 let controller = LibretroRewindController(frontend: frontend)
                 controller.onProgress = { [weak self] progress in self?.onRewindProgress?(progress) }
                 controller.onNothingToRewind = { [weak self] in self?.onHotkeyFeedback?(.rewindUnavailable) }
@@ -482,6 +494,7 @@ final class LibretroSession: NSObject {
     }
 
     func pause() {
+        isPauseRequested = true
         // Stop a rewind in progress first: it already paused the frontend
         // itself, calling `frontend.pause()` again here is then a no-op.
         rewindController?.cancelWithoutResuming()
@@ -490,7 +503,10 @@ final class LibretroSession: NSObject {
         // app without `stop()` ever being called.
         flushBatteryFromSaveDir(pushesUnchanged: false)
     }
-    func resume() { frontend.resume() }
+    func resume() {
+        isPauseRequested = false
+        frontend.resume()
+    }
 
     /// Hands the pads to the in-game menu. The frontend keeps reading the
     /// button state while paused, so the bridges stop writing to it.
@@ -615,6 +631,12 @@ final class LibretroSession: NSObject {
         frontend.requestDualShockMode(analog: true)
     }
 
+    /// Recording serializes the core every few frames, so it only runs where
+    /// the Select+L2 hotkey can use it. The iPhone player has no such hotkey.
+    static func recordsRewind(core: LibretroCore, preference: PRewindPreference?, hotkeysEnabled: Bool) -> Bool {
+        hotkeysEnabled && core.supportsRewind && (preference?.isEnabled ?? true)
+    }
+
     /// Sticks and rumble both only exist on the DualShock, without either the
     /// plain pad keeps the old behaviour for every PlayStation title.
     static func playerOneDevice(rumble: Bool, analogSticks: Bool) -> UInt32 {
@@ -664,7 +686,7 @@ final class LibretroSession: NSObject {
     ///   on quit, so a push that failed earlier, offline for example, gets retried.
     private func flushBatteryFromSaveDir(pushesUnchanged: Bool) {
         guard isBatteryStaged, let battery = batteryFile.collect(), battery.isNew || pushesUnchanged else { return }
-        cloudSync?.pushBattery(data: battery.data)
+        cloudSync?.pushBattery(data: battery.data, isNew: battery.isNew)
     }
 
     // MARK: - Save state API (mirrors DeltaCoreSession)
@@ -718,6 +740,7 @@ final class LibretroSession: NSObject {
         guard frontend.loadStateData(data) else {
             throw LibretroFrontend.FrontendError.symbolMissing("retro_unserialize")
         }
+        pendingResumeSlot = nil
         switchPadToAnalogIfNeeded()
         // Discard audio queued before the jump so sound doesn't trail the picture.
         frontend.flushAudio()
@@ -732,6 +755,7 @@ final class LibretroSession: NSObject {
         guard frontend.loadStateData(data) else {
             throw LibretroFrontend.FrontendError.symbolMissing("retro_unserialize")
         }
+        pendingResumeSlot = nil
         switchPadToAnalogIfNeeded()
         try saveStates.clearUndoLoad(romId: romId)
     }
@@ -739,6 +763,7 @@ final class LibretroSession: NSObject {
     var supportsReset: Bool { frontend.supportsReset }
 
     func reset() {
+        pendingResumeSlot = nil
         frontend.reset()
         // Discard audio queued before the restart so sound doesn't trail the picture.
         frontend.flushAudio()

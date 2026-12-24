@@ -18,16 +18,19 @@ final class TVSessionStore {
     private(set) var isPaired: Bool
 
     private let setupRepository: PSetupRepository
+    private let configurationService: ConfigurationService
     private let clientTokenService: ClientTokenAuthService
     private let downloadQueueManager: PDownloadCancelling
 
     init(
         setupRepository: PSetupRepository,
+        configurationService: ConfigurationService? = nil,
         clientTokenService: ClientTokenAuthService? = nil,
         downloadQueueManager: PDownloadCancelling
     ) {
         let clientTokenService = clientTokenService ?? ClientTokenAuthService()
         self.setupRepository = setupRepository
+        self.configurationService = configurationService ?? DefaultConfigurationService.shared
         self.clientTokenService = clientTokenService
         self.downloadQueueManager = downloadQueueManager
         self.isPaired = Self.hasUsableSession(
@@ -45,6 +48,9 @@ final class TVSessionStore {
 
     func logOut() {
         downloadQueueManager.cancelAll()
+        // The setup repository only drops a paired token. Server, user name and
+        // password sit in the configuration and would sign the next launch in.
+        try? configurationService.clearConfiguration()
         try? setupRepository.clearSetupConfiguration()
         clientTokenService.clearToken()
         isPaired = false

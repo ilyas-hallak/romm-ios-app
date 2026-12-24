@@ -18,6 +18,17 @@ struct PlatformEngineSupportTests {
         #expect(engines.contains(.native))
     }
 
+    /// Their cores only ship with the Apple TV app.
+    @Test(arguments: ["neo-geo-pocket", "wonderswan", "atari2600", "atari7800", "lynx"])
+    func platformsWithATVOnlyCoreAreNotNativeOnTheIPhone(slug: String) {
+        #expect(!PlatformEngineSupport().supportedEngines(for: slug).contains(.native))
+    }
+
+    @Test(arguments: ["psx", "psp", "dreamcast", "turbografx-cd", "segacd"])
+    func platformsWithAnIPhoneLibretroCoreStayNative(slug: String) {
+        #expect(PlatformEngineSupport().supportedEngines(for: slug).contains(.native))
+    }
+
     @Test func unknownPlatformReturnsEmpty() {
         let support = PlatformEngineSupport()
         #expect(support.supportedEngines(for: "xyz").isEmpty)

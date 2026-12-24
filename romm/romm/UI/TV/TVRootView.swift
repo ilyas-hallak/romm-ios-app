@@ -53,21 +53,8 @@ struct TVRootView: View {
             TVPlayerFocusLog.logFocusAfterDismiss(from: "home")
         }) { playback in
             TVLibretroPlayerView(
-                romFileURL: playback.romFileURL,
-                romId: playback.romId,
-                romName: playback.romName,
-                romCoverURL: playback.romCoverURL,
-                core: playback.core,
-                resumeSlot: playback.resumeSlot,
-                cloudSync: playback.cloudSync,
+                playback: playback,
                 getLastSyncUseCase: continuePlaying.getLastSyncUseCase,
-                sharesStatesWithIPhone: playback.sharesStatesWithIPhone,
-                controllerProfilePreference: playback.controllerProfilePreference,
-                ps1ResolutionPreference: playback.ps1ResolutionPreference,
-                picturePreference: playback.picturePreference,
-                rewindPreference: playback.rewindPreference,
-                analogSticksPreference: playback.analogSticksPreference,
-                rumblePreference: playback.rumblePreference,
                 onQuit: { continuePlaying.endPlayback() }
             )
         }

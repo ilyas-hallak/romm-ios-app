@@ -132,7 +132,7 @@ final class LaunchEmulatorUseCase: PLaunchEmulatorUseCase {
             if let gameType = PlatformSlugToGameType.map(platformSlug) {
                 return .success(.native(rom: rom, gameType: gameType))
             }
-            if let core = PlatformSlugToLibretroCore.map(platformSlug) {
+            if let core = PlatformSlugToLibretroCore.coreOnThisDevice(platformSlug) {
                 return .success(.libretro(rom: rom, core: core))
             }
             // No native core for this platform. Only fall back to web when the

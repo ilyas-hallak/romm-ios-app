@@ -177,6 +177,7 @@ struct TVRomDetailViewModelTests {
         viewModel.deleteFromThisAppleTV()
 
         #expect(localROMRepository.deletedROMIds == [Self.romId])
+        #expect(queue.removedRomIds == [Self.romId])
         #expect(viewModel.isDownloaded == false)
     }
 
@@ -476,8 +477,16 @@ private final class FakeDetailDownloadQueue: TVDownloadQueueHandling {
     private(set) var cancelledRomIds: [Int] = []
 
     func status(forRomId id: Int) -> DownloadTask.Status? { statusByRomId[id] }
-    func enqueue(rom: Rom) { enqueuedRomIds.append(rom.id) }
+    func enqueue(rom: Rom) {
+        enqueuedRomIds.append(rom.id)
+        if statusByRomId[rom.id] == nil { statusByRomId[rom.id] = .queued }
+    }
     func cancel(id: Int) { cancelledRomIds.append(id) }
+    private(set) var removedRomIds: [Int] = []
+    func remove(id: Int) {
+        removedRomIds.append(id)
+        statusByRomId[id] = nil
+    }
 }
 
 private final class FakeDetailPlaybackHandler: TVRomPlaybackHandling {

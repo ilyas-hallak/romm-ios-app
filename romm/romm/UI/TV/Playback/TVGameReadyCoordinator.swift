@@ -42,13 +42,18 @@ final class TVGameReadyCoordinator {
 
     /// Poll cadence while waiting for a redownload to land.
     private static let pollInterval: Duration = .milliseconds(500)
-    /// Gives up waiting after this long, rather than polling forever if the
-    /// queue never reaches a final state.
-    private static let timeout: Duration = .seconds(180)
+    /// Gives up once nothing in the queue has moved for this long. Not a limit
+    /// on the whole download, a large game simply takes its time.
+    private let stallTimeout: Duration
 
-    init(downloadQueueManager: TVDownloadQueueHandling, playbackHandler: TVRomPlaybackHandling) {
+    init(
+        downloadQueueManager: TVDownloadQueueHandling,
+        playbackHandler: TVRomPlaybackHandling,
+        stallTimeout: Duration = .seconds(180)
+    ) {
         self.downloadQueueManager = downloadQueueManager
         self.playbackHandler = playbackHandler
+        self.stallTimeout = stallTimeout
     }
 
     func isRedownloading(romId: Int) -> Bool {
@@ -93,6 +98,11 @@ final class TVGameReadyCoordinator {
         }
 
         redownloadingRomIds.insert(rom.id)
+        // The queue takes a finished row as "already on the device", but the
+        // files are gone: deleted, or cleared by tvOS.
+        if downloadQueueManager.status(forRomId: rom.id) == .finished {
+            downloadQueueManager.remove(id: rom.id)
+        }
         downloadQueueManager.enqueue(rom: rom)
         let outcome = await waitForRedownload(of: rom)
         redownloadingRomIds.remove(rom.id)
@@ -103,9 +113,10 @@ final class TVGameReadyCoordinator {
     }
 
     private func waitForRedownload(of rom: Rom) async -> GameReadyOutcome {
-        let deadline = ContinuousClock.now + Self.timeout
+        var progress = queueProgress(romId: rom.id)
+        var lastMovement = ContinuousClock.now
 
-        while ContinuousClock.now < deadline {
+        while ContinuousClock.now - lastMovement < stallTimeout {
             if Task.isCancelled { return .cancelled }
 
             if playbackHandler.canPlay(rom: rom) { return .ready }
@@ -113,15 +124,32 @@ final class TVGameReadyCoordinator {
             switch downloadQueueManager.status(forRomId: rom.id) {
             case .failed(let message):
                 return .failed(message)
-            case .cancelled:
+            case .cancelled, nil:
+                // A download cancelled before its first transfer leaves no row.
                 return .failed("Downloading \(rom.name) was cancelled.")
-            default:
+            case .finished:
+                return .failed("\(rom.name) was downloaded, but has no file this Apple TV can play.")
+            case .finalizing:
+                // Reports no progress, however long filing a large game takes.
+                lastMovement = .now
+            case .queued, .downloading:
                 break
+            }
+
+            let newProgress = queueProgress(romId: rom.id)
+            if newProgress != progress {
+                progress = newProgress
+                lastMovement = .now
             }
 
             try? await Task.sleep(for: Self.pollInterval)
         }
 
         return .failed("Downloading \(rom.name) is taking longer than expected. Try again.")
+    }
+
+    /// The other downloads count too, this one may be waiting behind them.
+    private func queueProgress(romId: Int) -> [DownloadTask.Status?] {
+        [downloadQueueManager.status(forRomId: romId)] + downloadQueueManager.tasks.map(\.status)
     }
 }

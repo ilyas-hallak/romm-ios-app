@@ -3,14 +3,8 @@ import os
 import SwiftUI
 import UIKit
 
-/// Entry point for #260's "Play" hook: hand it a resolved ROM file and the
-/// core its platform maps to (`PlatformSlugToLibretroCore.map`), and it runs
-/// the libretro session full-screen with no touch overlay.
-///
-/// `cloudSync` is optional and defaults to `nil`: battery saves and states
-/// still work locally without it (see `TVLibretroPlayerViewModel`), and the
-/// caller wires in a real `CloudSaveSyncService` once its own networking/auth
-/// layer exists.
+/// Runs one libretro game full-screen with no touch overlay. Everything about
+/// the game comes in one `TVPlayback`, so no screen can leave a part of it out.
 struct TVLibretroPlayerView: View {
     @State private var viewModel: TVLibretroPlayerViewModel
     @State private var showMenu = false
@@ -31,46 +25,17 @@ struct TVLibretroPlayerView: View {
     private let picturePreference: PPicturePreference?
     private let analogSticksPreference: PAnalogSticksPreference?
 
-    init(
-        romFileURL: URL,
-        romId: Int,
-        romName: String = "",
-        romCoverURL: URL? = nil,
-        core: LibretroCore,
-        resumeSlot: Int? = nil,
-        cloudSync: CloudSaveSyncService? = nil,
-        getLastSyncUseCase: PGetLastSyncUseCase? = nil,
-        sharesStatesWithIPhone: Bool = false,
-        controllerProfilePreference: PControllerProfilePreference? = nil,
-        ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
-        picturePreference: PPicturePreference? = nil,
-        rewindPreference: PRewindPreference? = nil,
-        analogSticksPreference: PAnalogSticksPreference? = nil,
-        rumblePreference: PRumblePreference? = nil,
-        onQuit: @escaping () -> Void
-    ) {
-        self._viewModel = State(wrappedValue: TVLibretroPlayerViewModel(
-            romFileURL: romFileURL,
-            romId: romId,
-            core: core,
-            resumeSlot: resumeSlot,
-            cloudSync: cloudSync,
-            controllerProfilePreference: controllerProfilePreference,
-            ps1ResolutionPreference: ps1ResolutionPreference,
-            picturePreference: picturePreference,
-            rewindPreference: rewindPreference,
-            analogSticksPreference: analogSticksPreference,
-            rumblePreference: rumblePreference
-        ))
-        self.romName = romName
-        self.romCoverURL = romCoverURL
+    init(playback: TVPlayback, getLastSyncUseCase: PGetLastSyncUseCase? = nil, onQuit: @escaping () -> Void) {
+        self._viewModel = State(wrappedValue: TVLibretroPlayerViewModel(playback: playback))
+        self.romName = playback.romName
+        self.romCoverURL = playback.romCoverURL
         self.getLastSyncUseCase = getLastSyncUseCase
         self.onQuit = onQuit
-        self.sharesStatesWithIPhone = sharesStatesWithIPhone
-        self.controllerProfilePreference = controllerProfilePreference
-        self.ps1ResolutionPreference = ps1ResolutionPreference
-        self.picturePreference = picturePreference
-        self.analogSticksPreference = analogSticksPreference
+        self.sharesStatesWithIPhone = playback.sharesStatesWithIPhone
+        self.controllerProfilePreference = playback.controllerProfilePreference
+        self.ps1ResolutionPreference = playback.ps1ResolutionPreference
+        self.picturePreference = playback.picturePreference
+        self.analogSticksPreference = playback.analogSticksPreference
     }
 
     var body: some View {
@@ -99,7 +64,9 @@ struct TVLibretroPlayerView: View {
             }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
-                case .background: viewModel.session?.suspendPALFrameRateMatch()
+                case .background:
+                    viewModel.session?.suspendPALFrameRateMatch()
+                    pauseForBackground()
                 case .active: viewModel.session?.resumePALFrameRateMatchIfNeeded()
                 case .inactive: break
                 @unknown default: break
@@ -203,6 +170,14 @@ struct TVLibretroPlayerView: View {
         .animation(.easeOut(duration: 0.2), value: showMenu)
         .animation(.easeOut(duration: 0.2), value: hotkeyToast)
         .animation(.easeOut(duration: 0.2), value: rewindProgress)
+    }
+
+    /// tvOS may end the app in the background without another call, so the
+    /// in-game save has to be written now. The game then waits in the menu.
+    private func pauseForBackground() {
+        guard !viewModel.isLoading, viewModel.errorMessage == nil, !isQuitting else { return }
+        viewModel.session?.pause()
+        showMenu = true
     }
 
     /// Shows the confirmation for a Select-held hotkey and dismisses it on its

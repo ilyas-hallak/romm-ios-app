@@ -475,11 +475,13 @@ final class LibretroControllerInput {
     }
 
     private func perform(_ action: ControllerHotkeyEngine.Action, with hotkeys: PControllerHotkeyActions) {
-        switch action {
-        case .quickSave: hotkeys.quickSave()
-        case .quickLoad: hotkeys.quickLoad()
-        case .setFastForwarding(let active): hotkeys.setFastForwarding(active)
-        case .setRewinding(let active): hotkeys.setRewinding(active)
+        frontend?.frameGate.performBetweenFrames {
+            switch action {
+            case .quickSave: hotkeys.quickSave()
+            case .quickLoad: hotkeys.quickLoad()
+            case .setFastForwarding(let active): hotkeys.setFastForwarding(active)
+            case .setRewinding(let active): hotkeys.setRewinding(active)
+            }
         }
     }
 

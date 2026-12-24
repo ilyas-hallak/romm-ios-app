@@ -33,11 +33,12 @@ struct TVDownloadsViewModelTests {
 
     @Test func deleteRemovesTheRomAndCallsTheRepository() async {
         let repository = FakeLocalROMRepositoryWithContent()
+        let queueHandling = FakeTVDownloadQueueHandling()
         let rom = makeDownloadedROM(id: 1, name: "Chrono Trigger")
         repository.roms = [rom]
         let viewModel = makeViewModel(
             repository: repository,
-            queueHandling: FakeTVDownloadQueueHandling(),
+            queueHandling: queueHandling,
             playbackHandler: FakeTVRomPlaybackHandling()
         )
         await viewModel.load()
@@ -46,6 +47,7 @@ struct TVDownloadsViewModelTests {
 
         #expect(viewModel.downloadedROMs.isEmpty)
         #expect(repository.deletedROMIds == [1])
+        #expect(queueHandling.removedRomIds == [1])
     }
 
     @Test func playWhenAlreadyPlayableStartsPlaybackImmediately() async {

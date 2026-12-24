@@ -1,6 +1,7 @@
 import Foundation
 
-final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloudSaveSyncSettings, PSaveSyncOutcomeStore {
+final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloudSaveSyncSettings, PSaveSyncOutcomeStore,
+    PPendingUploadStore {
     static let shared = CloudSaveSyncSettings()
 
     private let userDefaults = UserDefaults.standard
@@ -8,6 +9,7 @@ final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloud
         static let enabled = "cloud_save_sync_enabled"
         static let lastSyncDatePrefix = "cloud_save_sync_last_date_"
         static let lastSyncTriggerPrefix = "cloud_save_sync_last_trigger_"
+        static let pendingUploads = "cloud_save_sync_pending_uploads"
         static let lastRunDate = "cloud_save_sync_last_run_date"
         static let lastRunUploaded = "cloud_save_sync_last_run_uploaded"
         static let lastRunDownloaded = "cloud_save_sync_last_run_downloaded"
@@ -20,8 +22,15 @@ final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloud
         didSet { userDefaults.set(isEnabled, forKey: Keys.enabled) }
     }
 
+    /// File names by ROM id. Published, an upload often ends after the player
+    /// has already closed.
+    @Published private var pendingUploads: [String: [String]] {
+        didSet { userDefaults.set(pendingUploads, forKey: Keys.pendingUploads) }
+    }
+
     private init() {
         self.isEnabled = userDefaults.bool(forKey: Keys.enabled)
+        self.pendingUploads = userDefaults.dictionary(forKey: Keys.pendingUploads) as? [String: [String]] ?? [:]
     }
 
     /// The Apple TV shipped with sync hardcoded on, before this toggle
@@ -49,6 +58,29 @@ final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloud
         guard timestamp > 0 else { return nil }
         let trigger = SyncTrigger(rawValue: userDefaults.string(forKey: Keys.lastSyncTriggerPrefix + "\(romId)") ?? "") ?? .automatic
         return SyncMetadata(date: Date(timeIntervalSince1970: timestamp), trigger: trigger)
+    }
+
+    // MARK: - Pending uploads
+
+    var gamesWithPendingUploads: Int { pendingUploads.count }
+
+    func hasPendingUploads(romId: Int) -> Bool {
+        pendingUploads["\(romId)"] != nil
+    }
+
+    func hasPendingUpload(romId: Int, file: String) -> Bool {
+        pendingUploads["\(romId)"]?.contains(file) ?? false
+    }
+
+    func setPendingUpload(_ isPending: Bool, romId: Int, file: String) {
+        guard hasPendingUpload(romId: romId, file: file) != isPending else { return }
+        var files = pendingUploads["\(romId)"] ?? []
+        if isPending {
+            files.append(file)
+        } else {
+            files.removeAll { $0 == file }
+        }
+        pendingUploads["\(romId)"] = files.isEmpty ? nil : files
     }
 
     // MARK: - Last run

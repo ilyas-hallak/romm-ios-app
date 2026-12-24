@@ -11,6 +11,7 @@ struct TVSessionStoreTests {
     ) -> TVSessionStore {
         TVSessionStore(
             setupRepository: setupRepository,
+            configurationService: FakeTVConfigurationService(repository: setupRepository),
             clientTokenService: clientTokenService,
             downloadQueueManager: NoOpDownloadCancelling()
         )
@@ -61,6 +62,7 @@ struct TVSessionStoreTests {
         let downloads = NoOpDownloadCancelling()
         let store = TVSessionStore(
             setupRepository: repository,
+            configurationService: FakeTVConfigurationService(repository: repository),
             clientTokenService: ClientTokenAuthService(keychainService: FakeKeychainService()),
             downloadQueueManager: downloads
         )
@@ -72,10 +74,20 @@ struct TVSessionStoreTests {
         #expect(repository.clearCallCount == 1)
         #expect(downloads.cancelAllCallCount == 1)
     }
+
+    /// The password login lives in the stored configuration, so a leftover
+    /// would log the next launch right back in.
+    @Test func loggingOutOfAPasswordLoginSurvivesTheNextLaunch() {
+        let repository = FakeTVSetupRepository(configuration: .stub(token: "oauth-token"), authMethod: .classic)
+
+        makeStore(setupRepository: repository).logOut()
+
+        #expect(!makeStore(setupRepository: repository).isPaired)
+    }
 }
 
 private final class FakeTVSetupRepository: PSetupRepository {
-    private var configuration: SetupConfiguration?
+    var configuration: SetupConfiguration?
     private var authMethod: AuthMethod
     private(set) var clearCallCount = 0
 
@@ -87,8 +99,9 @@ private final class FakeTVSetupRepository: PSetupRepository {
     func saveSetupConfiguration(_ config: SetupConfiguration) throws { configuration = config }
     func getSetupConfiguration() -> SetupConfiguration? { configuration }
     func isSetupComplete() -> Bool { configuration != nil }
+    /// Only drops a client token login, like `SetupRepository`.
     func clearSetupConfiguration() throws {
-        configuration = nil
+        if authMethod == .clientToken { configuration = nil }
         clearCallCount += 1
     }
     func updateToken(_ token: String) throws {}
@@ -108,6 +121,19 @@ private final class FakeTVSetupRepository: PSetupRepository {
 
     func saveClientTokenSetup(serverURL: String, tokenName: String, version: String, allowIncompatibleVersionLogin: Bool) throws {}
     func clearClientTokenData() throws {}
+}
+
+/// Reads and clears the same stored configuration, like the real service.
+private final class FakeTVConfigurationService: ConfigurationService {
+    private let repository: FakeTVSetupRepository
+
+    init(repository: FakeTVSetupRepository) { self.repository = repository }
+
+    func saveConfiguration(serverURL: String, username: String, password: String) async throws {}
+    func getConfiguration() -> AppConfiguration? { nil }
+    func isConfigured() -> Bool { repository.configuration != nil }
+    func clearConfiguration() throws { repository.configuration = nil }
+    func refreshToken() async throws -> Bool { false }
 }
 
 private final class NoOpDownloadCancelling: PDownloadCancelling {

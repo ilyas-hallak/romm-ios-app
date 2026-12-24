@@ -63,6 +63,15 @@ struct LibretroCoreSupportsRewindTests {
     }
 }
 
+@MainActor
+struct LibretroRewindRecordingTests {
+    @Test func recordsOnlyWhereTheHotkeyCanUseIt() {
+        #expect(LibretroSession.recordsRewind(core: .pcsxRearmed, preference: nil, hotkeysEnabled: true))
+        #expect(!LibretroSession.recordsRewind(core: .pcsxRearmed, preference: nil, hotkeysEnabled: false))
+        #expect(!LibretroSession.recordsRewind(core: .ppsspp, preference: nil, hotkeysEnabled: true))
+    }
+}
+
 struct PlatformSlugToLibretroCoreTVOnlyTests {
     @Test(arguments: [
         ("gb", LibretroCore.gambatte),

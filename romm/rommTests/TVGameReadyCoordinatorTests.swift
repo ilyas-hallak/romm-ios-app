@@ -203,6 +203,77 @@ struct TVGameReadyCoordinatorTests {
         #expect(queueHandling.enqueuedRomIds == [1])
     }
 
+    /// The time limit is about a stalled queue, not about large games.
+    @Test func aDownloadThatKeepsMovingOutlastsTheTimeout() async {
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+        let queueHandling = FakeTVDownloadQueueHandling()
+        queueHandling.onEnqueue = { rom in
+            Task { @MainActor in
+                for step in 1...10 {
+                    queueHandling.statusByRomId[rom.id] = .downloading(progress: Double(step) / 10)
+                    try? await Task.sleep(for: .milliseconds(400))
+                }
+                playbackHandler.canPlayResult = true
+            }
+        }
+        let coordinator = TVGameReadyCoordinator(
+            downloadQueueManager: queueHandling, playbackHandler: playbackHandler, stallTimeout: .seconds(3)
+        )
+
+        #expect(await coordinator.makeReady(rom: makeRom(id: 1)) == .ready)
+    }
+
+    @Test func cancellingBeforeTheFirstTransferEndsTheWait() async {
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+        let queueHandling = FakeTVDownloadQueueHandling()
+        queueHandling.onCancel = { queueHandling.statusByRomId[$0] = nil }
+        let coordinator = makeCoordinator(queueHandling: queueHandling, playbackHandler: playbackHandler)
+
+        async let outcome = coordinator.makeReady(rom: makeRom(id: 1, name: "Chrono Trigger"))
+        _ = await waitUntil(timeout: .seconds(2)) { coordinator.isRedownloading(romId: 1) }
+        coordinator.cancelRedownload(romId: 1)
+
+        #expect(await outcome == .failed("Downloading Chrono Trigger was cancelled."))
+    }
+
+    /// Filing a large game reports no progress of its own.
+    @Test func filingAGameOutlastsTheTimeout() async {
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+        let queueHandling = FakeTVDownloadQueueHandling()
+        queueHandling.onEnqueue = { rom in
+            queueHandling.statusByRomId[rom.id] = .finalizing
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1500))
+                playbackHandler.canPlayResult = true
+            }
+        }
+        let coordinator = TVGameReadyCoordinator(
+            downloadQueueManager: queueHandling, playbackHandler: playbackHandler, stallTimeout: .milliseconds(700)
+        )
+
+        #expect(await coordinator.makeReady(rom: makeRom(id: 1)) == .ready)
+    }
+
+    @Test func aDownloadThatStopsMovingIsGivenUp() async {
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+        let queueHandling = FakeTVDownloadQueueHandling()
+        queueHandling.onEnqueue = { rom in
+            queueHandling.statusByRomId[rom.id] = .downloading(progress: 0.4)
+        }
+        let coordinator = TVGameReadyCoordinator(
+            downloadQueueManager: queueHandling, playbackHandler: playbackHandler, stallTimeout: .milliseconds(600)
+        )
+
+        guard case .failed = await coordinator.makeReady(rom: makeRom(id: 1)) else {
+            Issue.record("Expected the wait to end")
+            return
+        }
+    }
+
     // MARK: - Helpers
 
     private func makeCoordinator(
