@@ -135,30 +135,7 @@ class SFTPUploadViewModel {
             error = nil
             
             do {
-                print("🔍 Debug: Calling getRomDetails API for ROM ID: \(rom.id)")
-                // Use getRomDetails to get all files for this ROM
-                let romDetails = try await apiClient.getRomDetails(id: rom.id)
-                
-                print("🔍 Debug: Successfully got ROM details")
-                print("🔍 Debug: ROM details name: \(romDetails.name)")
-                print("🔍 Debug: ROM details files count: \(romDetails.files.count)")
-
-                var files: [RomFileInfo] = []
-                if !romDetails.fsName.isEmpty {
-                    let mainFile = RomFileInfo(
-                        id: romDetails.fsName,
-                        fileName: romDetails.fsName,
-                        fileSizeBytes: Int64(romDetails.fsSizeBytes),
-                        fileExtension: (romDetails.fsName as NSString).pathExtension
-                    )
-                    files.append(mainFile)
-                    print("🔍 Debug: Main ROM file: \(romDetails.fsName)")
-                }
-                for supplementary in romDetails.files {
-                    if supplementary.fileName != romDetails.fsName && !supplementary.fileName.isEmpty {
-                        files.append(RomFileInfo(from: supplementary))
-                    }
-                }
+                let files = try await ROMDetailsFileListProvider(apiClient: apiClient).files(for: rom)
 
                 for (index, file) in files.enumerated() {
                     print("🔍 Debug: File \(index): \(file.fileName) (\(file.fileSizeBytes) bytes)")
@@ -167,12 +144,9 @@ class SFTPUploadViewModel {
                 await MainActor.run {
                     self.availableFiles = files
 
-                    // Auto-select the first file by default
-                    if let firstFile = files.first {
-                        print("🔍 Debug: Auto-selecting first file: \(firstFile.fileName)")
-                        self.selectedFiles = [firstFile.id]
-                    }
-                    
+                    // A game in a folder only works with all of its files.
+                    self.selectedFiles = Set(files.map(\.id))
+
                     self.isLoadingFiles = false
                 }
                 
@@ -483,8 +457,12 @@ class SFTPUploadViewModel {
         // Check available storage before download
         try checkStorageCapacity()
 
-        let encodedFileName = encodePathComponent(fileInfo.fileName)
-        let path = "api/roms/\(rom.id)/content/\(encodedFileName)"
+        let path = RommAPIClient.romContentPath(
+            romId: rom.id,
+            fileName: fileInfo.fileName,
+            fileId: fileInfo.serverFileId,
+            usesLegacyContentPath: false
+        )
 
         do {
             let tempURL = try await apiClient.downloadFile(
@@ -535,12 +513,6 @@ class SFTPUploadViewModel {
             print("❌ Debug: Download error: \(error)")
             throw SFTPError.networkError(error.localizedDescription)
         }
-    }
-
-    private func encodePathComponent(_ value: String) -> String {
-        var allowedCharacterSet = CharacterSet.urlPathAllowed
-        allowedCharacterSet.remove(charactersIn: "/")
-        return value.addingPercentEncoding(withAllowedCharacters: allowedCharacterSet) ?? value
     }
 
     private func mapDownloadError(_ error: APIClientError) -> SFTPError {

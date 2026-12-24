@@ -81,10 +81,9 @@ class LocalROMDownloadService: PLocalROMDownloadService {
 
             do {
                 try await downloadFile(
-                    fileName: fileInfo.fileName,
+                    fileInfo,
                     romId: rom.id,
-                    to: localFileURL,
-                    expectedSize: fileInfo.fileSizeBytes
+                    to: localFileURL
                 ) { downloadedBytes, fileTotalBytes, bytesPerSecond in
                     // `fileTotalBytes` is the announced size, or the metadata size
                     // passed in above when the server announced none. Clamped so an
@@ -147,18 +146,17 @@ class LocalROMDownloadService: PLocalROMDownloadService {
     // MARK: - Private Helper Methods
 
     private func downloadFile(
-        fileName: String,
+        _ file: RomFileInfo,
         romId: Int,
         to destinationURL: URL,
-        expectedSize: Int64,
         progressHandler: @escaping (Int64, Int64, Double?) -> Void
     ) async throws {
-        let encodedFileName = encodePathComponent(fileName)
+        let expectedSize = file.fileSizeBytes
         // RomM 5.1 requires the filename in the path; RomM 5.0 used the bare
         // /content endpoint. Try the new format first and fall back to the
         // legacy one on 404 so downloads work against both server versions.
-        let newPath = "api/roms/\(romId)/content/\(encodedFileName)"
-        let legacyPath = "api/roms/\(romId)/content"
+        let newPath = contentPath(of: file, romId: romId, legacy: false)
+        let legacyPath = contentPath(of: file, romId: romId, legacy: true)
 
         let tempFileURL: URL
         do {
@@ -203,9 +201,12 @@ class LocalROMDownloadService: PLocalROMDownloadService {
         progressHandler(actualSize, actualSize, nil)
     }
 
-    private func encodePathComponent(_ value: String) -> String {
-        var allowedCharacterSet = CharacterSet.urlPathAllowed
-        allowedCharacterSet.remove(charactersIn: "/")
-        return value.addingPercentEncoding(withAllowedCharacters: allowedCharacterSet) ?? value
+    private func contentPath(of file: RomFileInfo, romId: Int, legacy: Bool) -> String {
+        RommAPIClient.romContentPath(
+            romId: romId,
+            fileName: file.fileName,
+            fileId: file.serverFileId,
+            usesLegacyContentPath: legacy
+        )
     }
 }

@@ -13,8 +13,9 @@ enum DeltaGameType: String, CaseIterable {
 }
 
 enum ROMFileResolverError: Error, LocalizedError {
-    case noMatchingFile(gameType: DeltaGameType)
-    case noMatchingExtension
+    case noMatchingFile(gameType: DeltaGameType, found: [String])
+    case noMatchingExtension(found: [String])
+    case damagedFile(fileName: String)
     case directoryNotFound(path: String)
     case directoryEmpty(path: String, contents: String)
     case unsupportedArchive(fileName: String)
@@ -22,10 +23,12 @@ enum ROMFileResolverError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noMatchingFile(let gameType):
-            return "No \(gameType.rawValue.uppercased()) file found. Please re-download the ROM."
-        case .noMatchingExtension:
-            return "No compatible ROM file found. Please re-download the ROM."
+        case .noMatchingFile(let gameType, let found):
+            return Self.noGameMessage(kind: "\(gameType.rawValue.uppercased()) game", found: found)
+        case .noMatchingExtension(let found):
+            return Self.noGameMessage(kind: "playable game", found: found)
+        case .damagedFile(let fileName):
+            return "\"\(fileName)\" is damaged or was not downloaded completely.\n\(Self.downloadAgainHint)"
         case .directoryNotFound(let path):
             return "ROM directory not found:\n\(URL(fileURLWithPath: path).lastPathComponent)"
         case .directoryEmpty(let path, let contents):
@@ -37,6 +40,14 @@ enum ROMFileResolverError: Error, LocalizedError {
             let maxMB = maxBytes / (1024 * 1024)
             return "This \(name) file is larger than \(maxMB) MB, so it can't be a valid \(name) game. Check the file on your RomM server."
         }
+    }
+
+    private static let downloadAgainHint = "Delete the download and download the game again."
+
+    private static func noGameMessage(kind: String, found: [String]) -> String {
+        let contents = found.isEmpty ? "It is empty." : "It only has: \(found.prefix(5).joined(separator: ", "))"
+        return "This download contains no \(kind).\n\(contents)\n"
+            + "Check the files on your RomM server. If they are fine there: \(downloadAgainHint)"
     }
 }
 
@@ -74,9 +85,9 @@ final class ROMFileResolver: PROMFileResolver {
         let allowed = extensions[gameType] ?? []
         let url: URL
         do {
-            url = try resolveInternal(rom: rom, baseURL: baseURL, allowed: allowed)
-        } catch ROMFileResolverError.noMatchingExtension {
-            throw ROMFileResolverError.noMatchingFile(gameType: gameType)
+            url = try resolveVerified(rom: rom, baseURL: baseURL, allowed: allowed)
+        } catch ROMFileResolverError.noMatchingExtension(let found) {
+            throw ROMFileResolverError.noMatchingFile(gameType: gameType, found: found)
         }
         if let maxBytes = maxFileSizeBytes[gameType],
            let size = fileSystem.fileSize(at: url),
@@ -87,15 +98,33 @@ final class ROMFileResolver: PROMFileResolver {
     }
 
     func resolve(rom: DownloadedROM, baseURL: URL, allowedExtensions: Set<String>) throws -> URL {
-        return try resolveInternal(rom: rom, baseURL: baseURL, allowed: allowedExtensions)
+        try resolveVerified(rom: rom, baseURL: baseURL, allowed: allowedExtensions)
     }
+
+    private func resolveVerified(rom: DownloadedROM, baseURL: URL, allowed: Set<String>) throws -> URL {
+        let url = try resolveInternal(rom: rom, baseURL: baseURL, allowed: allowed)
+        guard !isDamaged(url) else {
+            throw ROMFileResolverError.damagedFile(fileName: url.lastPathComponent)
+        }
+        return url
+    }
+
+    /// The cores do not check what they load, they crash on a file without a
+    /// game in it. Older app versions stored a ZIP of the whole folder under the
+    /// name of every file in it.
+    private func isDamaged(_ url: URL) -> Bool {
+        if fileSystem.fileSize(at: url) == 0 { return true }
+        return fileSystem.firstBytes(of: url, count: Self.zipSignature.count) == Self.zipSignature
+    }
+
+    private static let zipSignature = Data([0x50, 0x4B, 0x03, 0x04])
 
     private func resolveInternal(rom: DownloadedROM, baseURL: URL, allowed: Set<String>) throws -> URL {
         let available = rom.files.map { $0.fileName }
         logger.debug("[ROMFileResolver] allowed=\(allowed) files=\(available)")
 
-        if let direct = rom.files.first(where: { allowed.contains(($0.fileName as NSString).pathExtension.lowercased()) }) {
-            return try locate(file: direct.fileName, rom: rom, baseURL: baseURL)
+        if let direct = Self.gameFile(in: available, allowed: allowed) {
+            return try locate(file: direct, rom: rom, baseURL: baseURL)
         }
 
         if let zipFile = rom.files.first(where: { ($0.fileName as NSString).pathExtension.lowercased() == "zip" }) {
@@ -134,6 +163,22 @@ final class ROMFileResolver: PROMFileResolver {
         throw ROMFileResolverError.directoryNotFound(path: romDir.path)
     }
 
+    /// A disc comes as one file per track plus a sheet that lists them. Only the
+    /// sheet loads the whole disc, and a playlist all discs of a game.
+    private static let discSheetExtensions = ["m3u", "cue", "gdi", "ccd", "toc"]
+
+    private static func gameFile(in fileNames: [String], allowed: Set<String>) -> String? {
+        let candidates = fileNames.filter { allowed.contains(fileExtension(of: $0)) }
+        let sheets = discSheetExtensions.lazy.compactMap { sheet in
+            candidates.first { fileExtension(of: $0) == sheet }
+        }
+        return sheets.first ?? candidates.first
+    }
+
+    private static func fileExtension(of fileName: String) -> String {
+        (fileName as NSString).pathExtension.lowercased()
+    }
+
     private func locate(file fileName: String, rom: DownloadedROM, baseURL: URL) throws -> URL {
         let primary = baseURL
             .appendingPathComponent(rom.localDirectory, isDirectory: true)
@@ -154,29 +199,34 @@ final class ROMFileResolver: PROMFileResolver {
         return primary
     }
 
+    /// Unpacked under this name first, so an unpack that was cut off is not
+    /// taken for the finished game next time.
+    private static let partialExtension = "partial"
+
     private func extractROM(from zipURL: URL, allowed: Set<String>) throws -> URL {
         let cacheDir = fileSystem.cachesDirectory()
             .appendingPathComponent("UnzippedROMs", isDirectory: true)
             .appendingPathComponent(zipURL.deletingPathExtension().lastPathComponent, isDirectory: true)
 
-        if fileSystem.fileExists(at: cacheDir),
-           let existing = firstROM(in: cacheDir, allowed: allowed) {
+        if let existing = reusableGame(in: cacheDir, allowed: allowed) {
             logger.debug("[ROMFileResolver] cached unzip hit: \(existing.path)")
             return existing
         }
 
-        try? fileSystem.removeItem(at: cacheDir)
         try fileSystem.createDirectory(at: cacheDir, withIntermediateDirectories: true)
 
         let archive = try Archive(url: zipURL, accessMode: .read)
         for entry in archive where allowed.contains((entry.path as NSString).pathExtension.lowercased()) {
             let dest = cacheDir.appendingPathComponent((entry.path as NSString).lastPathComponent)
-            _ = try archive.extract(entry, to: dest)
+            let partial = dest.appendingPathExtension(Self.partialExtension)
+            try? fileSystem.removeItem(at: partial)
+            _ = try archive.extract(entry, to: partial)
+            try fileSystem.moveItem(at: partial, to: dest)
             logger.debug("[ROMFileResolver] extracted \(entry.path) -> \(dest.path)")
             return dest
         }
 
-        throw ROMFileResolverError.noMatchingExtension
+        throw ROMFileResolverError.noMatchingExtension(found: archive.map(\.path))
     }
 
     private func extractSevenZipROM(from sevenZipURL: URL, allowed: Set<String>) throws -> URL {
@@ -184,13 +234,11 @@ final class ROMFileResolver: PROMFileResolver {
             .appendingPathComponent("UnzippedROMs", isDirectory: true)
             .appendingPathComponent(sevenZipURL.deletingPathExtension().lastPathComponent, isDirectory: true)
 
-        if fileSystem.fileExists(at: cacheDir),
-           let existing = firstROM(in: cacheDir, allowed: allowed) {
+        if let existing = reusableGame(in: cacheDir, allowed: allowed) {
             logger.debug("[ROMFileResolver] cached 7z hit: \(existing.path)")
             return existing
         }
 
-        try? fileSystem.removeItem(at: cacheDir)
         try fileSystem.createDirectory(at: cacheDir, withIntermediateDirectories: true)
 
         let data = try Data(contentsOf: sevenZipURL)
@@ -200,12 +248,25 @@ final class ROMFileResolver: PROMFileResolver {
             let ext = (entryName as NSString).pathExtension.lowercased()
             guard allowed.contains(ext), let entryData = entry.data else { continue }
             let dest = cacheDir.appendingPathComponent((entryName as NSString).lastPathComponent)
-            try entryData.write(to: dest)
+            try fileSystem.write(entryData, to: dest)
             logger.debug("[ROMFileResolver] extracted 7z \(entryName) -> \(dest.path)")
             return dest
         }
 
-        throw ROMFileResolverError.noMatchingExtension
+        throw ROMFileResolverError.noMatchingExtension(found: entries.compactMap(\.info.name))
+    }
+
+    /// The game unpacked by an earlier start. Otherwise makes room for unpacking:
+    /// a damaged game goes on its own, since its battery save sits next to it.
+    /// Without any game the folder belongs to another ROM with the same file name.
+    private func reusableGame(in cacheDir: URL, allowed: Set<String>) -> URL? {
+        guard let game = firstROM(in: cacheDir, allowed: allowed) else {
+            try? fileSystem.removeItem(at: cacheDir)
+            return nil
+        }
+        guard isDamaged(game) else { return game }
+        try? fileSystem.removeItem(at: game)
+        return nil
     }
 
     private func firstROM(in dir: URL, allowed: Set<String>) -> URL? {
