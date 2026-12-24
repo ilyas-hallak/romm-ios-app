@@ -88,6 +88,15 @@ struct BIOSSyncUseCaseCDGatingTests {
         #expect(missing.isEmpty)
     }
 
+    /// PCSX ReARMed has a built-in BIOS, a real one is only an option.
+    @Test func playStationStartsWithoutAnyBIOS() async {
+        let (useCase, _, _) = makeUseCase()
+
+        let missing = await useCase.missingMandatory(for: .pcsxRearmed, platformSlug: "psx")
+
+        #expect(missing.isEmpty)
+    }
+
     @Test func lynxWithoutItsBootROMIsMandatoryMissing() async {
         let (useCase, _, _) = makeUseCase()
 

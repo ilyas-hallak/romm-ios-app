@@ -72,6 +72,16 @@ struct TVSessionStoreTests {
         #expect(repository.clearCallCount == 1)
         #expect(downloads.cancelAllCallCount == 1)
     }
+
+    /// The password login lives in the stored configuration, so a leftover
+    /// would log the next launch right back in.
+    @Test func loggingOutOfAPasswordLoginSurvivesTheNextLaunch() {
+        let repository = FakeTVSetupRepository(configuration: .stub(token: "oauth-token"), authMethod: .classic)
+
+        makeStore(setupRepository: repository).logOut()
+
+        #expect(!makeStore(setupRepository: repository).isPaired)
+    }
 }
 
 private final class FakeTVSetupRepository: PSetupRepository {
@@ -87,8 +97,9 @@ private final class FakeTVSetupRepository: PSetupRepository {
     func saveSetupConfiguration(_ config: SetupConfiguration) throws { configuration = config }
     func getSetupConfiguration() -> SetupConfiguration? { configuration }
     func isSetupComplete() -> Bool { configuration != nil }
+    /// Only drops a client token login, like `SetupRepository`.
     func clearSetupConfiguration() throws {
-        configuration = nil
+        if authMethod == .clientToken { configuration = nil }
         clearCallCount += 1
     }
     func updateToken(_ token: String) throws {}

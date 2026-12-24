@@ -162,6 +162,60 @@ struct TVLibraryGridViewModelTests {
 
     // MARK: - Sorting and filtering (#336)
 
+    @Test func aPageStillLoadingWhenTheSortChangesIsDropped() async throws {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 150
+        let viewModel = TVLibraryGridViewModel(
+            source: .platform(makePlatform()),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+        let lastRom = try #require(viewModel.roms.last)
+        let gate = RequestGate()
+        repository.gate = gate
+
+        async let oldPage: Void = viewModel.loadMoreIfNeeded(currentRom: lastRom)
+        await gate.waitUntilBlocked()
+        repository.gate = nil
+        await viewModel.updateSort(.recentlyAdded)
+        await gate.open()
+        await oldPage
+
+        #expect(viewModel.roms.map(\.id) == Array(0..<60))
+
+        // The next page follows the new list, not the dropped page.
+        let newLastRom = try #require(viewModel.roms.last)
+        await viewModel.loadMoreIfNeeded(currentRom: newLastRom)
+        #expect(viewModel.roms.map(\.id) == Array(0..<120))
+    }
+
+    @Test func onlyTheLatestOfTwoQuickSortChangesFillsTheGrid() async {
+        let repository = FakePaginatedRomsRepository()
+        repository.totalRoms = 150
+        let viewModel = TVLibraryGridViewModel(
+            source: .platform(makePlatform()),
+            getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase(romsRepository: repository),
+            localROMRepository: RecordingLocalROMRepository(),
+            sortFilterPreferenceRepository: FakeSortFilterPreferenceRepository()
+        )
+        await viewModel.load()
+        let gate = RequestGate()
+        repository.gate = gate
+
+        async let first: Void = viewModel.updateSort(.recentlyAdded)
+        await gate.waitUntilBlocked()
+        repository.gate = nil
+        await viewModel.updateSort(.nameAscending)
+        await gate.open()
+        await first
+
+        #expect(viewModel.roms.map(\.id) == Array(0..<60))
+        #expect(viewModel.sortOption == .nameAscending)
+        #expect(!viewModel.isLoading)
+    }
+
     @Test func defaultSortIsNameAscendingAndIsSentToTheServer() async {
         let repository = FakePaginatedRomsRepository()
         repository.totalRoms = 10

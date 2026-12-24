@@ -70,6 +70,16 @@ struct LibretroInputPollTests {
         #expect(frontend.stickAxis(index: LibretroABI.AnalogStick.right.rawValue, axis: LibretroABI.ANALOG_AXIS_X, player: player) == 32767)
     }
 
+    /// The frontend is shared, so the speed must not reach the next game.
+    @Test func fastForwardEndsWithTheGame() {
+        frontend.setFastForwarding(true)
+        defer { frontend.setFastForwarding(false) }
+
+        frontend.stop()
+
+        #expect(!frontend.isFastForwarding)
+    }
+
     /// The menu reads the pad through its handlers, the core gets nothing.
     @Test func staysOutOfTheWayWhileTheMenuIsOpen() throws {
         let controller = GCController.withExtendedGamepad()
