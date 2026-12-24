@@ -776,7 +776,14 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
 
     // MARK: - Save / Load
 
+    /// The menu is already reachable while the battery save is still loading.
+    /// A state taken from a core without a game would replace a good one.
+    private func requireRunningGame() throws {
+        guard phase == .running else { throw SaveStateCaptureError.gameNotRunning }
+    }
+
     func saveState(slot: Int) async throws {
+        try requireRunningGame()
         guard let core = emulatorCore else { return }
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("state-\(UUID().uuidString).dltastate")
@@ -795,6 +802,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     }
 
     func loadState(slot: Int) async throws {
+        try requireRunningGame()
         guard let core = emulatorCore else { return }
         let appGameType = DeltaGameType(gameTypeIdentifier: gameType.rawValue)
         guard let data = try saveStates.readStateForLoading(romId: romId, slot: slot, gameType: appGameType) else { return }
@@ -811,6 +819,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     }
 
     func undoLoad() throws {
+        try requireRunningGame()
         guard let core = emulatorCore else { return }
         guard let data = try saveStates.readUndoLoadState(romId: romId) else { return }
         let tmp = FileManager.default.temporaryDirectory

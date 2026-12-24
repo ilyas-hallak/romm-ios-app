@@ -8,14 +8,16 @@ import Testing
 struct NativeEmulatorSessionTests {
 
     private let session: NativeEmulatorSession
+    private let saveStates: PEmulatorSaveStatesUseCase
 
     init() {
         let factory = MockDependencyFactory()
+        saveStates = EmulatorSaveStatesUseCase(saveStore: FakeSaveStore())
         session = NativeEmulatorSession(
             gameURL: FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).gba"),
             gameType: GBA.core.gameType,
             romId: 1,
-            saveStates: factory.makeEmulatorSaveStatesUseCase(),
+            saveStates: saveStates,
             screenPositionPreference: factory.emulatorScreenPositionPreference
         )
     }
@@ -40,5 +42,17 @@ struct NativeEmulatorSessionTests {
         session.stop()
         session.resume()
         #expect(!mayCoreRun)
+    }
+
+    /// The menu already opens while the save is still loading.
+    @Test func savingBeforeTheGameRunsKeepsTheStoredState() async throws {
+        let stored = Data([1, 2, 3])
+        try saveStates.writeState(romId: 1, slot: 0, data: stored)
+
+        await #expect(throws: SaveStateCaptureError.gameNotRunning) {
+            try await session.saveState(slot: 0)
+        }
+        #expect(try saveStates.readState(romId: 1, slot: 0) == stored)
+        #expect(!saveStates.hasUndoSave(romId: 1, slot: 0))
     }
 }
