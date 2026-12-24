@@ -14,8 +14,8 @@ class GetRomsUseCase {
         self.romsRepository = romsRepository
     }
     
-    func execute(platformId: Int? = nil, searchTerm: String? = nil, limit: Int = 50, offset: Int = 0, char: String? = nil, orderBy: String? = nil, orderDir: String? = nil, collectionId: Int? = nil) async throws -> PaginatedRomsResponse {
-        return try await romsRepository.getRoms(platformId: platformId, searchTerm: searchTerm, limit: limit, offset: offset, char: char, orderBy: orderBy, orderDir: orderDir, collectionId: collectionId)
+    func execute(platformId: Int? = nil, searchTerm: String? = nil, limit: Int = 50, offset: Int = 0, orderBy: String? = nil, orderDir: String? = nil, collectionId: Int? = nil) async throws -> PaginatedRomsResponse {
+        return try await romsRepository.getRoms(platformId: platformId, searchTerm: searchTerm, limit: limit, offset: offset, orderBy: orderBy, orderDir: orderDir, collectionId: collectionId)
     }
 }
 
@@ -31,7 +31,7 @@ class GetRomsWithFiltersUseCase {
         searchTerm: String? = nil, 
         limit: Int = 50, 
         offset: Int = 0, 
-        char: String? = nil, 
+        
         orderBy: String? = nil, 
         orderDir: String? = nil, 
         collectionId: Int? = nil,
@@ -42,7 +42,7 @@ class GetRomsWithFiltersUseCase {
             searchTerm: searchTerm, 
             limit: limit, 
             offset: offset, 
-            char: char, 
+            
             orderBy: orderBy, 
             orderDir: orderDir, 
             collectionId: collectionId,

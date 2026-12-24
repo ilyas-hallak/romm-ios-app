@@ -8,7 +8,7 @@
 import Foundation
 
 protocol PRomsRepository {
-    func getRoms(platformId: Int?, searchTerm: String?, limit: Int, offset: Int, char: String?, orderBy: String?, orderDir: String?, collectionId: Int?) async throws -> PaginatedRomsResponse
+    func getRoms(platformId: Int?, searchTerm: String?, limit: Int, offset: Int, orderBy: String?, orderDir: String?, collectionId: Int?) async throws -> PaginatedRomsResponse
     
     // Clean method for filtered ROMs using RomFilters object
     func getRomsWithFilters(
@@ -16,7 +16,6 @@ protocol PRomsRepository {
         searchTerm: String?,
         limit: Int,
         offset: Int,
-        char: String?,
         orderBy: String?,
         orderDir: String?,
         collectionId: Int?,

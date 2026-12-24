@@ -15,7 +15,7 @@ struct RomListWithSectionIndex: View {
     let viewMode: ViewMode
     let onRefresh: (() async -> Void)?
     let onLoadMore: (() async -> Void)?
-    let charIndex: [String: Int] // API-provided char index
+    let charIndex: [String: Int] // Where each letter starts
     let selectedChar: String? // Currently selected character
     let onCharTapped: ((String?) async -> Void)? // Callback for char filtering
     let onSort: ((String, String) async -> Void)? // Callback for sorting
@@ -285,11 +285,19 @@ struct RomSection {
         return order.map { RomSection(letter: $0, roms: romsByLetter[$0] ?? []) }
     }
 
-    /// Anything that does not start with a letter is collected under `#`, the way the
-    /// section index offers it.
+    /// The words the server sorts a title without, its defaults.
+    private static let sortArticles = ["the", "a", "an"]
+
+    /// The letter the server files the ROM under, "#" for anything but a letter.
     static func sectionLetter(for rom: Rom) -> String {
-        let firstChar = String(rom.name.prefix(1)).uppercased()
-        return firstChar.rangeOfCharacter(from: CharacterSet.letters) != nil ? firstChar : "#"
+        guard let first = sortName(of: rom).first, first.isLetter else { return "#" }
+        return first.uppercased()
+    }
+
+    private static func sortName(of rom: Rom) -> Substring {
+        let words = rom.name.split(separator: " ", maxSplits: 1)
+        guard words.count == 2, sortArticles.contains(words[0].lowercased()) else { return rom.name[...] }
+        return words[1]
     }
 }
 

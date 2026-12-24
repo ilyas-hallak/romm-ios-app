@@ -85,6 +85,18 @@ struct RomSectionGroupingTests {
         #expect(sections[0].letter == "S")
     }
 
+    /// The server sorts "The Legend of Zelda" under L.
+    @Test func aLeadingArticleDoesNotDecideTheSection() {
+        let roms = [
+            makeRom(id: 1, name: "Landstalker"),
+            makeRom(id: 2, name: "The Legend of Zelda"),
+            makeRom(id: 3, name: "Lemmings"),
+            makeRom(id: 4, name: "Theme Park"),
+        ]
+
+        #expect(RomSection.sections(for: roms).map(\.letter) == ["L", "T"])
+    }
+
     @Test func emptyInputProducesNoSections() {
         #expect(RomSection.sections(for: []).isEmpty)
     }
