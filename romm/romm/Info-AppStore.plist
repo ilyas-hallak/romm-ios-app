@@ -35,8 +35,7 @@
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
+		<!-- No NSAllowsLocalNetworking here: it makes iOS ignore NSAllowsArbitraryLoads. -->
 		<key>NSExceptionRequiresForwardSecrecy</key>
 		<false/>
 	</dict>
