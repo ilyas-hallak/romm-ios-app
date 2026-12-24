@@ -490,7 +490,13 @@ final class LibretroSession: NSObject {
     func hasUndoSave(slot: Int) -> Bool { saveStates.hasUndoSave(romId: romId, slot: slot) }
     func hasUndoLoad() -> Bool { saveStates.hasUndoLoad(romId: romId) }
 
+    /// The menu also opens over a game that failed to load or is still loading.
+    private func requireRunningGame() throws {
+        guard frontend.hasLoadedGame else { throw LibretroFrontend.FrontendError.gameNotRunning }
+    }
+
     func saveState(slot: Int) throws {
+        try requireRunningGame()
         guard let data = frontend.saveStateData() else {
             throw LibretroFrontend.FrontendError.symbolMissing("retro_serialize")
         }
@@ -504,6 +510,7 @@ final class LibretroSession: NSObject {
     }
 
     func loadState(slot: Int) throws {
+        try requireRunningGame()
         guard let data = try saveStates.readState(romId: romId, slot: slot) else { return }
         if let snapshot = frontend.saveStateData() {
             let thumb = viewController.videoView.snapshot()?.pngData()
@@ -522,6 +529,7 @@ final class LibretroSession: NSObject {
     }
 
     func undoLoad() throws {
+        try requireRunningGame()
         guard let data = try saveStates.readUndoLoadState(romId: romId) else { return }
         guard frontend.loadStateData(data) else {
             throw LibretroFrontend.FrontendError.symbolMissing("retro_unserialize")
@@ -654,7 +662,8 @@ final class LibretroGameViewController: UIViewController {
         errorLabel.textAlignment = .center
         errorLabel.font = .systemFont(ofSize: 14, weight: .medium)
         errorLabel.translatesAutoresizingMaskIntoConstraints = false
-        errorLabel.isHidden = true
+        // A quick failure is reported before the view is on screen.
+        errorLabel.isHidden = errorLabel.text == nil
         view.addSubview(errorLabel)
         NSLayoutConstraint.activate([
             errorLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),

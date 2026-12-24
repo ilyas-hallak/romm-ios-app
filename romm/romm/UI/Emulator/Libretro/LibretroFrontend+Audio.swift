@@ -141,9 +141,11 @@ extension LibretroFrontend {
     }
 
     func resumeAudio() {
-        if !audioEngine.isRunning {
-            try? audioEngine.start()
-        }
+        // A core that failed to load its game never got its audio set up.
+        // Starting an engine without nodes raises an Objective-C exception that
+        // Swift cannot catch.
+        guard audioSourceNode != nil, !audioEngine.isRunning else { return }
+        try? audioEngine.start()
     }
 
     func enqueueAudio(_ samples: UnsafePointer<Int16>, frames: Int) {
