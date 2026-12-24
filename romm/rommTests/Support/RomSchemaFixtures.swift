@@ -1,7 +1,7 @@
 import Foundation
 @testable import romm
 
-func makeRomFile(id: Int, fileName: String, category: RomFileCategory? = .game) -> RomFileSchema {
+func makeRomFile(id: Int, fileName: String, category: RomFileCategory? = nil) -> RomFileSchema {
     RomFileSchema(
         id: id,
         romId: 1,
