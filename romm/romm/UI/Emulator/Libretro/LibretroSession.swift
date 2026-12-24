@@ -662,7 +662,8 @@ final class LibretroGameViewController: UIViewController {
         errorLabel.textAlignment = .center
         errorLabel.font = .systemFont(ofSize: 14, weight: .medium)
         errorLabel.translatesAutoresizingMaskIntoConstraints = false
-        errorLabel.isHidden = true
+        // A quick failure is reported before the view is on screen.
+        errorLabel.isHidden = errorLabel.text == nil
         view.addSubview(errorLabel)
         NSLayoutConstraint.activate([
             errorLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
