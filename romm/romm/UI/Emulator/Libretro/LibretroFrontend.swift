@@ -83,6 +83,7 @@ final class LibretroFrontend {
     var retro_get_memory_size: LibretroABI.RetroGetMemorySize?
 
     var sramURL: URL?
+    private(set) var hasLoadedGame = false
 
     weak var videoSink: LibretroVideoSink?
 
@@ -245,12 +246,14 @@ final class LibretroFrontend {
         case dylibNotFound(String)
         case symbolMissing(String)
         case loadGameFailed
+        case gameNotRunning
 
         var errorDescription: String? {
             switch self {
             case .dylibNotFound(let path): return String(localized: "Dynamic library not found: \(path)")
             case .symbolMissing(let name): return String(localized: "Libretro symbol not found: \(name)")
             case .loadGameFailed: return String(localized: "This game could not be opened. The file may be damaged or in a format the emulator does not support.")
+            case .gameNotRunning: return String(localized: "The game is not running. Nothing was changed.")
             }
         }
 
@@ -259,6 +262,7 @@ final class LibretroFrontend {
             case .dylibNotFound(let path): return "Dylib nicht gefunden: \(path)"
             case .symbolMissing(let name): return "Libretro-Symbol fehlt: \(name)"
             case .loadGameFailed: return "retro_load_game ist fehlgeschlagen."
+            case .gameNotRunning: return "Es läuft kein Spiel."
             }
         }
     }
@@ -343,6 +347,7 @@ final class LibretroFrontend {
             }
         }
         guard loaded else { throw FrontendError.loadGameFailed }
+        hasLoadedGame = true
 
         self.sramURL = sramURL
         loadSRAMFromDisk()
@@ -542,6 +547,7 @@ final class LibretroFrontend {
         onRumbleChanged?(0, 0)
         writeSRAMToDisk()
         sramURL = nil
+        hasLoadedGame = false
         retro_unload_game?()
         retro_deinit?()
         // Muss VOR dem dlclose laufen: der Teardown verwirft den gemerkten
