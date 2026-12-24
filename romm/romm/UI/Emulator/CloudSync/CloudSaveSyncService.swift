@@ -344,7 +344,7 @@ final class CloudSaveSyncService {
                 logger.info("State pulled")
             case .failed(let message):
                 logger.error(message)
-            case .uploaded, .skipped, .recordedBaseline, .heldBySyncChannel, .keptAsBranch:
+            case .uploaded, .inSync, .skipped, .recordedBaseline, .heldBySyncChannel, .keptAsBranch:
                 break
             }
         }
@@ -352,23 +352,18 @@ final class CloudSaveSyncService {
 
     // MARK: - Pending uploads
 
+    /// Whether the server holds what was pushed.
     private enum PushResult {
         case onServer
         case notUploaded
-        /// The push had nothing to say about whether this file is on the server.
-        case undecided
     }
 
-    /// Marks the file before the push starts, so an app that is ended halfway
-    /// still knows about it on the next launch.
-    private func trackPending(file: String, push: () async -> PushResult) async {
-        let wasPending = pendingUploads?.hasPendingUpload(romId: config.romId, file: file) ?? false
-        setPending(true, file: file)
-        switch await push() {
-        case .onServer: setPending(false, file: file)
-        case .notUploaded: setPending(true, file: file)
-        case .undecided: setPending(wasPending, file: file)
-        }
+    /// Only the server's word settles a file. Anything else leaves the mark, so
+    /// an app that is ended halfway still knows about it on the next launch.
+    private func trackPending(file: String, isNew: Bool, push: () async -> PushResult) async {
+        // Again, a push ahead in the queue may just have cleared it.
+        if isNew { setPending(true, file: file) }
+        if await push() == .onServer { setPending(false, file: file) }
     }
 
     private func setPending(_ isPending: Bool, file: String) {
@@ -395,15 +390,15 @@ final class CloudSaveSyncService {
 
     // MARK: - Push (fire-and-forget after local write)
 
-    func pushBattery(data: Data) {
-        guard isEnabled else {
-            if !BatterySaveBlank.isBlank(data) { setPending(true, file: Self.pendingBatteryFile) }
-            return
-        }
+    /// - Parameter isNew: False for a save that was handed over before and is
+    ///   only pushed again in case the server missed it.
+    func pushBattery(data: Data, isNew: Bool = true) {
+        if isNew, !BatterySaveBlank.isBlank(data) { setPending(true, file: Self.pendingBatteryFile) }
+        guard isEnabled else { return }
         let previous = lastBatteryPush
         lastBatteryPush = Task {
             await previous?.value
-            await self.pushBatteryAsync(data: data)
+            await self.pushBatteryAsync(data: data, isNew: isNew)
         }
     }
 
@@ -416,12 +411,12 @@ final class CloudSaveSyncService {
     /// client comparing timestamps itself. Falls back to the legacy
     /// `batteryTarget()` path when there is no device id or negotiate itself
     /// fails (old server, offline), so those servers keep working unchanged.
-    func pushBatteryAsync(data: Data) async {
+    func pushBatteryAsync(data: Data, isNew: Bool = true) async {
         guard !BatterySaveBlank.isBlank(data) else {
             logger.info("Battery push skipped: local save is blank")
             return
         }
-        await trackPending(file: Self.pendingBatteryFile) { await self.negotiateBatteryPush(data: data) }
+        await trackPending(file: Self.pendingBatteryFile, isNew: isNew) { await self.negotiateBatteryPush(data: data) }
     }
 
     private func negotiateBatteryPush(data: Data) async -> PushResult {
@@ -441,7 +436,7 @@ final class CloudSaveSyncService {
         }
         guard let operation = pickBatteryOperation(in: response.operations) else {
             logger.info("Battery push: negotiate named no verdict for this ROM")
-            return .undecided
+            return .notUploaded
         }
         return await applyBatteryPush(operation, data: data, deviceId: deviceId)
     }
@@ -463,7 +458,7 @@ final class CloudSaveSyncService {
         case .download:
             // The server holds a newer save; the next launch's pull picks it up.
             logger.info("Battery push skipped: server save is newer, next launch pulls it")
-            return .undecided
+            return .notUploaded
         case .unknown:
             logger.warning("Battery push skipped: unrecognized negotiate action")
             return .notUploaded
@@ -553,10 +548,8 @@ final class CloudSaveSyncService {
     /// the caller before this is invoked, so this only has to trigger a sync
     /// for the slot; the coordinator re-reads it from disk itself.
     func pushState(slot: Int) {
-        guard isEnabled else {
-            setPending(true, file: Self.pendingFile(slot: slot))
-            return
-        }
+        setPending(true, file: Self.pendingFile(slot: slot))
+        guard isEnabled else { return }
         let previous = lastStatePush
         lastStatePush = Task {
             await previous?.value
@@ -568,7 +561,7 @@ final class CloudSaveSyncService {
     /// and awaitable, so it can be driven directly (e.g. by tests) instead of
     /// only observed indirectly through its side effects.
     func pushStateAsync(slot: Int) async {
-        await trackPending(file: Self.pendingFile(slot: slot)) { await self.syncStateSlot(slot) }
+        await trackPending(file: Self.pendingFile(slot: slot), isNew: true) { await self.syncStateSlot(slot) }
     }
 
     private func syncStateSlot(_ slot: Int) async -> PushResult {
@@ -589,10 +582,10 @@ final class CloudSaveSyncService {
             logger.error(message)
             recordPushRun(failed: 1)
             return .notUploaded
-        case .recordedBaseline:
+        case .inSync, .recordedBaseline:
             return .onServer
         case .skipped:
-            return .undecided
+            return .notUploaded
         }
     }
 

@@ -130,7 +130,7 @@ final class SnapshotStateSyncCoordinator: PStateSyncCoordinator {
 
             switch SnapshotStateDecision.decide(local: local?.info, server: server, baseline: baseline) {
             case .nothing:
-                outcomes[slot] = .skipped
+                outcomes[slot] = .inSync
             case .recordBaselineOnly:
                 guard let entry, let server else { continue }
                 recordBaseline(romId: romId, slot: slot, stateId: entry.stateId, bank: context.bank, contentHash: server.contentHash)

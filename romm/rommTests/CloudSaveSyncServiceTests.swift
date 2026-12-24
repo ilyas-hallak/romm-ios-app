@@ -136,10 +136,13 @@ private final class FakeUpdateSaveUseCase: PUpdateSaveUseCase, @unchecked Sendab
     var error: Error?
     /// Lets the calls before this one through.
     var failsFromCall: Int?
+    /// Keeps the first call open, like a slow connection.
+    var holdsFirstCall = false
     private(set) var calls: [(id: Int, emulator: String?, deviceId: String?, fileName: String, fileData: Data)] = []
 
     func execute(id: Int, emulator: String?, deviceId: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> SaveSchema {
         calls.append((id, emulator, deviceId, fileName, fileData))
+        while holdsFirstCall, calls.count == 1 { await Task.yield() }
         if let error { throw error }
         if let failsFromCall, calls.count >= failsFromCall { throw APIClientError.invalidResponse(500, "boom") }
         return FakeListServerSavesUseCase.makeSchema(id: id, romId: 0, fileName: fileName)
@@ -869,11 +872,17 @@ struct CloudSaveSyncServiceTests {
         let fakes = Fakes()
         let (service, _) = await makeServiceAfterPull(id: 42, fakes: fakes, store: store)
         fakes.updateSave.failsFromCall = 2
+        fakes.updateSave.holdsFirstCall = true
+        defer { fakes.updateSave.holdsFirstCall = false }
 
         service.pushBattery(data: Data([0xAA]))
         service.pushBattery(data: Data([0xBB]))
-        while fakes.recordRun.outcomes.count < 2 { await Task.yield() }
-        for _ in 0..<50 { await Task.yield() }
+        await waitUntil { fakes.updateSave.calls.count == 1 }
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(fakes.updateSave.calls.count == 1)
+
+        fakes.updateSave.holdsFirstCall = false
+        await waitUntil { fakes.recordRun.outcomes.count == 2 }
 
         #expect(fakes.recordRun.outcomes.map(\.failed) == [0, 1])
         #expect(fakes.pendingUploads.files == ["1/battery"])
@@ -904,10 +913,57 @@ struct CloudSaveSyncServiceTests {
         )
 
         await service.pullBeforeLaunch()
-        for _ in 0..<200 where !fakes.pendingUploads.files.isEmpty { await Task.yield() }
+        await waitUntil { fakes.pendingUploads.files.isEmpty }
 
         // Slot 4 has no file any more, so there is nothing left to upload.
         #expect(fakes.pendingUploads.files.isEmpty)
+    }
+
+    /// Opening and leaving a game changes nothing about where its save is.
+    @Test func anUnchangedBatteryIsNotMarked() async throws {
+        let fakes = Fakes()
+        let service = makeService(
+            store: makeStore(), fakes: fakes, config: makeConfig(),
+            settings: FakeCloudSaveSyncSettings(isEnabled: false)
+        )
+
+        service.pushBattery(data: Data([0xAA]), isNew: false)
+
+        #expect(fakes.pendingUploads.files.isEmpty)
+    }
+
+    /// The app may be ended while the first of several uploads still runs.
+    @Test func everyQueuedStateIsMarkedRightAway() async throws {
+        let fakes = Fakes()
+        let service = makeService(
+            store: makeStore(), fakes: fakes, config: makeConfig(),
+            stateSync: FixedOutcomeStateSync(outcome: .uploaded)
+        )
+
+        service.pushState(slot: 1)
+        service.pushState(slot: 2)
+
+        #expect(fakes.pendingUploads.files == ["1/state1", "1/state2"])
+    }
+
+    /// The upload arrived but its answer got lost: the next sync finds both
+    /// sides equal, which has to clear the mark.
+    @Test func aStateTheServerAlreadyHoldsIsNoLongerPending() async throws {
+        let fakes = Fakes()
+        fakes.pendingUploads.setPendingUpload(true, romId: 1, file: "state3")
+        let service = makeService(
+            store: makeStore(), fakes: fakes, config: makeConfig(),
+            stateSync: FixedOutcomeStateSync(outcome: .inSync)
+        )
+
+        await service.pushStateAsync(slot: 3)
+
+        #expect(fakes.pendingUploads.files.isEmpty)
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition(), ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(5)) }
     }
 
     @Test func aStatePushOnlySettlesItsOwnSlot() async throws {

@@ -238,6 +238,25 @@ struct TVGameReadyCoordinatorTests {
         #expect(await outcome == .failed("Downloading Chrono Trigger was cancelled."))
     }
 
+    /// Filing a large game reports no progress of its own.
+    @Test func filingAGameOutlastsTheTimeout() async {
+        let playbackHandler = FakeTVRomPlaybackHandling()
+        playbackHandler.canPlayResult = false
+        let queueHandling = FakeTVDownloadQueueHandling()
+        queueHandling.onEnqueue = { rom in
+            queueHandling.statusByRomId[rom.id] = .finalizing
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1500))
+                playbackHandler.canPlayResult = true
+            }
+        }
+        let coordinator = TVGameReadyCoordinator(
+            downloadQueueManager: queueHandling, playbackHandler: playbackHandler, stallTimeout: .milliseconds(700)
+        )
+
+        #expect(await coordinator.makeReady(rom: makeRom(id: 1)) == .ready)
+    }
+
     @Test func aDownloadThatStopsMovingIsGivenUp() async {
         let playbackHandler = FakeTVRomPlaybackHandling()
         playbackHandler.canPlayResult = false

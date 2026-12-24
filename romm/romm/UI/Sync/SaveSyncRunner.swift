@@ -375,7 +375,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         switch outcome {
         case .uploaded: return .uploaded
         case .downloaded: return .downloaded
-        case .skipped, .recordedBaseline: return .skipped
+        case .inSync, .skipped, .recordedBaseline: return .skipped
         case .heldBySyncChannel: return .failed("ROM \(romId): \(StateSyncCoordinator.heldBySyncChannelReason)")
         case .keptAsBranch: return .failed("ROM \(romId): \(StateSyncCoordinator.keptAsBranchReason)")
         case .failed(let message): return .failed(message)

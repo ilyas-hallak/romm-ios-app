@@ -21,6 +21,9 @@ final class StateSyncCoordinator: PStateSyncCoordinator {
     enum SlotOutcome {
         case uploaded
         case downloaded
+        /// Nothing changed since the last sync, both sides hold the same state.
+        case inSync
+        /// Left as it is although the two sides may differ.
         case skipped
         /// Content was identical on both sides; only the baseline was
         /// refreshed, nothing was transferred.
@@ -193,7 +196,7 @@ final class StateSyncCoordinator: PStateSyncCoordinator {
 
         switch StateSyncDecision.decideFirstStep(local: inputs.local, server: inputs.serverInfo, baseline: inputs.baseline) {
         case .nothing:
-            return .skipped
+            return .inSync
         case .upload:
             guard mode != .pullOnly else { return .skipped }
             return await uploadOverServerRow(romId: romId, slot: slot, server: server, ownRow: ownRow, scope: scope)

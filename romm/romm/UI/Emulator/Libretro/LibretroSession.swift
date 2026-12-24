@@ -103,6 +103,9 @@ final class LibretroSession: NSObject {
     /// Remembered because a pause can arrive before the core is up, while the
     /// save is still being pulled.
     private var isPauseRequested = false
+    /// The slot `start` still has to load. Cleared when the player loads another
+    /// state or restarts from the menu first, that choice wins.
+    private var pendingResumeSlot: Int?
     /// Flushing before the stored save reached the core would treat whatever
     /// file is lying around as this game's progress.
     private var isBatteryStaged = false
@@ -273,6 +276,7 @@ final class LibretroSession: NSObject {
     ///   menu uses. Loading into a running core makes pcsx_rearmed reject
     ///   `retro_unserialize`, so this must not race the boot.
     func start(resumeSlot: Int? = nil) {
+        pendingResumeSlot = resumeSlot
         let videoView = viewController.videoView
         videoView.coreIdentifier = core.rawValue
         frontend.videoSink = videoView
@@ -302,14 +306,14 @@ final class LibretroSession: NSObject {
             SecondControllerManager.shared.setInput(self)
             #endif
             if self.isPauseRequested { self.frontend.pause() }
-            guard let slot = resumeSlot else { return }
+            guard resumeSlot != nil else { return }
             // Give the core a few frames so its serialize size is initialized,
             // then load while paused. None run while the player is paused.
             while self.isPauseRequested, !self.isStopped {
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
             try? await Task.sleep(nanoseconds: 600_000_000)
-            guard !self.isStopped else { return }
+            guard !self.isStopped, let slot = self.pendingResumeSlot else { return }
             self.frontend.pause()
             do {
                 try self.loadState(slot: slot)
@@ -682,7 +686,7 @@ final class LibretroSession: NSObject {
     ///   on quit, so a push that failed earlier, offline for example, gets retried.
     private func flushBatteryFromSaveDir(pushesUnchanged: Bool) {
         guard isBatteryStaged, let battery = batteryFile.collect(), battery.isNew || pushesUnchanged else { return }
-        cloudSync?.pushBattery(data: battery.data)
+        cloudSync?.pushBattery(data: battery.data, isNew: battery.isNew)
     }
 
     // MARK: - Save state API (mirrors DeltaCoreSession)
@@ -728,6 +732,7 @@ final class LibretroSession: NSObject {
     }
 
     func loadState(slot: Int) throws {
+        pendingResumeSlot = nil
         guard let data = try saveStates.readState(romId: romId, slot: slot) else { return }
         if let snapshot = frontend.saveStateData() {
             let thumb = viewController.videoView.snapshot()?.pngData()
@@ -746,6 +751,7 @@ final class LibretroSession: NSObject {
     }
 
     func undoLoad() throws {
+        pendingResumeSlot = nil
         guard let data = try saveStates.readUndoLoadState(romId: romId) else { return }
         guard frontend.loadStateData(data) else {
             throw LibretroFrontend.FrontendError.symbolMissing("retro_unserialize")
@@ -757,6 +763,7 @@ final class LibretroSession: NSObject {
     var supportsReset: Bool { frontend.supportsReset }
 
     func reset() {
+        pendingResumeSlot = nil
         frontend.reset()
         // Discard audio queued before the restart so sound doesn't trail the picture.
         frontend.flushAudio()
