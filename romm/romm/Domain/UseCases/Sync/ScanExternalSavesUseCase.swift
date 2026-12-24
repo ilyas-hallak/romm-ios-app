@@ -7,6 +7,19 @@ protocol PScanExternalSavesUseCase {
     func executeForAllGranted() -> [ExternalSaveScan]
 }
 
+/// A granted folder can hold thousands of files, or sit in iCloud. Reading it on
+/// the main thread freezes the app until iOS ends it.
+extension PScanExternalSavesUseCase {
+
+    func executeInBackground(for emulator: ExternalEmulatorID) async -> ExternalSaveScan? {
+        await Task.detached(priority: .userInitiated) { try? self.execute(for: emulator) }.value
+    }
+
+    func executeForAllGrantedInBackground() async -> [ExternalSaveScan] {
+        await Task.detached(priority: .userInitiated) { self.executeForAllGranted() }.value
+    }
+}
+
 /// Matches the battery saves another emulator app has written to the ROMs this
 /// device has downloaded.
 ///

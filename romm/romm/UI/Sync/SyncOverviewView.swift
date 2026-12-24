@@ -168,9 +168,11 @@ struct SyncOverviewView: View {
             sourceRow(
                 icon: "gamecontroller",
                 title: title,
-                subtitle: String(localized: "No save folder set up"),
+                subtitle: viewModel.isScanningFolders
+                    ? String(localized: "Looking for saves…")
+                    : String(localized: "No save folder set up"),
                 detail: "",
-                isWarning: true
+                isWarning: !viewModel.isScanningFolders
             )
         }
     }

@@ -39,16 +39,25 @@ final class ExternalEmulatorAppSettingsViewModel {
 
     var isPlayTarget: Bool { playTargetPreference.current == .external(emulator) }
 
-    func refresh() {
-        isInstalled = launcher.isInstalled(emulator.emulator)
-        hasFolder = folderStore.grantedFolder(for: emulator) != nil
-        scan = hasFolder ? try? scanUseCase.execute(for: emulator) : nil
+    func refresh() async {
+        updateStatus()
+        guard hasFolder else { return }
+        scan = await scanUseCase.executeInBackground(for: emulator)
+        // The folder may have been disconnected while it was read.
+        if !hasFolder { scan = nil }
     }
 
-    func grantFolder(_ url: URL) {
+    private func updateStatus() {
+        isInstalled = launcher.isInstalled(emulator.emulator)
+        hasFolder = folderStore.grantedFolder(for: emulator) != nil
+        if !hasFolder { scan = nil }
+    }
+
+    func grantFolder(_ url: URL) async {
         do {
             try folderStore.remember(folderURL: url, for: emulator)
-            refresh()
+            scan = nil
+            await refresh()
         } catch {
             errorMessage = String(
                 localized: "Could not keep access to that folder: \(error.localizedDescription)"
@@ -58,7 +67,7 @@ final class ExternalEmulatorAppSettingsViewModel {
 
     func revokeFolder() {
         folderStore.forget(emulator)
-        refresh()
+        updateStatus()
     }
 
     /// Drops the app's setup entirely, folder included. Also clears the Play
@@ -70,6 +79,6 @@ final class ExternalEmulatorAppSettingsViewModel {
         if isPlayTarget {
             playTargetPreference.current = .builtIn
         }
-        refresh()
+        updateStatus()
     }
 }

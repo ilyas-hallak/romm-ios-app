@@ -21,6 +21,7 @@ final class ExternalEmulatorSetupViewModel {
     /// What the folder step found, so the user gets an answer rather than a
     /// silent dismissal.
     private(set) var folderScan: ExternalSaveScan?
+    private(set) var isScanningFolder = false
     /// ROMs offered for the test run.
     private(set) var testableROMs: [DownloadedROM] = []
     private(set) var testResult: TestResult?
@@ -127,16 +128,19 @@ final class ExternalEmulatorSetupViewModel {
         }
     }
 
-    func grantFolder(_ url: URL) {
+    func grantFolder(_ url: URL) async {
         guard let emulator else { return }
         do {
             try folderStore.remember(folderURL: url, for: emulator)
-            folderScan = try? scanUseCase.execute(for: emulator)
         } catch {
             errorMessage = String(
                 localized: "Could not keep access to that folder: \(error.localizedDescription)"
             )
+            return
         }
+        isScanningFolder = true
+        folderScan = await scanUseCase.executeInBackground(for: emulator)
+        isScanningFolder = false
     }
 
     private func loadTestableROMs() {
