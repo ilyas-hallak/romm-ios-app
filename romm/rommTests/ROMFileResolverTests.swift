@@ -43,6 +43,22 @@ struct ROMFileResolverTests {
         #expect(url.lastPathComponent == "Game.gba")
     }
 
+    @Test(arguments: [
+        (["Game (Track 1).bin", "Game (Track 2).bin", "Game.cue"], "Game.cue"),
+        (["Disc 1.cue", "Disc 1.bin", "Game.m3u"], "Game.m3u"),
+        (["Game.bin", "readme.txt"], "Game.bin")
+    ])
+    func loadsADiscByItsSheet(files: [String], expected: String) throws {
+        let fileSystem = StubFileSystem()
+        fileSystem.presentFileNames = Set(files)
+        let url = try ROMFileResolver(fileSystem: fileSystem).resolve(
+            rom: makeROM(files: files),
+            baseURL: URL(fileURLWithPath: "/tmp"),
+            allowedExtensions: ["bin", "cue", "m3u"]
+        )
+        #expect(url.lastPathComponent == expected)
+    }
+
     @Test func throwsWhenNoMatch() {
         let rom = makeROM(files: ["readme.txt"])
         let resolver = ROMFileResolver(fileSystem: StubFileSystem())
@@ -145,6 +161,20 @@ struct ROMFileResolverDamagedFileTests {
         let url = try resolver.resolve(rom: rom, baseURL: baseURL, gameType: .gba)
         #expect(url.lastPathComponent == "Game.gba")
         #expect(try Data(contentsOf: url) == Data([0x2E, 0, 0, 0xEA]))
+    }
+
+    /// Older versions could leave an empty file behind when unpacking was cut off.
+    @Test func unpacksAgainWhenTheCachedGameIsEmpty() throws {
+        let rom = try store(Self.gameArchive, as: "\(gameName).zip")
+        let cached = try resolver.resolve(rom: rom, baseURL: baseURL, gameType: .gba)
+        let save = cached.deletingPathExtension().appendingPathExtension("sav")
+        try Data().write(to: cached)
+        try Data([1]).write(to: save)
+
+        let url = try resolver.resolve(rom: rom, baseURL: baseURL, gameType: .gba)
+
+        #expect(try Data(contentsOf: url) == Data([0x2E, 0, 0, 0xEA]))
+        #expect(try Data(contentsOf: save) == Data([1]))
     }
 
     @Test func namesWhatAnArchiveWithoutAGameContains() throws {

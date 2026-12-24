@@ -123,8 +123,8 @@ final class ROMFileResolver: PROMFileResolver {
         let available = rom.files.map { $0.fileName }
         logger.debug("[ROMFileResolver] allowed=\(allowed) files=\(available)")
 
-        if let direct = rom.files.first(where: { allowed.contains(($0.fileName as NSString).pathExtension.lowercased()) }) {
-            return try locate(file: direct.fileName, rom: rom, baseURL: baseURL)
+        if let direct = Self.gameFile(in: available, allowed: allowed) {
+            return try locate(file: direct, rom: rom, baseURL: baseURL)
         }
 
         if let zipFile = rom.files.first(where: { ($0.fileName as NSString).pathExtension.lowercased() == "zip" }) {
@@ -163,6 +163,22 @@ final class ROMFileResolver: PROMFileResolver {
         throw ROMFileResolverError.directoryNotFound(path: romDir.path)
     }
 
+    /// A disc comes as one file per track plus a sheet that lists them. Only the
+    /// sheet loads the whole disc, and a playlist all discs of a game.
+    private static let discSheetExtensions = ["m3u", "cue", "gdi", "ccd", "toc"]
+
+    private static func gameFile(in fileNames: [String], allowed: Set<String>) -> String? {
+        let candidates = fileNames.filter { allowed.contains(fileExtension(of: $0)) }
+        let sheets = discSheetExtensions.lazy.compactMap { sheet in
+            candidates.first { fileExtension(of: $0) == sheet }
+        }
+        return sheets.first ?? candidates.first
+    }
+
+    private static func fileExtension(of fileName: String) -> String {
+        (fileName as NSString).pathExtension.lowercased()
+    }
+
     private func locate(file fileName: String, rom: DownloadedROM, baseURL: URL) throws -> URL {
         let primary = baseURL
             .appendingPathComponent(rom.localDirectory, isDirectory: true)
@@ -192,19 +208,18 @@ final class ROMFileResolver: PROMFileResolver {
             .appendingPathComponent("UnzippedROMs", isDirectory: true)
             .appendingPathComponent(zipURL.deletingPathExtension().lastPathComponent, isDirectory: true)
 
-        if fileSystem.fileExists(at: cacheDir),
-           let existing = firstROM(in: cacheDir, allowed: allowed) {
+        if let existing = reusableGame(in: cacheDir, allowed: allowed) {
             logger.debug("[ROMFileResolver] cached unzip hit: \(existing.path)")
             return existing
         }
 
-        try? fileSystem.removeItem(at: cacheDir)
         try fileSystem.createDirectory(at: cacheDir, withIntermediateDirectories: true)
 
         let archive = try Archive(url: zipURL, accessMode: .read)
         for entry in archive where allowed.contains((entry.path as NSString).pathExtension.lowercased()) {
             let dest = cacheDir.appendingPathComponent((entry.path as NSString).lastPathComponent)
             let partial = dest.appendingPathExtension(Self.partialExtension)
+            try? fileSystem.removeItem(at: partial)
             _ = try archive.extract(entry, to: partial)
             try fileSystem.moveItem(at: partial, to: dest)
             logger.debug("[ROMFileResolver] extracted \(entry.path) -> \(dest.path)")
@@ -219,13 +234,11 @@ final class ROMFileResolver: PROMFileResolver {
             .appendingPathComponent("UnzippedROMs", isDirectory: true)
             .appendingPathComponent(sevenZipURL.deletingPathExtension().lastPathComponent, isDirectory: true)
 
-        if fileSystem.fileExists(at: cacheDir),
-           let existing = firstROM(in: cacheDir, allowed: allowed) {
+        if let existing = reusableGame(in: cacheDir, allowed: allowed) {
             logger.debug("[ROMFileResolver] cached 7z hit: \(existing.path)")
             return existing
         }
 
-        try? fileSystem.removeItem(at: cacheDir)
         try fileSystem.createDirectory(at: cacheDir, withIntermediateDirectories: true)
 
         let data = try Data(contentsOf: sevenZipURL)
@@ -241,6 +254,19 @@ final class ROMFileResolver: PROMFileResolver {
         }
 
         throw ROMFileResolverError.noMatchingExtension(found: entries.compactMap(\.info.name))
+    }
+
+    /// The game unpacked by an earlier start. Otherwise makes room for unpacking:
+    /// a damaged game goes on its own, since its battery save sits next to it.
+    /// Without any game the folder belongs to another ROM with the same file name.
+    private func reusableGame(in cacheDir: URL, allowed: Set<String>) -> URL? {
+        guard let game = firstROM(in: cacheDir, allowed: allowed) else {
+            try? fileSystem.removeItem(at: cacheDir)
+            return nil
+        }
+        guard isDamaged(game) else { return game }
+        try? fileSystem.removeItem(at: game)
+        return nil
     }
 
     private func firstROM(in dir: URL, allowed: Set<String>) -> URL? {
