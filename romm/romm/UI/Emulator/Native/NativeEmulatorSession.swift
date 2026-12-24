@@ -252,6 +252,8 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     var onControlsHiddenChanged: ((Bool) -> Void)?
     /// Called with a user-facing message when the resume slot can't be loaded.
     var onResumeFailed: ((String) -> Void)?
+    /// Called once the core runs, so after the battery save arrived.
+    var onStarted: (() -> Void)?
 
     private(set) var isFastForwarding = false
 
@@ -418,6 +420,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
             self.recheckOutputVolumeAfterStart()
             self.registerExternalRenderTarget()
             self.phase = .running
+            self.onStarted?()
             guard let slot = resumeSlot else { return }
             try? await Task.sleep(nanoseconds: 600_000_000)
             self.viewController.pauseEmulation()

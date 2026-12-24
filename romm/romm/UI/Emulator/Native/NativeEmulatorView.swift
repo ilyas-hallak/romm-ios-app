@@ -41,7 +41,10 @@ struct NativeEmulatorView: View {
             if let error = viewModel.errorMessage {
                 EmulatorErrorOverlay(message: error) { dismiss() }
             }
-            if let notice = viewModel.notice, !viewModel.isLoading {
+            if viewModel.isWaitingForSave {
+                EmulatorNoticeBanner(message: "Getting your latest save from the server…")
+                    .transition(.opacity)
+            } else if let notice = viewModel.notice, !viewModel.isLoading {
                 EmulatorNoticeBanner(message: notice)
                     .transition(.opacity)
                     .task(id: notice) {
@@ -57,6 +60,7 @@ struct NativeEmulatorView: View {
         .animation(.easeOut(duration: 0.2), value: viewModel.controlsHidden)
         .animation(.easeOut(duration: 0.25), value: viewModel.isLoading)
         .animation(.easeOut(duration: 0.25), value: viewModel.notice)
+        .animation(.easeOut(duration: 0.25), value: viewModel.isWaitingForSave)
         .playOnTV(areTouchControlsHidden: viewModel.controlsHidden, isMenuOpen: showMenu)
         .onAppear {
             OrientationLock.set([.portrait, .landscapeLeft, .landscapeRight])
