@@ -106,6 +106,9 @@ final class NativeEmulatorViewModel {
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
                 withAnimation(.easeOut(duration: 0.3)) {
                     isLoading = false
+                    if session?.isLaunching == true {
+                        notice = "Getting your latest save from the server…"
+                    }
                 }
             }
         } catch {
