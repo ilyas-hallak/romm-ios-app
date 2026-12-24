@@ -13,8 +13,9 @@ enum DeltaGameType: String, CaseIterable {
 }
 
 enum ROMFileResolverError: Error, LocalizedError {
-    case noMatchingFile(gameType: DeltaGameType)
-    case noMatchingExtension
+    case noMatchingFile(gameType: DeltaGameType, found: [String])
+    case noMatchingExtension(found: [String])
+    case damagedFile(fileName: String)
     case directoryNotFound(path: String)
     case directoryEmpty(path: String, contents: String)
     case unsupportedArchive(fileName: String)
@@ -22,10 +23,12 @@ enum ROMFileResolverError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noMatchingFile(let gameType):
-            return "No \(gameType.rawValue.uppercased()) file found. Please re-download the ROM."
-        case .noMatchingExtension:
-            return "No compatible ROM file found. Please re-download the ROM."
+        case .noMatchingFile(let gameType, let found):
+            return Self.noGameMessage(kind: "\(gameType.rawValue.uppercased()) game", found: found)
+        case .noMatchingExtension(let found):
+            return Self.noGameMessage(kind: "playable game", found: found)
+        case .damagedFile(let fileName):
+            return "\"\(fileName)\" is damaged or was not downloaded completely.\n\(Self.downloadAgainHint)"
         case .directoryNotFound(let path):
             return "ROM directory not found:\n\(URL(fileURLWithPath: path).lastPathComponent)"
         case .directoryEmpty(let path, let contents):
@@ -37,6 +40,14 @@ enum ROMFileResolverError: Error, LocalizedError {
             let maxMB = maxBytes / (1024 * 1024)
             return "This \(name) file is larger than \(maxMB) MB, so it can't be a valid \(name) game. Check the file on your RomM server."
         }
+    }
+
+    private static let downloadAgainHint = "Delete the download and download the game again."
+
+    private static func noGameMessage(kind: String, found: [String]) -> String {
+        let contents = found.isEmpty ? "It is empty." : "It only has: \(found.prefix(5).joined(separator: ", "))"
+        return "This download contains no \(kind).\n\(contents)\n"
+            + "Check the files on your RomM server. If they are fine there: \(downloadAgainHint)"
     }
 }
 
@@ -74,9 +85,9 @@ final class ROMFileResolver: PROMFileResolver {
         let allowed = extensions[gameType] ?? []
         let url: URL
         do {
-            url = try resolveInternal(rom: rom, baseURL: baseURL, allowed: allowed)
-        } catch ROMFileResolverError.noMatchingExtension {
-            throw ROMFileResolverError.noMatchingFile(gameType: gameType)
+            url = try resolveVerified(rom: rom, baseURL: baseURL, allowed: allowed)
+        } catch ROMFileResolverError.noMatchingExtension(let found) {
+            throw ROMFileResolverError.noMatchingFile(gameType: gameType, found: found)
         }
         if let maxBytes = maxFileSizeBytes[gameType],
            let size = fileSystem.fileSize(at: url),
@@ -87,8 +98,26 @@ final class ROMFileResolver: PROMFileResolver {
     }
 
     func resolve(rom: DownloadedROM, baseURL: URL, allowedExtensions: Set<String>) throws -> URL {
-        return try resolveInternal(rom: rom, baseURL: baseURL, allowed: allowedExtensions)
+        try resolveVerified(rom: rom, baseURL: baseURL, allowed: allowedExtensions)
     }
+
+    private func resolveVerified(rom: DownloadedROM, baseURL: URL, allowed: Set<String>) throws -> URL {
+        let url = try resolveInternal(rom: rom, baseURL: baseURL, allowed: allowed)
+        guard !isDamaged(url) else {
+            throw ROMFileResolverError.damagedFile(fileName: url.lastPathComponent)
+        }
+        return url
+    }
+
+    /// The cores do not check what they load, they crash on a file without a
+    /// game in it. Older app versions stored a ZIP of the whole folder under the
+    /// name of every file in it.
+    private func isDamaged(_ url: URL) -> Bool {
+        if fileSystem.fileSize(at: url) == 0 { return true }
+        return fileSystem.firstBytes(of: url, count: Self.zipSignature.count) == Self.zipSignature
+    }
+
+    private static let zipSignature = Data([0x50, 0x4B, 0x03, 0x04])
 
     private func resolveInternal(rom: DownloadedROM, baseURL: URL, allowed: Set<String>) throws -> URL {
         let available = rom.files.map { $0.fileName }
@@ -154,6 +183,10 @@ final class ROMFileResolver: PROMFileResolver {
         return primary
     }
 
+    /// Unpacked under this name first, so an unpack that was cut off is not
+    /// taken for the finished game next time.
+    private static let partialExtension = "partial"
+
     private func extractROM(from zipURL: URL, allowed: Set<String>) throws -> URL {
         let cacheDir = fileSystem.cachesDirectory()
             .appendingPathComponent("UnzippedROMs", isDirectory: true)
@@ -171,12 +204,14 @@ final class ROMFileResolver: PROMFileResolver {
         let archive = try Archive(url: zipURL, accessMode: .read)
         for entry in archive where allowed.contains((entry.path as NSString).pathExtension.lowercased()) {
             let dest = cacheDir.appendingPathComponent((entry.path as NSString).lastPathComponent)
-            _ = try archive.extract(entry, to: dest)
+            let partial = dest.appendingPathExtension(Self.partialExtension)
+            _ = try archive.extract(entry, to: partial)
+            try fileSystem.moveItem(at: partial, to: dest)
             logger.debug("[ROMFileResolver] extracted \(entry.path) -> \(dest.path)")
             return dest
         }
 
-        throw ROMFileResolverError.noMatchingExtension
+        throw ROMFileResolverError.noMatchingExtension(found: archive.map(\.path))
     }
 
     private func extractSevenZipROM(from sevenZipURL: URL, allowed: Set<String>) throws -> URL {
@@ -200,12 +235,12 @@ final class ROMFileResolver: PROMFileResolver {
             let ext = (entryName as NSString).pathExtension.lowercased()
             guard allowed.contains(ext), let entryData = entry.data else { continue }
             let dest = cacheDir.appendingPathComponent((entryName as NSString).lastPathComponent)
-            try entryData.write(to: dest)
+            try fileSystem.write(entryData, to: dest)
             logger.debug("[ROMFileResolver] extracted 7z \(entryName) -> \(dest.path)")
             return dest
         }
 
-        throw ROMFileResolverError.noMatchingExtension
+        throw ROMFileResolverError.noMatchingExtension(found: entries.compactMap(\.info.name))
     }
 
     private func firstROM(in dir: URL, allowed: Set<String>) -> URL? {

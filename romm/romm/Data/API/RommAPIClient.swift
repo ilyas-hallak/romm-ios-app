@@ -101,10 +101,13 @@ protocol PRommAPIClient {
 
     /// Builds an authenticated URLRequest for one file of a ROM.
     ///
-    /// - Parameter usesLegacyContentPath: Which of the two content endpoints to
-    ///   ask. Whether a download has to fall back to the legacy one is the
-    ///   caller's decision, this only builds the path for it.
-    func makeROMContentDownloadRequest(romId: Int, fileName: String, usesLegacyContentPath: Bool) throws -> URLRequest
+    /// - Parameters:
+    ///   - fileId: The server's id of the file. A game folder comes as one ZIP
+    ///     without it.
+    ///   - usesLegacyContentPath: Which of the two content endpoints to ask.
+    ///     Whether a download has to fall back to the legacy one is the caller's
+    ///     decision, this only builds the path for it.
+    func makeROMContentDownloadRequest(romId: Int, fileName: String, fileId: Int?, usesLegacyContentPath: Bool) throws -> URLRequest
 
     // Stats, Saves, States
     func getStats() async throws -> StatsReturn
@@ -338,11 +341,12 @@ class RommAPIClient: PRommAPIClient {
         return request
     }
 
-    func makeROMContentDownloadRequest(romId: Int, fileName: String, usesLegacyContentPath: Bool) throws -> URLRequest {
+    func makeROMContentDownloadRequest(romId: Int, fileName: String, fileId: Int?, usesLegacyContentPath: Bool) throws -> URLRequest {
         try makeDownloadRequest(
             path: Self.romContentPath(
                 romId: romId,
                 fileName: fileName,
+                fileId: fileId,
                 usesLegacyContentPath: usesLegacyContentPath
             )
         )
@@ -353,9 +357,10 @@ class RommAPIClient: PRommAPIClient {
     ///
     /// Static and nonisolated so test doubles of the client can compose the same
     /// path instead of inventing one of their own.
-    nonisolated static func romContentPath(romId: Int, fileName: String, usesLegacyContentPath: Bool) -> String {
-        guard !usesLegacyContentPath else { return "api/roms/\(romId)/content" }
-        return "api/roms/\(romId)/content/\(encodePathComponent(fileName))"
+    nonisolated static func romContentPath(romId: Int, fileName: String, fileId: Int?, usesLegacyContentPath: Bool) -> String {
+        let query = fileId.map { "?file_ids=\($0)" } ?? ""
+        guard !usesLegacyContentPath else { return "api/roms/\(romId)/content\(query)" }
+        return "api/roms/\(romId)/content/\(encodePathComponent(fileName))\(query)"
     }
 
     /// Percent encodes one path component. `urlPathAllowed` lets slashes through,

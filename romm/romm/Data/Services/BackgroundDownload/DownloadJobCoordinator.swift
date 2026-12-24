@@ -151,7 +151,11 @@ final class DownloadJobCoordinator: PBackgroundDownloadEventSink, PDownloadDesti
                 romName: rom.name
             ),
             files: files.map {
-                DownloadJobFile(fileName: $0.fileName, expectedSizeBytes: $0.fileSizeBytes)
+                DownloadJobFile(
+                    fileName: $0.fileName,
+                    expectedSizeBytes: $0.fileSizeBytes,
+                    serverFileId: $0.serverFileId
+                )
             }
         )
     }
@@ -433,6 +437,7 @@ final class DownloadJobCoordinator: PBackgroundDownloadEventSink, PDownloadDesti
             let request = try apiClient.makeROMContentDownloadRequest(
                 romId: job.romId,
                 fileName: file.fileName,
+                fileId: file.serverFileId,
                 usesLegacyContentPath: file.usesLegacyContentPath
             )
             store.updateFile(jobId: job.id, fileName: file.fileName) { $0.state = .running }
@@ -593,7 +598,8 @@ final class DownloadJobCoordinator: PBackgroundDownloadEventSink, PDownloadDesti
                 id: $0.fileName,
                 fileName: $0.fileName,
                 fileSizeBytes: $0.expectedSizeBytes,
-                fileExtension: ($0.fileName as NSString).pathExtension
+                fileExtension: ($0.fileName as NSString).pathExtension,
+                serverFileId: $0.serverFileId
             )
         }
     }

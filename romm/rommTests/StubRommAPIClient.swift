@@ -57,11 +57,12 @@ class StubRommAPIClient: PRommAPIClient {
     /// overrides `makeDownloadRequest` still sees the production path and a test
     /// reading the path off a started transfer is not reading a stub's idea of
     /// it.
-    func makeROMContentDownloadRequest(romId: Int, fileName: String, usesLegacyContentPath: Bool) throws -> URLRequest {
+    func makeROMContentDownloadRequest(romId: Int, fileName: String, fileId: Int?, usesLegacyContentPath: Bool) throws -> URLRequest {
         try makeDownloadRequest(
             path: RommAPIClient.romContentPath(
                 romId: romId,
                 fileName: fileName,
+                fileId: fileId,
                 usesLegacyContentPath: usesLegacyContentPath
             )
         )
