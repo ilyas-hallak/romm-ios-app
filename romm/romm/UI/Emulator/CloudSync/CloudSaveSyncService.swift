@@ -358,12 +358,16 @@ final class CloudSaveSyncService {
         case notUploaded
     }
 
+    /// Pushes per file that have not started yet. While there is one, an older
+    /// push must not settle the file.
+    private var queuedPushes: [String: Int] = [:]
+
     /// Only the server's word settles a file. Anything else leaves the mark, so
     /// an app that is ended halfway still knows about it on the next launch.
     private func trackPending(file: String, isNew: Bool, push: () async -> PushResult) async {
-        // Again, a push ahead in the queue may just have cleared it.
         if isNew { setPending(true, file: file) }
-        if await push() == .onServer { setPending(false, file: file) }
+        guard await push() == .onServer, queuedPushes[file, default: 0] == 0 else { return }
+        setPending(false, file: file)
     }
 
     private func setPending(_ isPending: Bool, file: String) {
@@ -396,8 +400,10 @@ final class CloudSaveSyncService {
         if isNew, !BatterySaveBlank.isBlank(data) { setPending(true, file: Self.pendingBatteryFile) }
         guard isEnabled else { return }
         let previous = lastBatteryPush
+        queuedPushes[Self.pendingBatteryFile, default: 0] += 1
         lastBatteryPush = Task {
             await previous?.value
+            self.queuedPushes[Self.pendingBatteryFile, default: 0] -= 1
             await self.pushBatteryAsync(data: data, isNew: isNew)
         }
     }
@@ -551,8 +557,10 @@ final class CloudSaveSyncService {
         setPending(true, file: Self.pendingFile(slot: slot))
         guard isEnabled else { return }
         let previous = lastStatePush
+        queuedPushes[Self.pendingFile(slot: slot), default: 0] += 1
         lastStatePush = Task {
             await previous?.value
+            self.queuedPushes[Self.pendingFile(slot: slot), default: 0] -= 1
             await self.pushStateAsync(slot: slot)
         }
     }

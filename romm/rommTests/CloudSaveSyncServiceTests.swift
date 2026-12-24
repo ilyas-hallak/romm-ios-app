@@ -244,6 +244,22 @@ private final class FixedOutcomeStateSync: PStateSyncCoordinator, @unchecked Sen
     func statusSummary(romId: Int, scope: StateCoreScope?) async -> StateSyncCoordinator.StateSyncStatus { .inSync }
 }
 
+/// Uploads every slot, but keeps `heldSlot` open like a slow connection.
+private final class SlotGateStateSync: PStateSyncCoordinator, @unchecked Sendable {
+    var heldSlot: Int?
+    private(set) var startedSlots: [Int] = []
+    init(heldSlot: Int?) { self.heldSlot = heldSlot }
+
+    func syncStates(romId: Int, mode: StateSyncCoordinator.Mode, scope: StateCoreScope?) async -> [StateSyncCoordinator.SlotOutcome] { [] }
+    func syncSlot(romId: Int, slot: Int, scope: StateCoreScope) async -> StateSyncCoordinator.SlotOutcome {
+        startedSlots.append(slot)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while heldSlot == slot, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(5)) }
+        return .uploaded
+    }
+    func statusSummary(romId: Int, scope: StateCoreScope?) async -> StateSyncCoordinator.StateSyncStatus { .inSync }
+}
+
 /// What RomM 5.5 answers for a state a sync channel holds.
 private final class ChannelHeldUpdateStateUseCase: PUpdateStateUseCase, @unchecked Sendable {
     func execute(id: Int, emulator: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> StateSchema {
@@ -880,6 +896,7 @@ struct CloudSaveSyncServiceTests {
         await waitUntil { fakes.updateSave.calls.count == 1 }
         try? await Task.sleep(for: .milliseconds(50))
         #expect(fakes.updateSave.calls.count == 1)
+        #expect(fakes.pendingUploads.files == ["1/battery"])
 
         fakes.updateSave.holdsFirstCall = false
         await waitUntil { fakes.recordRun.outcomes.count == 2 }
@@ -944,6 +961,23 @@ struct CloudSaveSyncServiceTests {
         service.pushState(slot: 2)
 
         #expect(fakes.pendingUploads.files == ["1/state1", "1/state2"])
+    }
+
+    /// Slot 1, slot 2, slot 1 again: the first upload is not the latest save.
+    @Test func anOlderUploadDoesNotSettleASlotSavedAgain() async throws {
+        let fakes = Fakes()
+        let stateSync = SlotGateStateSync(heldSlot: 2)
+        let service = makeService(store: makeStore(), fakes: fakes, config: makeConfig(), stateSync: stateSync)
+
+        service.pushState(slot: 1)
+        service.pushState(slot: 2)
+        service.pushState(slot: 1)
+        await waitUntil { stateSync.startedSlots == [1, 2] }
+        #expect(fakes.pendingUploads.files == ["1/state1", "1/state2"])
+
+        stateSync.heldSlot = nil
+        await waitUntil { fakes.pendingUploads.files.isEmpty }
+        #expect(fakes.pendingUploads.files.isEmpty)
     }
 
     /// The upload arrived but its answer got lost: the next sync finds both

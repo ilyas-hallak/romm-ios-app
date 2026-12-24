@@ -732,7 +732,6 @@ final class LibretroSession: NSObject {
     }
 
     func loadState(slot: Int) throws {
-        pendingResumeSlot = nil
         guard let data = try saveStates.readState(romId: romId, slot: slot) else { return }
         if let snapshot = frontend.saveStateData() {
             let thumb = viewController.videoView.snapshot()?.pngData()
@@ -741,6 +740,7 @@ final class LibretroSession: NSObject {
         guard frontend.loadStateData(data) else {
             throw LibretroFrontend.FrontendError.symbolMissing("retro_unserialize")
         }
+        pendingResumeSlot = nil
         switchPadToAnalogIfNeeded()
         // Discard audio queued before the jump so sound doesn't trail the picture.
         frontend.flushAudio()
@@ -751,11 +751,11 @@ final class LibretroSession: NSObject {
     }
 
     func undoLoad() throws {
-        pendingResumeSlot = nil
         guard let data = try saveStates.readUndoLoadState(romId: romId) else { return }
         guard frontend.loadStateData(data) else {
             throw LibretroFrontend.FrontendError.symbolMissing("retro_unserialize")
         }
+        pendingResumeSlot = nil
         switchPadToAnalogIfNeeded()
         try saveStates.clearUndoLoad(romId: romId)
     }
