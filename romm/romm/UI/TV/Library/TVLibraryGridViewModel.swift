@@ -38,6 +38,9 @@ final class TVLibraryGridViewModel {
 
     private var offset = 0
     private var hasMoreRoms = true
+    /// Goes up with every reload. A page that comes back under an older value
+    /// belongs to a sort or filter the player has already left.
+    private var generation = 0
     /// The grid is pushed under a ROM's detail screen and this view model
     /// outlives that push, so a second `load()` on the way back must not
     /// refetch and reset `roms`: that would empty the grid underneath the
@@ -95,15 +98,20 @@ final class TVLibraryGridViewModel {
     }
 
     private func reload() async {
+        generation += 1
+        let current = generation
         isLoading = true
+        isLoadingMore = false
         errorMessage = nil
         offset = 0
         hasMoreRoms = true
         roms = []
         do {
             try await loadPagesUntilVisibleGrowsOrExhausted()
+            guard current == generation else { return }
             isOffline = false
         } catch {
+            guard current == generation else { return }
             roms = offlineRoms()
             isOffline = !roms.isEmpty
             hasMoreRoms = false
@@ -137,12 +145,15 @@ final class TVLibraryGridViewModel {
         guard hasMoreRoms, !isLoading, !isLoadingMore else { return }
         guard isNearEnd(currentRom) else { return }
 
+        let current = generation
         isLoadingMore = true
         do {
             try await loadPagesUntilVisibleGrowsOrExhausted()
         } catch {
+            guard current == generation else { return }
             errorMessage = error.localizedDescription
         }
+        guard current == generation else { return }
         isLoadingMore = false
     }
 
@@ -150,9 +161,11 @@ final class TVLibraryGridViewModel {
     /// which would otherwise leave nothing on screen to scroll to and trigger a further load.
     /// So this keeps fetching pages until the visible list grows or the server runs out.
     private func loadPagesUntilVisibleGrowsOrExhausted() async throws {
+        let current = generation
         let visibleCountBefore = visibleRoms.count
         repeat {
             let response = try await fetchPage(offset: offset)
+            guard current == generation else { return }
             roms += response.roms
             applyPaginationState(from: response)
         } while filterOptions.downloadedOnly && hasMoreRoms && visibleRoms.count == visibleCountBefore

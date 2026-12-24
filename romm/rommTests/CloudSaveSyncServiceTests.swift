@@ -21,6 +21,14 @@ private final class FakeRecordSaveSyncRunUseCase: PRecordSaveSyncRunUseCase, @un
     func execute(_ outcome: SaveSyncOutcome) { outcomes.append(outcome) }
 }
 
+private final class FakePendingUploadStore: PPendingUploadStore, @unchecked Sendable {
+    private(set) var files: Set<String> = []
+    func hasPendingUpload(romId: Int, file: String) -> Bool { files.contains("\(romId)/\(file)") }
+    func setPendingUpload(_ isPending: Bool, romId: Int, file: String) {
+        if isPending { files.insert("\(romId)/\(file)") } else { files.remove("\(romId)/\(file)") }
+    }
+}
+
 private final class FakeSyncDeviceRepository: PSyncDeviceRepository, @unchecked Sendable {
     var deviceIdToReturn: String?
     var snapshotSyncAvailableToReturn = false
@@ -126,11 +134,14 @@ private final class FakeUploadSaveUseCase: PUploadSaveUseCase, @unchecked Sendab
 
 private final class FakeUpdateSaveUseCase: PUpdateSaveUseCase, @unchecked Sendable {
     var error: Error?
+    /// Lets the calls before this one through.
+    var failsFromCall: Int?
     private(set) var calls: [(id: Int, emulator: String?, deviceId: String?, fileName: String, fileData: Data)] = []
 
     func execute(id: Int, emulator: String?, deviceId: String?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> SaveSchema {
         calls.append((id, emulator, deviceId, fileName, fileData))
         if let error { throw error }
+        if let failsFromCall, calls.count >= failsFromCall { throw APIClientError.invalidResponse(500, "boom") }
         return FakeListServerSavesUseCase.makeSchema(id: id, romId: 0, fileName: fileName)
     }
 }
@@ -270,6 +281,7 @@ struct CloudSaveSyncServiceTests {
         let recordSync = FakeRecordSyncUseCase()
         let recordRun = FakeRecordSaveSyncRunUseCase()
         let syncDevice = FakeSyncDeviceRepository()
+        let pendingUploads = FakePendingUploadStore()
     }
 
     private func makeService(
@@ -298,6 +310,7 @@ struct CloudSaveSyncServiceTests {
             settings: settings,
             recordSyncUseCase: fakes.recordSync,
             recordRunUseCase: fakes.recordRun,
+            pendingUploads: fakes.pendingUploads,
             apiClient: apiClient,
             syncDevice: fakes.syncDevice
         )
@@ -820,6 +833,99 @@ struct CloudSaveSyncServiceTests {
         let service = makeService(store: store, fakes: fakes, config: makeConfig())
         await service.pullBeforeLaunch()
         return (service, serverTime)
+    }
+
+    /// tvOS can clear the only other copy, so a save that did not make it has
+    /// to stay marked until it does.
+    @Test func aFailedBatteryPushStaysPendingUntilOneSucceeds() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        let (service, _) = await makeServiceAfterPull(id: 42, fakes: fakes, store: store)
+        fakes.updateSave.error = APIClientError.invalidResponse(500, "boom")
+
+        await service.pushBatteryAsync(data: Data([0xAA]))
+        #expect(fakes.pendingUploads.files == ["1/battery"])
+
+        fakes.updateSave.error = nil
+        await service.pushBatteryAsync(data: Data([0xAA]))
+        #expect(fakes.pendingUploads.files.isEmpty)
+    }
+
+    @Test func anUnreachableServerLeavesTheBatteryPending() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        let (service, _) = await makeServiceAfterPull(id: 42, fakes: fakes, store: store)
+        fakes.listSaves.error = APIClientError.invalidResponse(500, "offline")
+
+        await service.pushBatteryAsync(data: Data([0xAA]))
+
+        #expect(fakes.pendingUploads.files == ["1/battery"])
+    }
+
+    /// Saved twice on a slow connection: the first upload going through says
+    /// nothing about the second.
+    @Test func overlappingBatteryPushesEndWithTheStateOfTheLastOne() async throws {
+        let store = makeStore()
+        let fakes = Fakes()
+        let (service, _) = await makeServiceAfterPull(id: 42, fakes: fakes, store: store)
+        fakes.updateSave.failsFromCall = 2
+
+        service.pushBattery(data: Data([0xAA]))
+        service.pushBattery(data: Data([0xBB]))
+        while fakes.recordRun.outcomes.count < 2 { await Task.yield() }
+        for _ in 0..<50 { await Task.yield() }
+
+        #expect(fakes.recordRun.outcomes.map(\.failed) == [0, 1])
+        #expect(fakes.pendingUploads.files == ["1/battery"])
+    }
+
+    @Test func aSaveMadeWhileSyncIsOffIsNotOnTheServer() async throws {
+        let fakes = Fakes()
+        let service = makeService(
+            store: makeStore(), fakes: fakes, config: makeConfig(),
+            settings: FakeCloudSaveSyncSettings(isEnabled: false)
+        )
+
+        service.pushBattery(data: Data([0xAA]))
+        service.pushState(slot: 2)
+
+        #expect(fakes.pendingUploads.files == ["1/battery", "1/state2"])
+    }
+
+    @Test func thePendingStateIsUploadedOnTheNextLaunch() async throws {
+        let store = makeStore()
+        try store.writeState(romId: 1, slot: 3, data: Data([0x01]))
+        let fakes = Fakes()
+        fakes.pendingUploads.setPendingUpload(true, romId: 1, file: "state3")
+        fakes.pendingUploads.setPendingUpload(true, romId: 1, file: "state4")
+        let service = makeService(
+            store: store, fakes: fakes, config: makeConfig(),
+            stateSync: FixedOutcomeStateSync(outcome: .uploaded)
+        )
+
+        await service.pullBeforeLaunch()
+        for _ in 0..<200 where !fakes.pendingUploads.files.isEmpty { await Task.yield() }
+
+        // Slot 4 has no file any more, so there is nothing left to upload.
+        #expect(fakes.pendingUploads.files.isEmpty)
+    }
+
+    @Test func aStatePushOnlySettlesItsOwnSlot() async throws {
+        let fakes = Fakes()
+        fakes.pendingUploads.setPendingUpload(true, romId: 1, file: "battery")
+        let failing = makeService(
+            store: makeStore(), fakes: fakes, config: makeConfig(),
+            stateSync: FixedOutcomeStateSync(outcome: .failed("offline"))
+        )
+        await failing.pushStateAsync(slot: 3)
+        #expect(fakes.pendingUploads.files == ["1/battery", "1/state3"])
+
+        let working = makeService(
+            store: makeStore(), fakes: fakes, config: makeConfig(),
+            stateSync: FixedOutcomeStateSync(outcome: .uploaded)
+        )
+        await working.pushStateAsync(slot: 3)
+        #expect(fakes.pendingUploads.files == ["1/battery"])
     }
 
     /// `pushBattery` is the fire-and-forget entry point production code

@@ -19,6 +19,7 @@ protocol TVDownloadQueueHandling {
     func status(forRomId id: Int) -> DownloadTask.Status?
     func enqueue(rom: Rom)
     func cancel(id: Int)
+    func remove(id: Int)
 }
 
 extension DownloadQueueManager: TVDownloadQueueHandling {}
@@ -153,6 +154,7 @@ final class TVDownloadsViewModel {
     func delete(_ rom: DownloadedROM) {
         try? localROMRepository.deleteDownloadedROM(rom)
         downloadedROMs.removeAll { $0.id == rom.id }
+        downloadQueueManager.remove(id: rom.id)
     }
 
     /// The newest local save state for `rom`, if any, for the card dialog's

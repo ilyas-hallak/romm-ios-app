@@ -11,6 +11,7 @@ struct TVSessionStoreTests {
     ) -> TVSessionStore {
         TVSessionStore(
             setupRepository: setupRepository,
+            configurationService: FakeTVConfigurationService(repository: setupRepository),
             clientTokenService: clientTokenService,
             downloadQueueManager: NoOpDownloadCancelling()
         )
@@ -61,6 +62,7 @@ struct TVSessionStoreTests {
         let downloads = NoOpDownloadCancelling()
         let store = TVSessionStore(
             setupRepository: repository,
+            configurationService: FakeTVConfigurationService(repository: repository),
             clientTokenService: ClientTokenAuthService(keychainService: FakeKeychainService()),
             downloadQueueManager: downloads
         )
@@ -85,7 +87,7 @@ struct TVSessionStoreTests {
 }
 
 private final class FakeTVSetupRepository: PSetupRepository {
-    private var configuration: SetupConfiguration?
+    var configuration: SetupConfiguration?
     private var authMethod: AuthMethod
     private(set) var clearCallCount = 0
 
@@ -119,6 +121,19 @@ private final class FakeTVSetupRepository: PSetupRepository {
 
     func saveClientTokenSetup(serverURL: String, tokenName: String, version: String, allowIncompatibleVersionLogin: Bool) throws {}
     func clearClientTokenData() throws {}
+}
+
+/// Reads and clears the same stored configuration, like the real service.
+private final class FakeTVConfigurationService: ConfigurationService {
+    private let repository: FakeTVSetupRepository
+
+    init(repository: FakeTVSetupRepository) { self.repository = repository }
+
+    func saveConfiguration(serverURL: String, username: String, password: String) async throws {}
+    func getConfiguration() -> AppConfiguration? { nil }
+    func isConfigured() -> Bool { repository.configuration != nil }
+    func clearConfiguration() throws { repository.configuration = nil }
+    func refreshToken() async throws -> Bool { false }
 }
 
 private final class NoOpDownloadCancelling: PDownloadCancelling {

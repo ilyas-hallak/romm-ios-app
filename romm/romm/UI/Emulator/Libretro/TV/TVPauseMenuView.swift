@@ -173,7 +173,7 @@ struct TVPauseMenuView: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                syncStatusLine
+                TVSaveUploadStatusLabel(romId: romId, lastSync: lastSync, showsNeverSynced: true)
             }
             if let statusMessage {
                 Text(statusMessage)
@@ -185,20 +185,6 @@ struct TVPauseMenuView: View {
                     .font(RommTypography.caption)
                     .foregroundStyle(.secondary)
             }
-        }
-    }
-
-    @ViewBuilder
-    private var syncStatusLine: some View {
-        if let lastSync {
-            Label("Saved to server", systemImage: "checkmark.circle.fill")
-                .font(RommTypography.caption)
-                .foregroundStyle(RommColors.success)
-                .help(lastSync.date.formatted(.relative(presentation: .named)))
-        } else {
-            Label("Not synced yet", systemImage: "icloud.slash")
-                .font(RommTypography.caption)
-                .foregroundStyle(.secondary)
         }
     }
 

@@ -43,6 +43,7 @@ struct TVCloudSaveSyncFactory {
             updateStateUseCase: UpdateStateUseCase(repository: statesRepository),
             downloadStateUseCase: DownloadStateUseCase(repository: statesRepository),
             settings: CloudSaveSyncSettings.shared,
+            pendingUploads: CloudSaveSyncSettings.shared,
             apiClient: apiClient,
             syncDevice: syncDevice
         )

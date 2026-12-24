@@ -304,8 +304,12 @@ final class LibretroSession: NSObject {
             if self.isPauseRequested { self.frontend.pause() }
             guard let slot = resumeSlot else { return }
             // Give the core a few frames so its serialize size is initialized,
-            // then load while paused.
+            // then load while paused. None run while the player is paused.
+            while self.isPauseRequested, !self.isStopped {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
             try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !self.isStopped else { return }
             self.frontend.pause()
             do {
                 try self.loadState(slot: slot)

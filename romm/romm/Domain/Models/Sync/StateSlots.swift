@@ -4,6 +4,7 @@ import Foundation
 /// filename convention, shared by every sync path so a server state keeps
 /// landing in the same slot no matter which path put it there.
 enum StateSlots {
+    static let all = 0...20
 
     /// `slotN.state`, or `slotN.<qualifier>.state` for a core that must not
     /// share a server row with the plain name (see `StateCoreScope`).
@@ -75,7 +76,7 @@ enum StateSlots {
         }
         // Cap at the highest slot the UI can display (slots 0…20 = 21 total,
         // see EmulatorMenuSheet). Anything beyond that has no visible slot.
-        let maxSlot = 20
+        let maxSlot = all.upperBound
         var syntheticSlotByStateId: [Int: Int] = [:]
         var nextSlot = 0
         var overflow = 0
