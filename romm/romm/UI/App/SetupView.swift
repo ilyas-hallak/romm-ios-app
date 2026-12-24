@@ -45,8 +45,6 @@ struct SetupView: View {
 
     var body: some View {
         ZStack {
-            SetupBackground()
-
             ScrollView {
                 VStack(spacing: 0) {
                     // Small "Setup" label at top
@@ -116,6 +114,9 @@ struct SetupView: View {
             playAsControllerButton
             #endif
         }
+        // Not a layer of the stack: its glow is wider than a phone and would
+        // stretch the stack, and the button with it, past the screen.
+        .background { SetupBackground() }
         .preferredColorScheme(.dark)
         .tint(SetupTheme.coralLight)
         .onAppear {
