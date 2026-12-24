@@ -2,9 +2,9 @@ import Foundation
 
 protocol PScanExternalSavesUseCase {
     /// Reads one app's granted folder. Returns nil when no folder was granted.
-    func execute(for emulator: ExternalEmulatorID) throws -> ExternalSaveScan?
+    func execute(for emulator: ExternalEmulatorID) async throws -> ExternalSaveScan?
     /// Reads every app that has a granted folder.
-    func executeForAllGranted() -> [ExternalSaveScan]
+    func executeForAllGranted() async -> [ExternalSaveScan]
 }
 
 /// Matches the battery saves another emulator app has written to the ROMs this
@@ -29,9 +29,9 @@ final class ScanExternalSavesUseCase: PScanExternalSavesUseCase {
         self.handoffStore = handoffStore
     }
 
-    func execute(for emulator: ExternalEmulatorID) throws -> ExternalSaveScan? {
+    func execute(for emulator: ExternalEmulatorID) async throws -> ExternalSaveScan? {
         guard let layout = emulator.emulator.saveLayout,
-              let contents = saveFiles.contents(for: emulator) else { return nil }
+              let contents = await saveFiles.contents(for: emulator) else { return nil }
 
         let index = try romIndex(for: emulator, layout: layout)
         var matched: [ExternalSaveFile] = []
@@ -55,8 +55,12 @@ final class ScanExternalSavesUseCase: PScanExternalSavesUseCase {
         )
     }
 
-    func executeForAllGranted() -> [ExternalSaveScan] {
-        saveFiles.emulatorsWithFolder().compactMap { try? execute(for: $0) }
+    func executeForAllGranted() async -> [ExternalSaveScan] {
+        var scans: [ExternalSaveScan] = []
+        for emulator in saveFiles.emulatorsWithFolder() {
+            if let scan = try? await execute(for: emulator) { scans.append(scan) }
+        }
+        return scans
     }
 
     // MARK: - Private

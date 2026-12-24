@@ -1,7 +1,7 @@
 import Foundation
 
 /// A file found in another app's granted folder, not yet matched to a ROM.
-struct ExternalSaveCandidate: Equatable {
+nonisolated struct ExternalSaveCandidate: Equatable {
     let url: URL
     let fileName: String
     let sizeBytes: Int
@@ -9,7 +9,7 @@ struct ExternalSaveCandidate: Equatable {
 }
 
 /// What one app's granted folder holds.
-struct ExternalSaveFolderContents: Equatable {
+nonisolated struct ExternalSaveFolderContents: Equatable {
     let candidates: [ExternalSaveCandidate]
     /// True when the grant resolved but the folder has moved since.
     let isStale: Bool
@@ -24,5 +24,7 @@ protocol PExternalSaveFileRepository {
     /// Every app that currently has a usable grant.
     func emulatorsWithFolder() -> [ExternalEmulatorID]
     /// Nil when no folder was granted, or the app has no described layout.
-    func contents(for emulator: ExternalEmulatorID) -> ExternalSaveFolderContents?
+    /// Reads off the main thread: a folder can hold thousands of files or sit in
+    /// iCloud, and iOS ends an app that blocks for too long.
+    func contents(for emulator: ExternalEmulatorID) async -> ExternalSaveFolderContents?
 }

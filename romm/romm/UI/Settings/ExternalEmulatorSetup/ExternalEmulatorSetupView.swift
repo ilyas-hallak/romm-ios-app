@@ -37,7 +37,9 @@ struct ExternalEmulatorSetupView: View {
                 isPresented: $isPickingFolder,
                 allowedContentTypes: [.folder]
             ) { result in
-                if case .success(let url) = result { viewModel.grantFolder(url) }
+                if case .success(let url) = result {
+                    Task { await viewModel.grantFolder(url) }
+                }
             }
             .externalPlayHandoff(externalPlay)
             .alert(
@@ -159,7 +161,14 @@ struct ExternalEmulatorSetupView: View {
                 text: String(localized: "Pick this app's folder in Files so its saves can be read. Nothing is written to it.")
             )
             Button("Choose Folder…") { isPickingFolder = true }
-            if let scan = viewModel.folderScan {
+                .disabled(viewModel.isScanningFolder)
+            if viewModel.isScanningFolder {
+                HStack(spacing: 12) {
+                    ProgressView()
+                    Text("Looking for saves…")
+                }
+                .font(.callout)
+            } else if let scan = viewModel.folderScan {
                 scanResult(scan)
             }
         } header: {

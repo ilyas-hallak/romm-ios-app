@@ -20,6 +20,7 @@ final class SyncOverviewViewModel {
     /// What was found in each external app's folder, keyed by app. Apart from
     /// `state`, since a granted folder is readable whether the server answers.
     private(set) var externalScans: [ExternalEmulatorID: ExternalSaveScan] = [:]
+    private(set) var isScanningFolders = false
 
     /// Set once a run finishes, cleared again the next time one starts.
     private(set) var lastSyncReport: SaveSyncReport?
@@ -137,10 +138,9 @@ final class SyncOverviewViewModel {
     }
 
     func load() async {
-        // Local and quick, and still meaningful when the request below fails.
-        rescanExternalFolders()
-
         state = .loading
+        // Still meaningful when the request below fails.
+        await rescanExternalFolders()
         _ = await negotiate()
     }
 
@@ -160,10 +160,11 @@ final class SyncOverviewViewModel {
         return nil
     }
 
-    func rescanExternalFolders() {
-        externalScans = Dictionary(
-            uniqueKeysWithValues: scanExternalSaves.executeForAllGranted().map { ($0.emulator, $0) }
-        )
+    private func rescanExternalFolders() async {
+        isScanningFolders = true
+        let scans = await scanExternalSaves.executeForAllGranted()
+        externalScans = Dictionary(uniqueKeysWithValues: scans.map { ($0.emulator, $0) })
+        isScanningFolders = false
     }
 
     /// The name to show for a ROM, falling back to its id for a save another

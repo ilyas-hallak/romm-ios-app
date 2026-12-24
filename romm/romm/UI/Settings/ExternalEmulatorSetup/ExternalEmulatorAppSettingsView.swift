@@ -27,9 +27,11 @@ struct ExternalEmulatorAppSettingsView: View {
         }
         .navigationTitle(viewModel.displayName)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { viewModel.refresh() }
+        .task { await viewModel.refresh() }
         .fileImporter(isPresented: $isPickingFolder, allowedContentTypes: [.folder]) { result in
-            if case .success(let url) = result { viewModel.grantFolder(url) }
+            if case .success(let url) = result {
+                Task { await viewModel.grantFolder(url) }
+            }
         }
         .confirmationDialog(
             "Remove \(viewModel.displayName)?",
@@ -76,11 +78,15 @@ struct ExternalEmulatorAppSettingsView: View {
 
     private var saveFolderSection: some View {
         Section {
-            if let scan = viewModel.scan {
+            if viewModel.hasFolder {
                 LabeledContent("Saves") {
-                    Text(scan.statusSummary)
-                        .multilineTextAlignment(.trailing)
-                        .foregroundStyle(scan.matched.isEmpty ? Color.orange : .secondary)
+                    if let scan = viewModel.scan {
+                        Text(scan.statusSummary)
+                            .multilineTextAlignment(.trailing)
+                            .foregroundStyle(scan.matched.isEmpty ? Color.orange : .secondary)
+                    } else {
+                        ProgressView()
+                    }
                 }
                 Button("Choose a Different Folder…") { isPickingFolder = true }
                 Button("Disconnect Folder", role: .destructive) { viewModel.revokeFolder() }

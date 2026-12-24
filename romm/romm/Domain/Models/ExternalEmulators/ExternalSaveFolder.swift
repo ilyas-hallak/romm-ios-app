@@ -18,7 +18,7 @@ protocol PExternalSaveFolderStore: AnyObject {
 ///
 /// A security-scoped URL has to be bracketed by start/stop calls and the stop is
 /// easy to forget, so the folder is only reachable inside `withAccess`.
-struct ExternalSaveFolderGrant {
+nonisolated struct ExternalSaveFolderGrant {
     let url: URL
     /// False for a bookmark that resolved but whose contents moved, which iOS
     /// reports separately from failure. Usually a renamed folder.
