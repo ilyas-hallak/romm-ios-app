@@ -13,18 +13,20 @@ import Observation
 class CollectionDetailViewModel {
     private let logger = Logger.viewModel
     var viewState: RomViewState = .loading
+    /// Where each letter starts in the full list.
     var charIndex: [String: Int] = [:]
-    var selectedChar: String? = nil
+    /// The letter the list was jumped to.
+    var selectedChar: String?
     var currentOrderBy: String = "name"
     var currentOrderDir: String = "asc"
     var canLoadMore: Bool = false
     
     private let getRomsUseCase: GetRomsUseCase
     private var collectionId: Int
-    private var currentRoms: [Rom] = []
     private var currentLimit: Int = 50
     private var currentOffset: Int = 0
-    private var totalRoms: Int = 0
+    /// Lets an answer that was overtaken by a newer request be told apart.
+    private var latestRequest = 0
     
     enum RomViewState {
         case loading
@@ -45,150 +47,68 @@ class CollectionDetailViewModel {
     
     func loadRoms() async {
         guard case .loading = viewState else { return }
-        
-        do {
-            let response = try await getRomsUseCase.execute(
-                platformId: nil,
-                searchTerm: nil,
-                limit: currentLimit,
-                offset: 0,
-                char: nil,
-                orderBy: currentOrderBy,
-                orderDir: currentOrderDir,
-                collectionId: collectionId
-            )
-            
-            currentRoms = response.roms
-            totalRoms = response.total
-            currentOffset = response.roms.count
-            canLoadMore = response.hasMore
-            charIndex = response.charIndex
-            prefetchCovers(for: response.roms)
-            
-            if response.roms.isEmpty {
-                viewState = .empty("This collection contains no ROMs")
-            } else {
-                viewState = .loaded(response.roms)
-            }
-            
-            logger.info("Loaded \(response.roms.count) ROMs for collection \(collectionId)")
-        } catch {
-            viewState = .error(error.localizedDescription)
-            logger.error("Error loading collection ROMs: \(error)")
-        }
+        await reload()
     }
-    
+
     func refreshRoms() async {
-        currentRoms = []
-        currentOffset = 0
-        viewState = .loading
-        await loadRoms()
-    }
-    
-    func loadMoreRomsIfNeeded() async {
-        guard canLoadMore,
-              case .loaded(let currentRoms) = viewState else { return }
-        
-        viewState = .loadingMore(currentRoms)
-        
-        do {
-            let response = try await getRomsUseCase.execute(
-                platformId: nil,
-                searchTerm: nil,
-                limit: currentLimit,
-                offset: currentOffset,
-                char: selectedChar,
-                orderBy: currentOrderBy,
-                orderDir: currentOrderDir,
-                collectionId: collectionId
-            )
-            
-            let allRoms = self.currentRoms + response.roms
-            self.currentRoms = allRoms
-            self.currentOffset = allRoms.count
-            self.canLoadMore = response.hasMore
-            prefetchCovers(for: response.roms)
-            
-            viewState = .loaded(allRoms)
-            
-            logger.info("Loaded \(response.roms.count) more ROMs. Total: \(allRoms.count)")
-        } catch {
-            viewState = .error(error.localizedDescription)
-            logger.error("Error loading more ROMs: \(error)")
+        if let selectedChar {
+            await jump(to: selectedChar)
+        } else {
+            await reload()
         }
     }
-    
-    func filterByChar(_ char: String?) async {
+
+    /// The server has no filter for a first letter, so this moves the list to
+    /// where the letter starts. `nil` goes back to the top.
+    func jump(to char: String?) async {
+        guard let char else { return await reload() }
+        guard let offset = charIndex[char] else { return }
         selectedChar = char
-        currentOffset = 0
-        currentRoms = []
-        viewState = .loading
-        
-        do {
-            let response = try await getRomsUseCase.execute(
-                platformId: nil,
-                searchTerm: nil,
-                limit: currentLimit,
-                offset: 0,
-                char: char,
-                orderBy: currentOrderBy,
-                orderDir: currentOrderDir,
-                collectionId: collectionId
-            )
-            
-            currentRoms = response.roms
-            currentOffset = response.roms.count
-            canLoadMore = response.hasMore
-            prefetchCovers(for: response.roms)
-            
-            if response.roms.isEmpty {
-                let message = char != nil ? "No ROMs found starting with '\(char!)'" : "This collection contains no ROMs"
-                viewState = .empty(message)
-            } else {
-                viewState = .loaded(response.roms)
-            }
-            
-            logger.info("Filtered by char '\(char ?? "none")': \(response.roms.count) ROMs")
-        } catch {
-            viewState = .error(error.localizedDescription)
-            logger.error("Error filtering ROMs by char: \(error)")
-        }
+        await load(from: offset)
     }
-    
+
+    func loadMoreRomsIfNeeded() async {
+        guard canLoadMore, case .loaded(let roms) = viewState else { return }
+        viewState = .loadingMore(roms)
+        await load(from: currentOffset, appendingTo: roms)
+    }
+
     func sortRoms(orderBy: String, orderDir: String) async {
         currentOrderBy = orderBy
         currentOrderDir = orderDir
-        currentOffset = 0
-        currentRoms = []
-        viewState = .loading
-        
+        await reload()
+    }
+
+    private func reload() async {
+        selectedChar = nil
+        await load(from: 0)
+    }
+
+    private func load(from offset: Int, appendingTo existingRoms: [Rom] = []) async {
+        if existingRoms.isEmpty { viewState = .loading }
+        latestRequest += 1
+        let request = latestRequest
+
         do {
             let response = try await getRomsUseCase.execute(
-                platformId: nil,
-                searchTerm: nil,
                 limit: currentLimit,
-                offset: 0,
-                char: selectedChar,
-                orderBy: orderBy,
-                orderDir: orderDir,
+                offset: offset,
+                orderBy: currentOrderBy,
+                orderDir: currentOrderDir,
                 collectionId: collectionId
             )
-            
-            currentRoms = response.roms
-            currentOffset = response.roms.count
+            guard request == latestRequest else { return }
+            let roms = existingRoms + response.roms
+            viewState = roms.isEmpty ? .empty("This collection contains no ROMs") : .loaded(roms)
+            charIndex = response.charIndex
             canLoadMore = response.hasMore
+            currentOffset = response.offset + response.roms.count
             prefetchCovers(for: response.roms)
-            
-            if response.roms.isEmpty {
-                viewState = .empty("This collection contains no ROMs")
-            } else {
-                viewState = .loaded(response.roms)
-            }
-            
-            logger.info("Sorted by \(orderBy) \(orderDir): \(response.roms.count) ROMs")
+            logger.info("Loaded \(response.roms.count) ROMs for collection \(collectionId)")
         } catch {
+            guard request == latestRequest else { return }
             viewState = .error(error.localizedDescription)
-            logger.error("Error sorting ROMs: \(error)")
+            logger.error("Error loading collection ROMs: \(error)")
         }
     }
 

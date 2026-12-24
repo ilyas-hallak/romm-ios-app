@@ -20,8 +20,10 @@ enum PlatformDetailViewState {
 @MainActor
 class PlatformDetailViewModel {
     var viewState: PlatformDetailViewState = .loading
-    var charIndex: [String: Int] = [:] // A-Z index with counts
-    var selectedChar: String? = nil // Currently selected character filter
+    /// Where each letter starts in the full list.
+    var charIndex: [String: Int] = [:]
+    /// The letter the list was jumped to.
+    var selectedChar: String?
     var lastLoadedRoms: [Rom] = [] // Keep last loaded ROMs for smooth transitions
     var viewMode: ViewMode = .smallCard
     
@@ -38,21 +40,21 @@ class PlatformDetailViewModel {
     }
     
     private let logger = Logger.viewModel
-    private let romsUseCase: GetRomsUseCase
     private let romsWithFiltersUseCase: GetRomsWithFiltersUseCase
     private let getViewModeUseCase: PGetViewModeUseCase
     private let saveViewModeUseCase: PSaveViewModeUseCase
     private var currentOffset = 0
     private let pageSize = 72
     private var hasMoreRoms = true
-    private var totalRoms = 0
     private var currentPlatformId: Int?
-    private var currentChar: String?
+    private var searchTerm: String?
+    private var filters = RomFilters.empty
+    /// Lets an answer that was overtaken by a newer request be told apart.
+    private var latestRequest = 0
     var currentOrderBy: String = "name"
     var currentOrderDir: String = "asc"
 
     init(factory: PDependencyFactory = DefaultDependencyFactory.shared) {
-        self.romsUseCase = factory.makeGetRomsUseCase()
         self.romsWithFiltersUseCase = factory.makeGetRomsWithFiltersUseCase()
         self.getViewModeUseCase = factory.makeGetViewModeUseCase()
         self.saveViewModeUseCase = factory.makeSaveViewModeUseCase()
@@ -88,162 +90,86 @@ class PlatformDetailViewModel {
         saveViewModeUseCase.execute(newMode)
     }
     
-    func loadRoms(for platformId: Int, refresh: Bool = false) async {
-        logger.info("Loading ROMs for platform \(platformId)")
-        logger.debug("Platform ID being used: \(platformId)")
-        
-        if refresh {
-            viewState = .loading
-            currentOffset = 0
-            hasMoreRoms = true
-            totalRoms = 0
-            charIndex = [:]
-            selectedChar = nil
-            lastLoadedRoms = [] // Clear cached ROMs on refresh
-        }
-        
-        // Check if already loading (but allow first load)
-        if case .loading = viewState, currentOffset > 0, !refresh {
-            logger.debug("Already loading, skipping...")
-            return
-        }
-        if case .loadingMore = viewState, !refresh {
-            logger.debug("Already loading more, skipping...")
-            return
-        }
-        
-        guard hasMoreRoms else { return }
-        
-        // Set appropriate loading state - avoid full-screen loading if we have data
-        if (currentOffset == 0 || refresh) && !hasLoadedRoms {
-            // Only show full loading screen if we've never loaded anything
-            viewState = .loading
-        } else if hasLoadedRoms && (currentOffset == 0 || refresh) {
-            // If we have data but are refreshing, keep showing data with indicator
-            viewState = .loading // View will show content with loading indicator
-        } else if case .loaded(let currentRoms) = viewState {
-            viewState = .loadingMore(currentRoms)
-        }
+    func loadRoms(for platformId: Int) async {
         currentPlatformId = platformId
-        
+        await reload()
+    }
+
+    func refreshRoms() async {
+        if let selectedChar {
+            await jump(to: selectedChar)
+        } else {
+            await reload()
+        }
+    }
+
+    func searchRoms(query: String) async {
+        searchTerm = query.isEmpty ? nil : query
+        await reload()
+    }
+
+    /// The server has no filter for a first letter, so this moves the list to
+    /// where the letter starts. `nil` goes back to the top.
+    func jump(to char: String?) async {
+        guard let char else { return await reload() }
+        guard let offset = charIndex[char] else { return }
+        selectedChar = char
+        await load(from: offset)
+    }
+
+    func loadMoreRomsIfNeeded() async {
+        guard case .loaded(let roms) = viewState, hasMoreRoms else { return }
+        viewState = .loadingMore(roms)
+        await load(from: currentOffset, appendingTo: roms)
+    }
+
+    private func reload() async {
+        selectedChar = nil
+        await load(from: 0)
+    }
+
+    private func load(from offset: Int, appendingTo existingRoms: [Rom] = []) async {
+        guard let currentPlatformId else { return }
+        if existingRoms.isEmpty { viewState = .loading }
+        latestRequest += 1
+        let request = latestRequest
+
         do {
-            logger.debug("Fetching ROMs with offset \(currentOffset) for platform \(platformId)")
-            let response = try await romsUseCase.execute(
-                platformId: platformId,
-                searchTerm: nil,
+            let response = try await romsWithFiltersUseCase.execute(
+                platformId: currentPlatformId,
+                searchTerm: searchTerm,
                 limit: pageSize,
-                offset: currentOffset,
-                char: currentChar,
+                offset: offset,
                 orderBy: currentOrderBy,
                 orderDir: currentOrderDir,
-                collectionId: nil
+                filters: filters
             )
-            
-            let existingRoms: [Rom]
-            
-            // Handle existing ROMs based on current state
-            switch viewState {
-            case .loaded(let currentRoms), .loadingMore(let currentRoms):
-                // Only append ROMs if this is a true pagination call (not character filtering)
-                // Character filtering always starts fresh, even with currentOffset > 0
-                let isCharacterFiltering = selectedChar != nil
-                if !refresh && currentOffset > 0 && !isCharacterFiltering {
-                    existingRoms = currentRoms
-                    // Merge char indices for pagination
-                    let processedIndex = processCharIndex(response.charIndex)
-                    for (char, count) in processedIndex {
-                        charIndex[char, default: 0] += count
-                    }
-                } else {
-                    existingRoms = []
-                    charIndex = processCharIndex(response.charIndex)
-                }
-            default:
-                existingRoms = []
-                charIndex = processCharIndex(response.charIndex)
-            }
-            
-            let allRoms = existingRoms + response.roms
-
-            if allRoms.isEmpty {
-                viewState = .empty("No ROMs found for this platform")
-            } else {
-                viewState = .loaded(allRoms)
-                lastLoadedRoms = allRoms // Update cached ROMs for smooth transitions
-                prefetchCovers(for: response.roms)
-            }
-
-            currentOffset = response.offset + response.limit
-            hasMoreRoms = response.hasMore
-            totalRoms = response.total
-            
-            logger.info("Loaded \(response.roms.count) ROMs. Total: \(allRoms.count)/\(totalRoms), CharIndex: \(charIndex)")
+            guard request == latestRequest else { return }
+            show(response, after: existingRoms)
         } catch {
+            guard request == latestRequest else { return }
             logger.error("Failed to load ROMs: \(error)")
             viewState = .error(error.localizedDescription)
         }
     }
-    
-    func loadMoreRomsIfNeeded() async {
-        guard let platformId = currentPlatformId else { 
-            logger.warning("No platform ID for load more")
-            return 
-        }
-        
-        // Only load more if we're not already loading and have more ROMs available
-        guard case .loaded = viewState, hasMoreRoms else { 
-            logger.debug("Skip load more - viewState: \(viewState), hasMore: \(hasMoreRoms)")
-            return 
-        }
-        
-        logger.debug("Loading more ROMs...")
-        await loadRoms(for: platformId, refresh: false)
-    }
-    
-    func refreshRoms() async {
-        guard let platformId = currentPlatformId else { return }
-        if let char = currentChar {
-            await filterByChar(char, platformId: platformId)
-        } else {
-            await loadRoms(for: platformId, refresh: true)
-        }
-    }
-    
-    func searchRoms(query: String, platformId: Int) async {
-        logger.info("Searching ROMs with query: '\(query)'")
-        
-        viewState = .loading
-        charIndex = [:]
-        currentOffset = 0
-        
-        do {
-            let response = try await romsUseCase.execute(
-                platformId: platformId,
-                searchTerm: query.isEmpty ? nil : query,
-                limit: pageSize,
-                offset: 0,
-                collectionId: nil
-            )
-            
-            if response.roms.isEmpty {
-                viewState = .empty(query.isEmpty ? "No ROMs found" : "No results for '\(query)'")
-            } else {
-                viewState = .loaded(response.roms)
-                prefetchCovers(for: response.roms)
-            }
 
-            charIndex = processCharIndex(response.charIndex)
-            hasMoreRoms = response.hasMore
-            totalRoms = response.total
-            currentOffset = response.offset + response.limit
-            
-            logger.info("Found \(response.roms.count) ROMs for query '\(query)' (Total: \(totalRoms), CharIndex: \(charIndex))")
-        } catch {
-            logger.error("Search failed: \(error)")
-            viewState = .error(error.localizedDescription)
-        }
+    private func show(_ response: PaginatedRomsResponse, after existingRoms: [Rom]) {
+        let roms = existingRoms + response.roms
+        viewState = roms.isEmpty ? .empty(emptyMessage) : .loaded(roms)
+        lastLoadedRoms = roms
+        charIndex = response.charIndex
+        hasMoreRoms = response.hasMore
+        currentOffset = response.offset + response.limit
+        prefetchCovers(for: response.roms)
+        logger.info("Loaded \(response.roms.count) ROMs, \(roms.count) of \(response.total) shown")
     }
-    
+
+    private var emptyMessage: String {
+        if let searchTerm { return "No results for '\(searchTerm)'" }
+        if filters.hasActiveFilters { return "No ROMs found matching your filters" }
+        return "No ROMs found for this platform"
+    }
+
     func clearError() {
         if case .error = viewState {
             viewState = .loading
@@ -264,14 +190,13 @@ class PlatformDetailViewModel {
         }
 
         // Reload data with new sorting
-        guard let platformId = currentPlatformId else { return }
-        await loadRoms(for: platformId, refresh: true)
+        await reload()
     }
     
-    func applyFilters(_ filterStates: FilterStates, platformId: Int) async {
+    func applyFilters(_ filterStates: FilterStates) async {
         logger.info("Applying filters to ROMs")
         
-        let filters = RomFilters(
+        filters = RomFilters(
             matched: filterStates.showMatched ? true : nil,
             favourite: filterStates.showFavourites ? true : nil,
             duplicate: filterStates.showDuplicates ? true : nil,
@@ -290,129 +215,13 @@ class PlatformDetailViewModel {
         )
         logger.debug("Filter states converted - hasActiveFilters: \(filters.hasActiveFilters)")
         
-        viewState = .loading
-        charIndex = [:]
-        currentOffset = 0
-        hasMoreRoms = true
-        
-        do {
-            let response = try await romsWithFiltersUseCase.execute(
-                platformId: platformId,
-                searchTerm: nil,
-                limit: pageSize,
-                offset: 0,
-                char: nil,
-                orderBy: "name", // Use safe default instead of currentOrderBy
-                orderDir: "asc", // Use safe default instead of currentOrderDir
-                collectionId: nil,
-                filters: filters
-            )
-            
-            if response.roms.isEmpty {
-                viewState = .empty("No ROMs found matching your filters")
-            } else {
-                viewState = .loaded(response.roms)
-                lastLoadedRoms = response.roms
-                prefetchCovers(for: response.roms)
-            }
-
-            charIndex = processCharIndex(response.charIndex)
-            hasMoreRoms = response.hasMore
-            totalRoms = response.total
-            currentOffset = response.offset + response.limit
-            
-            logger.info("Applied filters: \(response.roms.count) ROMs found (Total: \(totalRoms))")
-        } catch {
-            logger.error("Filter application failed: \(error)")
-            viewState = .error(error.localizedDescription)
-        }
-    }
-    
-    func filterByChar(_ char: String?, platformId: Int) async {
-        if char == nil {
-            // Clear filter - load all ROMs
-            logger.info("Clearing char filter - loading all ROMs")
-            currentChar = nil
-            selectedChar = nil
-            await loadRoms(for: platformId, refresh: true)
-        } else {
-            // Apply char filter with offset-based jumping
-            let apiChar = char == "#" ? "0" : char // Convert # back to 0 for API (representing 0-9)
-            logger.info("Filtering ROMs by char: '\(char!)' (API: '\(apiChar!)')")
-            
-            // Use charIndex to jump directly to the character's position
-            let rawOffset = charIndex[apiChar ?? ""] ?? 0
-            let targetOffset = rawOffset // Use exact offset from server, no page alignment
-            logger.debug("CharIndex lookup: '\(apiChar ?? "")' -> offset: \(targetOffset)")
-            logger.debug("Available charIndex keys: \(Array(charIndex.keys).sorted())")
-            logger.debug("Full charIndex: \(charIndex)")
-            
-            currentChar = nil // Don't pass char to API since it doesn't support it
-            selectedChar = char // Keep UI selection as is
-            currentPlatformId = platformId
-            
-            viewState = .loading
-            currentOffset = targetOffset
-            
-            // Clear existing ROMs when filtering by character (not pagination)
-            
-            do {
-                let response = try await romsUseCase.execute(
-                    platformId: platformId,
-                    searchTerm: nil,
-                    limit: pageSize,
-                    offset: targetOffset, // Use offset from charIndex
-                    char: nil, // API doesn't support char filtering
-                    collectionId: nil
-                )
-                
-                if response.roms.isEmpty {
-                    viewState = .empty("No ROMs found for '\(char!)'")
-                } else {
-                    viewState = .loaded(response.roms)
-                    prefetchCovers(for: response.roms)
-                }
-
-                // Don't overwrite charIndex when filtering - keep original index for navigation
-                // charIndex = processCharIndex(response.charIndex) // Keep original for char navigation
-                hasMoreRoms = response.hasMore
-                totalRoms = response.total
-                currentOffset = response.offset + response.limit
-                
-                logger.info("Filtered \(response.roms.count) ROMs by char '\(char!)' (Total: \(totalRoms))")
-                if let firstRom = response.roms.first {
-                    logger.debug("First ROM returned: '\(firstRom.name)' (expected char: \(char!))")
-                }
-            } catch {
-                logger.error("Char filter failed: \(error)")
-                viewState = .error(error.localizedDescription)
-            }
-        }
-    }
-    
-    // MARK: - Helper Methods
-    
-    private func processCharIndex(_ rawCharIndex: [String: Int]) -> [String: Int] {
-        var processedIndex: [String: Int] = [:]
-        
-        for (char, count) in rawCharIndex {
-            // Convert 0-9 to # for UI display
-            if char.rangeOfCharacter(from: CharacterSet.decimalDigits) != nil {
-                processedIndex["#", default: 0] += count
-            } else {
-                processedIndex[char] = count
-            }
-        }
-        
-        return processedIndex
+        await reload()
     }
 
     private func prefetchCovers(for roms: [Rom]) {
         let urls = roms.compactMap { $0.listCoverURL }.compactMap { URL(string: $0) }
         KingfisherCacheManager.shared.preloadImages(urls: urls)
     }
-
-    // MARK: - Helper Methods
 }
 
 // MARK: - Mock Data for Development

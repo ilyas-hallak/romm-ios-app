@@ -46,7 +46,7 @@ struct CollectionDetailView: View {
                         charIndex: viewModel.charIndex,
                         selectedChar: viewModel.selectedChar,
                         onCharTapped: { char in
-                            await viewModel.filterByChar(char)
+                            await viewModel.jump(to: char)
                         }
                     )
                     

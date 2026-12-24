@@ -23,10 +23,16 @@ class RomsRepository: PRomsRepository {
         self.tokenProvider = tokenProvider
     }
     
-    func getRoms(platformId: Int?, searchTerm: String?, limit: Int, offset: Int = 0, char: String? = nil, orderBy: String? = nil, orderDir: String? = nil, collectionId: Int? = nil) async throws -> PaginatedRomsResponse {
+    /// Newer servers also group other sorts, by year for example, and name those
+    /// groups in the same index.
+    private static func hasLetters(_ orderBy: String?) -> Bool {
+        (orderBy ?? "name") == "name"
+    }
+
+    func getRoms(platformId: Int?, searchTerm: String?, limit: Int, offset: Int = 0, orderBy: String? = nil, orderDir: String? = nil, collectionId: Int? = nil) async throws -> PaginatedRomsResponse {
         // Keep the old implementation for backward compatibility 
         // This uses OpenAPI but without filter parameters
-        logger.info("🕹️ Getting ROMs (legacy) - Platform: \(platformId?.description ?? "all"), Collection: \(collectionId?.description ?? "none"), Search: \(searchTerm ?? "none"), Limit: \(limit), Offset: \(offset), Char: \(char ?? "none")")
+        logger.info("🕹️ Getting ROMs (legacy) - Platform: \(platformId?.description ?? "all"), Collection: \(collectionId?.description ?? "none"), Search: \(searchTerm ?? "none"), Limit: \(limit), Offset: \(offset)")
         
         do {
             let romsPage = try await apiClient.getRomsWithFilters(
@@ -35,7 +41,7 @@ class RomsRepository: PRomsRepository {
                 collectionId: collectionId,
                 limit: limit,
                 offset: offset,
-                withCharIndex: char != nil ? false : true,
+                withCharIndex: Self.hasLetters(orderBy),
                 orderBy: orderBy ?? "name",
                 orderDir: orderDir ?? "asc",
                 filters: .empty // No filter parameters - keep it simple
@@ -64,13 +70,12 @@ class RomsRepository: PRomsRepository {
         searchTerm: String?,
         limit: Int,
         offset: Int = 0,
-        char: String? = nil,
         orderBy: String? = nil,
         orderDir: String? = nil,
         collectionId: Int? = nil,
         filters: RomFilters
     ) async throws -> PaginatedRomsResponse {
-        logger.info("🕹️ Getting ROMs with filters - Platform: \(platformId?.description ?? "all"), Collection: \(collectionId?.description ?? "none"), Search: \(searchTerm ?? "none"), Limit: \(limit), Offset: \(offset), Char: \(char ?? "none")")
+        logger.info("🕹️ Getting ROMs with filters - Platform: \(platformId?.description ?? "all"), Collection: \(collectionId?.description ?? "none"), Search: \(searchTerm ?? "none"), Limit: \(limit), Offset: \(offset)")
         logger.info("🔧 Filters active: \(filters.hasActiveFilters)")
         
         do {
@@ -81,7 +86,7 @@ class RomsRepository: PRomsRepository {
                 collectionId: collectionId,
                 limit: limit,
                 offset: offset,
-                withCharIndex: char != nil ? false : true, // Don't return char index when filtering by char
+                withCharIndex: Self.hasLetters(orderBy),
                 orderBy: orderBy ?? "name",
                 orderDir: orderDir ?? "asc",
                 filters: filters

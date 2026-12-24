@@ -45,6 +45,12 @@ struct PlatformDetailView: View {
         filterStates.selectedStatus != nil
     }
     
+    /// Stays while there is a search text, or a search with few or no results
+    /// would take away the field needed to change it.
+    private var isSearchAvailable: Bool {
+        !searchText.isEmpty || getCurrentRoms().count > 10
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // Content
@@ -65,7 +71,7 @@ struct PlatformDetailView: View {
                         charIndex: viewModel.charIndex,
                         selectedChar: viewModel.selectedChar,
                         onCharTapped: { char in
-                            await viewModel.filterByChar(char, platformId: platform.id)
+                            await viewModel.jump(to: char)
                         },
                         onSort: { orderBy, orderDir in
                             await viewModel.sortRoms(orderBy: orderBy, orderDir: orderDir)
@@ -93,7 +99,7 @@ struct PlatformDetailView: View {
                     charIndex: viewModel.charIndex,
                     selectedChar: viewModel.selectedChar,
                     onCharTapped: { char in
-                        await viewModel.filterByChar(char, platformId: platform.id)
+                        await viewModel.jump(to: char)
                     },
                     onSort: { orderBy, orderDir in
                         await viewModel.sortRoms(orderBy: orderBy, orderDir: orderDir)
@@ -114,13 +120,13 @@ struct PlatformDetailView: View {
         .navigationTitle(platform.name)
         .navigationBarTitleDisplayMode(.large)
         .opaqueNavigationBar()
-        .searchableWhen(getCurrentRoms().count > 10, text: $searchText, prompt: "Search \(platform.name)")
+        .searchableWhen(isSearchAvailable, text: $searchText, prompt: "Search \(platform.name)")
         .onSubmit(of: .search) {
-            Task { await viewModel.searchRoms(query: searchText, platformId: platform.id) }
+            Task { await viewModel.searchRoms(query: searchText) }
         }
         .onChange(of: searchText) { _, newValue in
             if newValue.isEmpty {
-                Task { await viewModel.loadRoms(for: platform.id, refresh: true) }
+                Task { await viewModel.searchRoms(query: "") }
             }
         }
         .toolbar {
@@ -174,14 +180,13 @@ struct PlatformDetailView: View {
                     filterStates = FilterStates()
                     showingSortSheet = false // Close sheet first
                     Task {
-                        // Reset filters means load all ROMs without filters
-                        await viewModel.loadRoms(for: platform.id, refresh: true)
+                        await viewModel.applyFilters(filterStates)
                     }
                 },
                 onApply: {
                     showingSortSheet = false // Close sheet first
                     Task {
-                        await viewModel.applyFilters(filterStates, platformId: platform.id)
+                        await viewModel.applyFilters(filterStates)
                     }
                 }
             )

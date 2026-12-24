@@ -67,10 +67,10 @@ private final class FakeLocalROMs: PLocalROMRepository, @unchecked Sendable {
 private final class NoOpRomsRepository: PRomsRepository, @unchecked Sendable {
     private(set) var lastPlayedRomIds: [Int] = []
 
-    func getRoms(platformId: Int?, searchTerm: String?, limit: Int, offset: Int, char: String?, orderBy: String?, orderDir: String?, collectionId: Int?) async throws -> PaginatedRomsResponse {
+    func getRoms(platformId: Int?, searchTerm: String?, limit: Int, offset: Int, orderBy: String?, orderDir: String?, collectionId: Int?) async throws -> PaginatedRomsResponse {
         fatalError("not used in these tests")
     }
-    func getRomsWithFilters(platformId: Int?, searchTerm: String?, limit: Int, offset: Int, char: String?, orderBy: String?, orderDir: String?, collectionId: Int?, filters: RomFilters) async throws -> PaginatedRomsResponse {
+    func getRomsWithFilters(platformId: Int?, searchTerm: String?, limit: Int, offset: Int, orderBy: String?, orderDir: String?, collectionId: Int?, filters: RomFilters) async throws -> PaginatedRomsResponse {
         fatalError("not used in these tests")
     }
     func getRomDetails(id: Int) async throws -> RomDetails { fatalError("not used in these tests") }

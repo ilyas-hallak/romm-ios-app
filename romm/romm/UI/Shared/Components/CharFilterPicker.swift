@@ -9,7 +9,7 @@ import SwiftUI
 import os
 
 struct CharFilterPicker: View {
-    let charIndex: [String: Int] // Available chars with counts
+    let charIndex: [String: Int] // Available chars and where they start
     let selectedChar: String? // Currently selected character
     let onCharSelected: (String?) -> Void // Callback when char is tapped
     
@@ -110,21 +110,7 @@ struct CharFilterPicker: View {
     }
     
     private var availableChars: [String] {
-        var chars = ["ALL"]
-        
-        let processedChars = charIndex.keys.compactMap { key -> String? in
-            // Convert 0-9 to #
-            if key.rangeOfCharacter(from: CharacterSet.decimalDigits) != nil {
-                return "#"
-            }
-            return key
-        }
-        
-        // Remove duplicates and sort
-        let uniqueChars = Array(Set(processedChars)).sorted()
-        chars.append(contentsOf: uniqueChars)
-        
-        return chars
+        ["ALL"] + charIndex.keys.sorted()
     }
 }
 
