@@ -99,6 +99,18 @@ enum LibretroCore: String, Codable, Sendable {
         }
     }
 
+    /// Whether the iPhone app ships this core. The others are in the Apple TV
+    /// app only. No `default:`, so a new core forces the decision.
+    var shipsOnIPhone: Bool {
+        switch self {
+        case .pcsxRearmed, .beetlePCEFast, .genesisPlusGX, .flycast, .ppsspp:
+            return true
+        case .gambatte, .fceumm, .snes9x, .mgba, .mednafenNGP, .mednafenWSwan,
+             .stella, .prosystem, .handy, .mupen64plusNext:
+            return false
+        }
+    }
+
     var allowedExtensions: Set<String> {
         switch self {
         case .pcsxRearmed:
@@ -160,6 +172,16 @@ enum PlatformSlugToLibretroCore {
         return s == "pce-cd" || s == "pc-engine-cd" || s == "turbografx-cd"
     }
 
+    /// The core this device's app can play the platform with. `map` also names
+    /// cores that only ship on the other device.
+    static func coreOnThisDevice(_ slug: String) -> LibretroCore? {
+        #if os(tvOS)
+        map(slug)
+        #else
+        map(slug).flatMap { $0.shipsOnIPhone ? $0 : nil }
+        #endif
+    }
+
     static func map(_ slug: String) -> LibretroCore? {
         let s = slug.lowercased()
         if s == "ps" || s == "ps1" || s == "psx" || s == "playstation"
@@ -218,8 +240,7 @@ enum PlatformSlugToLibretroCore {
         if Platform.isPSP(slug: s) {
             return .ppsspp
         }
-        // tvOS-only platforms below: no iOS DeltaCore exists for any of them,
-        // so these cases never change iOS routing.
+        // tvOS-only platforms below, `coreOnThisDevice` leaves them out on iOS.
         if s == "neo-geo-pocket" || s == "neo-geo-pocket-color" || s == "ngp" || s == "ngpc"
             || s.contains("neo geo pocket") {
             return .mednafenNGP

@@ -7,6 +7,6 @@
     <key>com.apple.security.files.user-selected.read-only</key>
     <true/>
     <key>com.apple.developer.ubiquity-kvstore-identifier</key>
-    <string>$(TeamIdentifierPrefix)de.ilyashallak.rommanagerplus</string>
+    <string>$(TeamIdentifierPrefix)$(ROMM_BUNDLE_ID_PREFIX).rommanagerplus</string>
 </dict>
 </plist>

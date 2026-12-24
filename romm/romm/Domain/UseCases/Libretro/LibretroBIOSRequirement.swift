@@ -144,7 +144,6 @@ enum LibretroBIOSRequirement {
     }
 
     /// Mindestens eine dieser Dateien muss existieren, sonst kein Start.
-    /// PCSX ReARMed akzeptiert jede Regionalvariante; mindestens eine reicht.
     /// `platformSlug` entscheidet bei Cores, die sowohl BIOS-freie Formate als
     /// auch ein BIOS-pflichtiges CD-Format abdecken (Sega CD, PC Engine CD):
     /// nur für das CD-Format greift das Gate, Cartridge-Spiele auf demselben
@@ -152,7 +151,8 @@ enum LibretroBIOSRequirement {
     static func atLeastOneOfFileNames(for core: LibretroCore, platformSlug: String) -> [String]? {
         switch core {
         case .pcsxRearmed:
-            return ["scph5500.bin", "scph5501.bin", "scph5502.bin"]
+            // Falls back to its built-in BIOS, so a missing file never blocks the start.
+            return nil
         case .beetlePCEFast:
             guard PlatformSlugToLibretroCore.isPCECDSlug(platformSlug) else { return nil }
             return ["syscard3.pce"]

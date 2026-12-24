@@ -38,7 +38,7 @@ struct StateCoreScope: Equatable, Sendable {
         #if APP_STORE
         return nil
         #else
-        return PlatformSlugToLibretroCore.map(slug).map(libretro)
+        return PlatformSlugToLibretroCore.coreOnThisDevice(slug).map(libretro)
         #endif
     }
 
@@ -47,7 +47,7 @@ struct StateCoreScope: Equatable, Sendable {
     /// so the Apple TV can load its states. DeltaCore always wins there.
     static func iPhoneSharesStates(platformSlug: String?, with core: LibretroCore) -> Bool {
         guard let platformSlug, PlatformSlugToGameType.map(platformSlug) == nil else { return false }
-        return PlatformSlugToLibretroCore.map(platformSlug) == core
+        return core.shipsOnIPhone && PlatformSlugToLibretroCore.map(platformSlug) == core
     }
     #endif
 

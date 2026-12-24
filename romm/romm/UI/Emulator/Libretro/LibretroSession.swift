@@ -463,7 +463,7 @@ final class LibretroSession: NSObject {
                 self?.controllerInputs.forEach { $0.pollPad() }
             }
 
-            if core.supportsRewind, rewindPreference?.isEnabled ?? true {
+            if Self.recordsRewind(core: core, preference: rewindPreference, hotkeysEnabled: enableControllerHotkeys) {
                 let controller = LibretroRewindController(frontend: frontend)
                 controller.onProgress = { [weak self] progress in self?.onRewindProgress?(progress) }
                 controller.onNothingToRewind = { [weak self] in self?.onHotkeyFeedback?(.rewindUnavailable) }
@@ -613,6 +613,12 @@ final class LibretroSession: NSObject {
     private func switchPadToAnalogIfNeeded() {
         guard usesAnalogSticks else { return }
         frontend.requestDualShockMode(analog: true)
+    }
+
+    /// Recording serializes the core every few frames, so it only runs where
+    /// the Select+L2 hotkey can use it. The iPhone player has no such hotkey.
+    static func recordsRewind(core: LibretroCore, preference: PRewindPreference?, hotkeysEnabled: Bool) -> Bool {
+        hotkeysEnabled && core.supportsRewind && (preference?.isEnabled ?? true)
     }
 
     /// Sticks and rumble both only exist on the DualShock, without either the
