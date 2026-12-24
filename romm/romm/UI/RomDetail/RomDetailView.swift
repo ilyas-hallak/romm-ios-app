@@ -288,7 +288,6 @@ struct RomDetailView: View {
                 Task { await viewModel.loadRomDetails(romId: rom.id) }
             }) { decision in
                 EmulatorRouterView(decision: decision, resumeSlot: pendingResumeSlot)
-                    .ignoresSafeArea()
             }
             .sheet(isPresented: $showingPreLaunch, onDismiss: {
                 // Boot only once the sheet is fully gone. Presenting the emulator's

@@ -119,7 +119,6 @@ struct PlatformROMsListView: View {
             OrientationLock.set(.portrait, rotateTo: .portrait)
         }) { decision in
             EmulatorRouterView(decision: decision, resumeSlot: pendingResumeSlot)
-                .ignoresSafeArea()
         }
         .sheet(item: $romPendingLaunch, onDismiss: startChosenLaunch) { pending in
             PreLaunchSheet(
