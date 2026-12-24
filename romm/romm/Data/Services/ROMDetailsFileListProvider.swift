@@ -10,9 +10,8 @@ protocol PROMFileListProvider {
     func files(for rom: Rom) async throws -> [RomFileInfo]
 }
 
-/// Works the file list out from the server ROM details: the ROM's own file
-/// first, then the supplementary ones, and a name derived from the ROM itself
-/// when the details carry none.
+/// Works the file list out from the server ROM details, the ROM's own file
+/// first. Falls back to a name taken from the ROM when the details list no files.
 final class ROMDetailsFileListProvider: PROMFileListProvider {
 
     private let apiClient: PRommAPIClient
@@ -23,13 +22,21 @@ final class ROMDetailsFileListProvider: PROMFileListProvider {
 
     func files(for rom: Rom) async throws -> [RomFileInfo] {
         let details = try await apiClient.getRomDetails(id: rom.id)
-        var files = primaryFile(of: details).map { [$0] } ?? []
-        files += supplementaryFiles(of: details)
-        return files.isEmpty ? [fallbackFile(for: rom)] : files
+        let files = listedFiles(of: details)
+        guard files.isEmpty else { return files }
+        return [namedFile(of: details) ?? fallbackFile(for: rom)]
     }
 
-    /// The ROM's own file, or nil when the details name none.
-    private func primaryFile(of details: DetailedRomSchema) -> RomFileInfo? {
+    /// `fsName` is not added on its own: for a game in a folder it names the
+    /// folder, which is not a file that could be downloaded.
+    private func listedFiles(of details: DetailedRomSchema) -> [RomFileInfo] {
+        let files = details.files.filter { !$0.fileName.isEmpty }
+        let ownFile = files.filter { $0.fileName == details.fsName }
+        let otherFiles = files.filter { $0.fileName != details.fsName }
+        return (ownFile + otherFiles).map(RomFileInfo.init(from:))
+    }
+
+    private func namedFile(of details: DetailedRomSchema) -> RomFileInfo? {
         guard !details.fsName.isEmpty else { return nil }
         return RomFileInfo(
             id: details.fsName,
@@ -37,13 +44,6 @@ final class ROMDetailsFileListProvider: PROMFileListProvider {
             fileSizeBytes: Int64(details.fsSizeBytes),
             fileExtension: (details.fsName as NSString).pathExtension
         )
-    }
-
-    /// Everything the details list besides the ROM's own file.
-    private func supplementaryFiles(of details: DetailedRomSchema) -> [RomFileInfo] {
-        details.files
-            .filter { $0.fileName != details.fsName && !$0.fileName.isEmpty }
-            .map(RomFileInfo.init(from:))
     }
 
     /// Stands in when the details carry no usable file at all.

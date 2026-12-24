@@ -16,19 +16,24 @@ nonisolated struct RomFileInfo: Identifiable, Hashable {
     let fileName: String
     let fileSizeBytes: Int64
     let fileExtension: String
+    /// The server's id for this file. Without it the server answers a download
+    /// from a game folder with a ZIP of the whole folder.
+    let serverFileId: Int?
 
     init(from romFile: RomFileSchema) {
         self.id = romFile.fileName
         self.fileName = romFile.fileName
         self.fileSizeBytes = Int64(romFile.fileSizeBytes)
         self.fileExtension = (romFile.fileName as NSString).pathExtension
+        self.serverFileId = romFile.id
     }
 
-    init(id: String, fileName: String, fileSizeBytes: Int64, fileExtension: String) {
+    init(id: String, fileName: String, fileSizeBytes: Int64, fileExtension: String, serverFileId: Int? = nil) {
         self.id = id
         self.fileName = fileName
         self.fileSizeBytes = fileSizeBytes
         self.fileExtension = fileExtension
+        self.serverFileId = serverFileId
     }
 
     var displaySize: String {
