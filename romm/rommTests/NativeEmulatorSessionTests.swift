@@ -12,7 +12,9 @@ struct NativeEmulatorSessionTests {
 
     init() {
         let factory = MockDependencyFactory()
-        saveStates = EmulatorSaveStatesUseCase(saveStore: FakeSaveStore())
+        saveStates = EmulatorSaveStatesUseCase(saveStore: LocalSaveStoreRepository(
+            rootDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        ))
         session = NativeEmulatorSession(
             gameURL: FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).gba"),
             gameType: GBA.core.gameType,
