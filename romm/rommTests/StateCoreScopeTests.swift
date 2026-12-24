@@ -59,6 +59,7 @@ struct StateCoreScopeTests {
         #expect(StateCoreScope.iPhoneSharesStates(platformSlug: "gamegear", with: .genesisPlusGX))
         #expect(!StateCoreScope.iPhoneSharesStates(platformSlug: "genesis", with: .genesisPlusGX))
         #expect(!StateCoreScope.iPhoneSharesStates(platformSlug: "gba", with: .mgba))
+        #expect(!StateCoreScope.iPhoneSharesStates(platformSlug: "lynx", with: .handy))
         #expect(!StateCoreScope.iPhoneSharesStates(platformSlug: nil, with: .pcsxRearmed))
     }
 }

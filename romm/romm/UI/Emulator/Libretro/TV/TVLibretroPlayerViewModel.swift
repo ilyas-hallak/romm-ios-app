@@ -31,36 +31,21 @@ final class TVLibretroPlayerViewModel {
     private let analogSticksPreference: PAnalogSticksPreference?
     private let rumblePreference: PRumblePreference?
 
-    init(
-        romFileURL: URL,
-        romId: Int,
-        core: LibretroCore,
-        resumeSlot: Int? = nil,
-        cloudSync: CloudSaveSyncService? = nil,
-        controllerProfilePreference: PControllerProfilePreference? = nil,
-        saveStates: PEmulatorSaveStatesUseCase? = nil,
-        aspectRatioPreference: PLibretroAspectRatioPreference? = nil,
-        screenPositionPreference: PEmulatorScreenPositionPreference? = nil,
-        ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
-        picturePreference: PPicturePreference? = nil,
-        rewindPreference: PRewindPreference? = nil,
-        analogSticksPreference: PAnalogSticksPreference? = nil,
-        rumblePreference: PRumblePreference? = nil
-    ) {
-        self.romFileURL = romFileURL
-        self.romId = romId
-        self.core = core
-        self.resumeSlot = resumeSlot
-        self.cloudSync = cloudSync
-        self.controllerProfilePreference = controllerProfilePreference
-        self.saveStates = saveStates ?? EmulatorSaveStatesUseCase(saveStore: LocalSaveStoreRepository())
-        self.aspectRatioPreference = aspectRatioPreference ?? InMemoryLibretroAspectRatioPreference()
-        self.screenPositionPreference = screenPositionPreference ?? InMemoryEmulatorScreenPositionPreference()
-        self.ps1ResolutionPreference = ps1ResolutionPreference
-        self.picturePreference = picturePreference
-        self.rewindPreference = rewindPreference
-        self.analogSticksPreference = analogSticksPreference
-        self.rumblePreference = rumblePreference
+    init(playback: TVPlayback) {
+        self.romFileURL = playback.romFileURL
+        self.romId = playback.romId
+        self.core = playback.core
+        self.resumeSlot = playback.resumeSlot
+        self.cloudSync = playback.cloudSync
+        self.controllerProfilePreference = playback.controllerProfilePreference
+        self.saveStates = EmulatorSaveStatesUseCase(saveStore: LocalSaveStoreRepository())
+        self.aspectRatioPreference = InMemoryLibretroAspectRatioPreference()
+        self.screenPositionPreference = InMemoryEmulatorScreenPositionPreference()
+        self.ps1ResolutionPreference = playback.ps1ResolutionPreference
+        self.picturePreference = playback.picturePreference
+        self.rewindPreference = playback.rewindPreference
+        self.analogSticksPreference = playback.analogSticksPreference
+        self.rumblePreference = playback.rumblePreference
     }
 
     func bootstrap() {

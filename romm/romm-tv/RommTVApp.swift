@@ -46,7 +46,18 @@ private struct TVPlayerSpikeView: View {
     var body: some View {
         if let gameURL = Self.firstFile(core: core) {
             ZStack(alignment: .topLeading) {
-                TVLibretroPlayerView(romFileURL: gameURL, romId: -1, core: core, onQuit: { dismiss() })
+                TVLibretroPlayerView(
+                    playback: TVPlayback(
+                        romFileURL: gameURL,
+                        romId: -1,
+                        core: core,
+                        resumeSlot: nil,
+                        cloudSync: nil,
+                        sharesStatesWithIPhone: false,
+                        controllerProfilePreference: nil
+                    ),
+                    onQuit: { dismiss() }
+                )
                 FrameRateOverlay()
             }
         } else {

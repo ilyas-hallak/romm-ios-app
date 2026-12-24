@@ -396,6 +396,7 @@
 				UI/Emulator/Libretro/LibretroEmulatorViewModel.swift,
 				UI/Emulator/Libretro/LibretroExternalRenderTarget.swift,
 				UI/Emulator/Libretro/LibretroFrame.swift,
+				UI/Emulator/Libretro/LibretroFrameGate.swift,
 				"UI/Emulator/Libretro/LibretroFrontend+Audio.swift",
 				"UI/Emulator/Libretro/LibretroFrontend+Environment.swift",
 				"UI/Emulator/Libretro/LibretroFrontend+SRAM.swift",

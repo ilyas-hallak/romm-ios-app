@@ -100,6 +100,9 @@ final class LibretroSession: NSObject {
     private var hasRemotePad = false
     #endif
     private var isStopped = false
+    /// Remembered because a pause can arrive before the core is up, while the
+    /// save is still being pulled.
+    private var isPauseRequested = false
     /// Flushing before the stored save reached the core would treat whatever
     /// file is lying around as this game's progress.
     private var isBatteryStaged = false
@@ -298,6 +301,7 @@ final class LibretroSession: NSObject {
             // session), out of scope here.
             SecondControllerManager.shared.setInput(self)
             #endif
+            if self.isPauseRequested { self.frontend.pause() }
             guard let slot = resumeSlot else { return }
             // Give the core a few frames so its serialize size is initialized,
             // then load while paused.
@@ -308,7 +312,7 @@ final class LibretroSession: NSObject {
             } catch {
                 print("[Libretro] resume from slot \(slot) failed: \(error.localizedDescription)")
             }
-            self.frontend.resume()
+            if !self.isPauseRequested { self.frontend.resume() }
         }
     }
 
@@ -482,6 +486,7 @@ final class LibretroSession: NSObject {
     }
 
     func pause() {
+        isPauseRequested = true
         // Stop a rewind in progress first: it already paused the frontend
         // itself, calling `frontend.pause()` again here is then a no-op.
         rewindController?.cancelWithoutResuming()
@@ -490,7 +495,10 @@ final class LibretroSession: NSObject {
         // app without `stop()` ever being called.
         flushBatteryFromSaveDir(pushesUnchanged: false)
     }
-    func resume() { frontend.resume() }
+    func resume() {
+        isPauseRequested = false
+        frontend.resume()
+    }
 
     /// Hands the pads to the in-game menu. The frontend keeps reading the
     /// button state while paused, so the bridges stop writing to it.
