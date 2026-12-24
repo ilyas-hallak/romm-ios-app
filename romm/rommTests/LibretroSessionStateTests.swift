@@ -12,7 +12,9 @@ struct LibretroSessionStateTests {
     /// The menu can be opened over the error of a game that failed to load.
     @Test func savingWithoutALoadedGameKeepsTheStoredState() throws {
         let factory = MockDependencyFactory()
-        let saveStates = EmulatorSaveStatesUseCase(saveStore: FakeSaveStore())
+        let saveStates = EmulatorSaveStatesUseCase(saveStore: LocalSaveStoreRepository(
+            rootDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        ))
         let session = LibretroSession(
             gameURL: URL(fileURLWithPath: "/tmp/Game.cue"),
             core: .pcsxRearmed,
