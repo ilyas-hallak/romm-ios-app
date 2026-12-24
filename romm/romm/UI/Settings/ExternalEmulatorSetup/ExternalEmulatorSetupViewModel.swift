@@ -139,7 +139,7 @@ final class ExternalEmulatorSetupViewModel {
             return
         }
         isScanningFolder = true
-        folderScan = await scanUseCase.executeInBackground(for: emulator)
+        folderScan = try? await scanUseCase.execute(for: emulator)
         isScanningFolder = false
     }
 

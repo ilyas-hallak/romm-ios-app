@@ -162,7 +162,7 @@ final class SyncOverviewViewModel {
 
     private func rescanExternalFolders() async {
         isScanningFolders = true
-        let scans = await scanExternalSaves.executeForAllGrantedInBackground()
+        let scans = await scanExternalSaves.executeForAllGranted()
         externalScans = Dictionary(uniqueKeysWithValues: scans.map { ($0.emulator, $0) })
         isScanningFolders = false
     }

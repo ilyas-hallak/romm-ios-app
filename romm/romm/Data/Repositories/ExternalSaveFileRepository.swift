@@ -4,7 +4,6 @@ import Foundation
 /// files worth matching against this device's ROMs.
 final class ExternalSaveFileRepository: PExternalSaveFileRepository {
 
-    private let logger = Logger.emulator
     private let folderStore: PExternalSaveFolderStore
     private let fileManager: FileManager
 
@@ -17,19 +16,29 @@ final class ExternalSaveFileRepository: PExternalSaveFileRepository {
         folderStore.grantedEmulators()
     }
 
-    func contents(for emulator: ExternalEmulatorID) -> ExternalSaveFolderContents? {
+    func contents(for emulator: ExternalEmulatorID) async -> ExternalSaveFolderContents? {
         guard let layout = emulator.emulator.saveLayout,
               let grant = folderStore.grantedFolder(for: emulator) else { return nil }
 
-        return grant.withAccess { root in
-            ExternalSaveFolderContents(
-                candidates: candidateURLs(under: root, layout: layout).compactMap(candidate(at:)),
-                isStale: grant.isStale
-            )
-        }
+        let walk = ExternalSaveFolderWalk(fileManager: fileManager)
+        return await Task.detached(priority: .userInitiated) {
+            grant.withAccess { root in
+                ExternalSaveFolderContents(
+                    candidates: walk.candidates(under: root, layout: layout),
+                    isStale: grant.isStale
+                )
+            }
+        }.value
     }
+}
 
-    // MARK: - Private
+private nonisolated struct ExternalSaveFolderWalk: @unchecked Sendable {
+
+    let fileManager: FileManager
+
+    func candidates(under root: URL, layout: ExternalSaveLayout) -> [ExternalSaveCandidate] {
+        candidateURLs(under: root, layout: layout).compactMap(candidate(at:))
+    }
 
     /// Files worth looking at, hints first and the whole folder only as a
     /// fallback, never deeper than the layout allows.
@@ -43,11 +52,9 @@ final class ExternalSaveFileRepository: PExternalSaveFileRepository {
                   isDirectory.boolValue else { continue }
             let found = files(under: directory, depth: layout.maxSearchDepth)
             if !found.isEmpty {
-                logger.debug("Using hint \(hint), \(found.count) candidates")
                 return found
             }
         }
-        logger.debug("No hint matched, walking the granted folder")
         return files(under: root, depth: layout.maxSearchDepth)
     }
 

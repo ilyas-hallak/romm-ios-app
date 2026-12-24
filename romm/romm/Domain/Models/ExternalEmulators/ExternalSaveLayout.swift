@@ -6,7 +6,7 @@ import Foundation
 /// Battery saves only. The supported apps have nothing in common for save
 /// states: Delta keeps the slot in Core Data, RetroArch writes
 /// `<base>.state<n>`, and Manic keeps states as Realm blobs, not files.
-struct ExternalSaveLayout: Sendable, Equatable {
+nonisolated struct ExternalSaveLayout: Sendable, Equatable {
 
     /// What the save file is named after, in every case something the handoff
     /// has already resolved.

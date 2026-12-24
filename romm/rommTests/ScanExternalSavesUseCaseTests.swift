@@ -35,6 +35,19 @@ private final class FakeLocalROMs: PLocalROMRepository, @unchecked Sendable {
     func getDownloadedROMsCount() throws -> Int { roms.count }
 }
 
+private final class ThreadRecordingFileManager: FileManager, @unchecked Sendable {
+    nonisolated(unsafe) private(set) var readOnMainThread: Bool?
+
+    nonisolated override func contentsOfDirectory(
+        at url: URL,
+        includingPropertiesForKeys keys: [URLResourceKey]?,
+        options mask: FileManager.DirectoryEnumerationOptions = []
+    ) throws -> [URL] {
+        readOnMainThread = Thread.isMainThread
+        return try super.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: mask)
+    }
+}
+
 struct ScanExternalSavesUseCaseTests {
 
     private func makeRoot() -> URL {
@@ -89,14 +102,14 @@ struct ScanExternalSavesUseCaseTests {
     // MARK: - Finding saves where the apps actually put them
 
     /// The RetroArch path from issue #144, core directory and all.
-    @Test func findsRetroArchSavesUnderTheCoreFolder() throws {
+    @Test func findsRetroArchSavesUnderTheCoreFolder() async throws {
         let root = makeRoot()
         write("RetroArch/saves/mgba/Chrono Trigger.srm", in: root)
         let (useCase, _) = makeUseCase(
             root: root, emulator: .retroarch, roms: [rom(id: 7, fileName: "Chrono Trigger.sfc")]
         )
 
-        let scan = try #require(try useCase.execute(for: .retroarch))
+        let scan = try #require(try await useCase.execute(for: .retroarch))
 
         #expect(scan.matched.map(\.romId) == [7])
         #expect(scan.unmatchedFileNames.isEmpty)
@@ -104,7 +117,7 @@ struct ScanExternalSavesUseCaseTests {
 
     /// The Manic path from issue #144, where the level below `saves` is the
     /// system for most cores and the core name for n64.
-    @Test func findsManicSavesUnderBothSystemAndCoreFolders() throws {
+    @Test func findsManicSavesUnderBothSystemAndCoreFolders() async throws {
         let root = makeRoot()
         write("3DS/sdmc/saves/gba/Pokemon Emerald.sav", in: root)
         write("3DS/sdmc/saves/Mupen64Plus-Next/Mario 64.srm", in: root)
@@ -113,14 +126,14 @@ struct ScanExternalSavesUseCaseTests {
             roms: [rom(id: 1, fileName: "Pokemon Emerald.gba"), rom(id: 2, fileName: "Mario 64.z64")]
         )
 
-        let scan = try #require(try useCase.execute(for: .manicEmu))
+        let scan = try #require(try await useCase.execute(for: .manicEmu))
 
         #expect(Set(scan.matched.map(\.romId)) == [1, 2])
     }
 
     /// Delta names a save after the SHA-1 the deep link resolves, so a scan can
     /// only match ROMs whose identifier is already known.
-    @Test func matchesDeltaSavesByCachedIdentifier() throws {
+    @Test func matchesDeltaSavesByCachedIdentifier() async throws {
         let root = makeRoot()
         let sha1 = "4f2b8c1d9e0a7b6c5d4e3f2a1b0c9d8e7f6a5b4c"
         write("Database/\(sha1).sav", in: root)
@@ -130,21 +143,21 @@ struct ScanExternalSavesUseCaseTests {
             identifiers: [3: sha1]
         )
 
-        let scan = try #require(try useCase.execute(for: .delta))
+        let scan = try #require(try await useCase.execute(for: .delta))
 
         #expect(scan.matched.map(\.romId) == [3])
     }
 
     /// Without a cached identifier there is nothing to match against, and the
     /// file has to be reported as unmatched rather than silently dropped.
-    @Test func reportsDeltaSavesWithoutACachedIdentifier() throws {
+    @Test func reportsDeltaSavesWithoutACachedIdentifier() async throws {
         let root = makeRoot()
         write("Database/deadbeef00112233445566778899aabbccddeeff.sav", in: root)
         let (useCase, _) = makeUseCase(
             root: root, emulator: .delta, roms: [rom(id: 3, fileName: "Zelda.gba")]
         )
 
-        let scan = try #require(try useCase.execute(for: .delta))
+        let scan = try #require(try await useCase.execute(for: .delta))
 
         #expect(scan.matched.isEmpty)
         #expect(scan.unmatchedFileNames.count == 1)
@@ -154,35 +167,35 @@ struct ScanExternalSavesUseCaseTests {
 
     /// The whole reason the paths are hints: an app that moved its files must
     /// still be found, or the feature fails silently.
-    @Test func fallsBackToWalkingTheFolderWhenNoHintMatches() throws {
+    @Test func fallsBackToWalkingTheFolderWhenNoHintMatches() async throws {
         let root = makeRoot()
         write("SomewhereElse/Chrono Trigger.srm", in: root)
         let (useCase, _) = makeUseCase(
             root: root, emulator: .retroarch, roms: [rom(id: 7, fileName: "Chrono Trigger.sfc")]
         )
 
-        let scan = try #require(try useCase.execute(for: .retroarch))
+        let scan = try #require(try await useCase.execute(for: .retroarch))
 
         #expect(scan.matched.map(\.romId) == [7])
     }
 
     /// A folder deeper than the layout allows is not descended into, so a scan
     /// cannot wander through an entire ROM collection.
-    @Test func doesNotDescendPastTheDepthLimit() throws {
+    @Test func doesNotDescendPastTheDepthLimit() async throws {
         let root = makeRoot()
         write("a/b/c/d/e/Chrono Trigger.srm", in: root)
         let (useCase, _) = makeUseCase(
             root: root, emulator: .retroarch, roms: [rom(id: 7, fileName: "Chrono Trigger.sfc")]
         )
 
-        let scan = try #require(try useCase.execute(for: .retroarch))
+        let scan = try #require(try await useCase.execute(for: .retroarch))
 
         #expect(scan.matched.isEmpty)
     }
 
     // MARK: - What is not a save
 
-    @Test func ignoresRomsAndArtworkBesideTheSave() throws {
+    @Test func ignoresRomsAndArtworkBesideTheSave() async throws {
         let root = makeRoot()
         let sha1 = "4f2b8c1d9e0a7b6c5d4e3f2a1b0c9d8e7f6a5b4c"
         write("Database/\(sha1).sav", in: root)
@@ -193,7 +206,7 @@ struct ScanExternalSavesUseCaseTests {
             roms: [rom(id: 3, fileName: "Zelda.gba")], identifiers: [3: sha1]
         )
 
-        let scan = try #require(try useCase.execute(for: .delta))
+        let scan = try #require(try await useCase.execute(for: .delta))
 
         #expect(scan.matched.count == 1)
         #expect(scan.matched.first?.fileName == "\(sha1).sav")
@@ -202,33 +215,33 @@ struct ScanExternalSavesUseCaseTests {
 
     /// An empty file is not a save. Offering to upload one over a real save on
     /// the server would lose a game.
-    @Test func ignoresEmptySaveFiles() throws {
+    @Test func ignoresEmptySaveFiles() async throws {
         let root = makeRoot()
         write("RetroArch/saves/mgba/Chrono Trigger.srm", in: root, bytes: 0)
         let (useCase, _) = makeUseCase(
             root: root, emulator: .retroarch, roms: [rom(id: 7, fileName: "Chrono Trigger.sfc")]
         )
 
-        let scan = try #require(try useCase.execute(for: .retroarch))
+        let scan = try #require(try await useCase.execute(for: .retroarch))
 
         #expect(scan.matched.isEmpty)
     }
 
     // MARK: - No grant
 
-    @Test func returnsNothingWithoutAGrantedFolder() throws {
+    @Test func returnsNothingWithoutAGrantedFolder() async throws {
         let useCase = ScanExternalSavesUseCase(
             saveFiles: ExternalSaveFileRepository(folderStore: FakeFolderStore()),
             localROMs: FakeLocalROMs(),
             handoffStore: FakeHandoffStore()
         )
 
-        #expect(try useCase.execute(for: .retroarch) == nil)
+        #expect(try await useCase.execute(for: .retroarch) == nil)
     }
 
     /// A bookmark that resolved but whose folder moved still scans; the staleness
     /// is passed on so the screen can say so.
-    @Test func reportsAStaleGrant() throws {
+    @Test func reportsAStaleGrant() async throws {
         let root = makeRoot()
         write("RetroArch/saves/mgba/Chrono Trigger.srm", in: root)
         let (useCase, folders) = makeUseCase(
@@ -236,9 +249,27 @@ struct ScanExternalSavesUseCaseTests {
         )
         folders.stale.insert(.retroarch)
 
-        let scan = try #require(try useCase.execute(for: .retroarch))
+        let scan = try #require(try await useCase.execute(for: .retroarch))
 
         #expect(scan.isStale)
         #expect(scan.matched.count == 1)
+    }
+
+    // MARK: - Big folders
+
+    /// Reading a big folder on the main thread got the app killed (#294).
+    @MainActor
+    @Test func readsTheFolderOffTheMainThread() async throws {
+        let root = makeRoot()
+        write("Chrono Trigger.srm", in: root)
+        let folders = FakeFolderStore()
+        folders.folders[.manicEmu] = root
+        let fileManager = ThreadRecordingFileManager()
+        let repository = ExternalSaveFileRepository(folderStore: folders, fileManager: fileManager)
+
+        let contents = await repository.contents(for: .manicEmu)
+
+        #expect(contents?.candidates.count == 1)
+        #expect(fileManager.readOnMainThread == false)
     }
 }

@@ -42,7 +42,7 @@ final class ExternalEmulatorAppSettingsViewModel {
     func refresh() async {
         updateStatus()
         guard hasFolder else { return }
-        scan = await scanUseCase.executeInBackground(for: emulator)
+        scan = try? await scanUseCase.execute(for: emulator)
         // The folder may have been disconnected while it was read.
         if !hasFolder { scan = nil }
     }

@@ -2,22 +2,9 @@ import Foundation
 
 protocol PScanExternalSavesUseCase {
     /// Reads one app's granted folder. Returns nil when no folder was granted.
-    func execute(for emulator: ExternalEmulatorID) throws -> ExternalSaveScan?
+    func execute(for emulator: ExternalEmulatorID) async throws -> ExternalSaveScan?
     /// Reads every app that has a granted folder.
-    func executeForAllGranted() -> [ExternalSaveScan]
-}
-
-/// A granted folder can hold thousands of files, or sit in iCloud. Reading it on
-/// the main thread freezes the app until iOS ends it.
-extension PScanExternalSavesUseCase {
-
-    func executeInBackground(for emulator: ExternalEmulatorID) async -> ExternalSaveScan? {
-        await Task.detached(priority: .userInitiated) { try? self.execute(for: emulator) }.value
-    }
-
-    func executeForAllGrantedInBackground() async -> [ExternalSaveScan] {
-        await Task.detached(priority: .userInitiated) { self.executeForAllGranted() }.value
-    }
+    func executeForAllGranted() async -> [ExternalSaveScan]
 }
 
 /// Matches the battery saves another emulator app has written to the ROMs this
@@ -42,9 +29,9 @@ final class ScanExternalSavesUseCase: PScanExternalSavesUseCase {
         self.handoffStore = handoffStore
     }
 
-    func execute(for emulator: ExternalEmulatorID) throws -> ExternalSaveScan? {
+    func execute(for emulator: ExternalEmulatorID) async throws -> ExternalSaveScan? {
         guard let layout = emulator.emulator.saveLayout,
-              let contents = saveFiles.contents(for: emulator) else { return nil }
+              let contents = await saveFiles.contents(for: emulator) else { return nil }
 
         let index = try romIndex(for: emulator, layout: layout)
         var matched: [ExternalSaveFile] = []
@@ -68,8 +55,12 @@ final class ScanExternalSavesUseCase: PScanExternalSavesUseCase {
         )
     }
 
-    func executeForAllGranted() -> [ExternalSaveScan] {
-        saveFiles.emulatorsWithFolder().compactMap { try? execute(for: $0) }
+    func executeForAllGranted() async -> [ExternalSaveScan] {
+        var scans: [ExternalSaveScan] = []
+        for emulator in saveFiles.emulatorsWithFolder() {
+            if let scan = try? await execute(for: emulator) { scans.append(scan) }
+        }
+        return scans
     }
 
     // MARK: - Private
