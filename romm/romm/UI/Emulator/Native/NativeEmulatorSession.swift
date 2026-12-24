@@ -2,6 +2,7 @@
 import Foundation
 import UIKit
 import AVFoundation
+import os
 import DeltaCore
 import GBADeltaCore
 import GameController
@@ -251,6 +252,8 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     var onControlsHiddenChanged: ((Bool) -> Void)?
     /// Called with a user-facing message when the resume slot can't be loaded.
     var onResumeFailed: ((String) -> Void)?
+    /// Called once the core runs, so after the battery save arrived.
+    var onStarted: (() -> Void)?
 
     private(set) var isFastForwarding = false
 
@@ -269,6 +272,15 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     /// core up, `resume()` must not start it: DeltaCore would run a `.stopped`
     /// core without controllers or the battery save (issue #178).
     private var phase = Phase.launching
+    var isLaunching: Bool { phase == .launching }
+
+    /// The view is in the background or shows the menu.
+    private var isSuspended = false
+
+    /// DeltaCore starts and resumes the core by itself, as its view appears and
+    /// whenever the app turns active. Closed until the battery save is in place,
+    /// and again for as long as the session is suspended.
+    private let mayRun = OSAllocatedUnfairLock(initialState: false)
 
     /// Owned here so the display manager can hold it weakly: the target must not
     /// outlive the core it renders from.
@@ -279,6 +291,11 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     private var remoteController: RemoteGameController?
 
     // MARK: - GameViewControllerDelegate
+
+    /// Asked on the main thread as well as on DeltaCore's own queue.
+    nonisolated func gameViewControllerShouldResumeEmulation(_ gameViewController: GameViewController) -> Bool {
+        mayRun.withLock { $0 }
+    }
 
     func gameViewController(_ gameViewController: GameViewController, handleMenuInputFrom gameController: GameController) {
         onMenuRequested?()
@@ -377,6 +394,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         Task { [weak self] in
             guard let self else { return }
             await self.cloudSync?.pullBeforeLaunch()
+            await self.waitWhileSuspended()
             // The player may have quit while the pull was still running.
             guard self.phase == .launching else { return }
             self.loadBatteryIfAvailable()
@@ -387,6 +405,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
             // category to play out of. Left alone on purpose: melonDS opens the DS
             // microphone on the input it provides, and taking it back kills that
             // microphone and rebuilds DeltaCore's audio engine mid start.
+            self.mayRun.withLock { $0 = true }
             self.viewController.startEmulation()
             self.emulatorCore?.rate = NativeEmulatorPlaybackRate.normal
             // Assigning this re-runs that volume decision, now without the
@@ -401,6 +420,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
             self.recheckOutputVolumeAfterStart()
             self.registerExternalRenderTarget()
             self.phase = .running
+            self.onStarted?()
             guard let slot = resumeSlot else { return }
             try? await Task.sleep(nanoseconds: 600_000_000)
             self.viewController.pauseEmulation()
@@ -414,7 +434,16 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         }
     }
 
+    /// The core must not come up behind the menu or in the background.
+    private func waitWhileSuspended() async {
+        while isSuspended, phase == .launching {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     func pause() {
+        isSuspended = true
+        mayRun.withLock { $0 = false }
         setFastForwarding(false)
         viewController.pauseEmulation()
         // A pause is often the last thing that runs: iOS can end a backgrounded
@@ -422,7 +451,9 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         flushBattery()
     }
     func resume() {
+        isSuspended = false
         guard phase == .running else { return }
+        mayRun.withLock { $0 = true }
         viewController.resumeEmulation()
         // Controller may have (dis)connected while paused in the menu.
         updateOnScreenControlsVisibility()
@@ -438,6 +469,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         // user's to push, the core holds at most the file it booted from.
         let pushesBattery = phase == .running
         phase = .stopped
+        mayRun.withLock { $0 = false }
         setFastForwarding(false)
         SecondControllerManager.shared.setInput(nil)
         detachExternalControllers()
@@ -744,7 +776,14 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
 
     // MARK: - Save / Load
 
+    /// The menu is already reachable while the battery save is still loading.
+    /// A state taken from a core without a game would replace a good one.
+    private func requireRunningGame() throws {
+        guard phase == .running else { throw SaveStateCaptureError.gameNotRunning }
+    }
+
     func saveState(slot: Int) async throws {
+        try requireRunningGame()
         guard let core = emulatorCore else { return }
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("state-\(UUID().uuidString).dltastate")
@@ -763,6 +802,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     }
 
     func loadState(slot: Int) async throws {
+        try requireRunningGame()
         guard let core = emulatorCore else { return }
         let appGameType = DeltaGameType(gameTypeIdentifier: gameType.rawValue)
         guard let data = try saveStates.readStateForLoading(romId: romId, slot: slot, gameType: appGameType) else { return }
@@ -779,6 +819,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     }
 
     func undoLoad() throws {
+        try requireRunningGame()
         guard let core = emulatorCore else { return }
         guard let data = try saveStates.readUndoLoadState(romId: romId) else { return }
         let tmp = FileManager.default.temporaryDirectory

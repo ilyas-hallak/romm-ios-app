@@ -24,6 +24,7 @@ final class NativeEmulatorViewModel {
     var controlsHidden: Bool = false
     /// Short message over the running game, e.g. a resume slot that failed to load.
     var notice: String?
+    private(set) var isWaitingForSave = false
 
     private let getDownloadedROM: PGetDownloadedROMUseCase
     private let resolveROMFile: PResolveROMFileUseCase
@@ -99,6 +100,9 @@ final class NativeEmulatorViewModel {
             session?.onResumeFailed = { [weak self] message in
                 self?.notice = message
             }
+            session?.onStarted = { [weak self] in
+                self?.isWaitingForSave = false
+            }
             // The session sequences the resume-load after emulation is live and
             // performs it while paused (see NativeEmulatorSession.start).
             session?.start(resumeSlot: resumeSlot)
@@ -106,6 +110,7 @@ final class NativeEmulatorViewModel {
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
                 withAnimation(.easeOut(duration: 0.3)) {
                     isLoading = false
+                    isWaitingForSave = session?.isLaunching == true
                 }
             }
         } catch {

@@ -14,11 +14,15 @@ struct SaveStateEntry: Equatable, Identifiable {
 enum SaveStateCaptureError: LocalizedError {
     /// The core never finished writing the state file it was asked for.
     case incomplete
+    /// The core has no game yet, so there is nothing to capture or load into.
+    case gameNotRunning
 
     var errorDescription: String? {
         switch self {
         case .incomplete:
             return "The emulator did not finish writing the save state. Nothing was overwritten."
+        case .gameNotRunning:
+            return "The game has not started yet. Nothing was changed."
         }
     }
 }
