@@ -4,6 +4,10 @@ import SwiftUI
 struct RommTVApp: App {
     @UIApplicationDelegateAdaptor(RommTVAppDelegate.self) private var appDelegate
 
+    init() {
+        LegacyURLCacheCleanup().run()
+    }
+
     var body: some Scene {
         WindowGroup {
             #if DEBUG

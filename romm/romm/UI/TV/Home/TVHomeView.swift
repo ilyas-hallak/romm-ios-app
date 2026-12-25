@@ -117,6 +117,8 @@ private struct TVHomeRomSection<Item: Identifiable>: View {
                         }
                     }
                 }
+                // The focused card grows past the row, it must not be cut off.
+                .scrollClipDisabled()
             }
         }
     }

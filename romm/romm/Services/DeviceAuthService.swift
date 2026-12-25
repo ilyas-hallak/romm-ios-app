@@ -71,7 +71,7 @@ final class DeviceAuthService: PDeviceAuthService {
 
     private func makeSession() -> URLSession {
         URLSession(
-            configuration: .default.withoutCookies(),
+            configuration: .authenticated,
             delegate: PrivateNetworkURLSessionDelegate(),
             delegateQueue: nil
         )

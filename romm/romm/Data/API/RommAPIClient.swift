@@ -201,7 +201,7 @@ class RommAPIClient: PRommAPIClient {
         if let urlSession = urlSession {
             self.urlSession = urlSession
         } else {
-            let configuration = URLSessionConfiguration.default.withoutCookies()
+            let configuration = URLSessionConfiguration.authenticated
             configuration.timeoutIntervalForRequest = 30.0
             configuration.timeoutIntervalForResource = 60 * 60
             configuration.waitsForConnectivity = true

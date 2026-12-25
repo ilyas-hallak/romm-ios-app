@@ -22,4 +22,9 @@ struct URLSessionConfigurationWithoutCookiesTests {
         #expect(client.urlSession.configuration.httpCookieStorage == nil)
         #expect(client.urlSession.configuration.httpShouldSetCookies == false)
     }
+
+    /// The cache would keep the `Authorization` header on disk.
+    @Test func defaultClientSessionHasNoURLCache() {
+        #expect(RommAPIClient().urlSession.configuration.urlCache == nil)
+    }
 }
