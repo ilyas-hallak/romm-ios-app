@@ -104,14 +104,17 @@ class SetupRepository: PSetupRepository {
     // MARK: - Constants
     private let userDefaultsPrefix = "setup_"
     
-    // UserDefaults Keys
-    private let setupConfigurationKey = "setup_configuration_json"
-    
+    private let store: SetupConfigurationStore
+
+    init(store: SetupConfigurationStore = SetupConfigurationStore()) {
+        self.store = store
+    }
+
     // MARK: - Public Methods
     
     func saveSetupConfiguration(_ config: SetupConfiguration) throws {
         defer { NotificationCenter.default.post(name: .credentialsDidChange, object: nil) }
-        logger.info("Saving setup configuration as JSON...")
+        logger.info("Saving setup configuration...")
         logger.debug("Server URL: \(config.serverURL)")
         logger.debug("Username: \(config.username)")
         logger.debug("Setup Date: \(config.setupDate)")
@@ -122,54 +125,26 @@ class SetupRepository: PSetupRepository {
         logger.debug("Allow Incompatible Version Login: \(config.allowIncompatibleVersionLogin)")
         logger.debug("Alternative Server URL: \(config.alternativeServerURL ?? "none")")
         
-        do {
-            let jsonData = try JSONEncoder().encode(config)
-            let jsonString = String(data: jsonData, encoding: .utf8) ?? ""
-            
-            UserDefaults.standard.set(jsonString, forKey: setupConfigurationKey)
-            
-            logger.debug("JSON data size: \(jsonData.count) bytes")
-            logger.info("Setup configuration saved as JSON successfully")
-            
-        } catch {
-            logger.error("Failed to encode configuration as JSON: \(error)")
-            throw SetupRepositoryError.invalidData
-        }
+        try store.save(config)
+        logger.info("Setup configuration saved")
     }
     
     func getSetupConfiguration() -> SetupConfiguration? {
-        logger.debug("Reading setup configuration from JSON...")
-        
-        guard let jsonString = UserDefaults.standard.string(forKey: setupConfigurationKey),
-              !jsonString.isEmpty else {
-            logger.warning("No setup configuration JSON found")
+        guard let config = store.load() else {
+            logger.warning("No setup configuration found")
             return nil
         }
-        
-        guard let jsonData = jsonString.data(using: .utf8) else {
-            logger.error("Failed to convert JSON string to data")
-            return nil
-        }
-        
-        do {
-            let config = try JSONDecoder().decode(SetupConfiguration.self, from: jsonData)
-            
-            logger.info("Setup configuration loaded from JSON")
-            logger.debug("Server URL: \(config.serverURL)")
-            logger.debug("Username: \(config.username)")
-            logger.debug("Has Password: \(config.password != nil)")
-            logger.debug("Has Access Token: \(config.token != nil)")
-            logger.debug("Has Refresh Token: \(config.refreshToken != nil)")
-            logger.debug("Allow Incompatible Version Login: \(config.allowIncompatibleVersionLogin)")
-            logger.debug("Setup Date: \(config.setupDate)")
-            logger.debug("Version: \(config.version)")
-            
-            return config
-            
-        } catch {
-            logger.error("Failed to decode configuration from JSON: \(error)")
-            return nil
-        }
+
+        logger.info("Setup configuration loaded")
+        logger.debug("Server URL: \(config.serverURL)")
+        logger.debug("Username: \(config.username)")
+        logger.debug("Has Password: \(config.password != nil)")
+        logger.debug("Has Access Token: \(config.token != nil)")
+        logger.debug("Has Refresh Token: \(config.refreshToken != nil)")
+        logger.debug("Allow Incompatible Version Login: \(config.allowIncompatibleVersionLogin)")
+        logger.debug("Setup Date: \(config.setupDate)")
+        logger.debug("Version: \(config.version)")
+        return config
     }
     
     func isSetupComplete() -> Bool {
@@ -213,7 +188,7 @@ class SetupRepository: PSetupRepository {
         
         // Save updated configuration
         try saveSetupConfiguration(updatedConfig)
-        logger.info("Token updated in JSON configuration")
+        logger.info("Token updated")
     }
 
     func updateAlternativeServerURL(_ url: String?) throws {
@@ -328,9 +303,6 @@ class SetupRepository: PSetupRepository {
         }
         request.httpBody = httpBody
 
-        logger.debug("Request headers: \(request.allHTTPHeaderFields ?? [:])")
-        logger.debug("Request body: \(formData)")
-
         await connectionLogger.logConnecting()
         await connectionLogger.log("POST \(tokenURL.path)", type: .info)
 
@@ -340,7 +312,7 @@ class SetupRepository: PSetupRepository {
 
             // Use URLSession with private network delegate for self-signed certs
             let sessionDelegate = PrivateNetworkURLSessionDelegate()
-            let configuration = URLSessionConfiguration.default.withoutCookies()
+            let configuration = URLSessionConfiguration.authenticated
             configuration.timeoutIntervalForRequest = 30.0
             configuration.waitsForConnectivity = true
             let session = URLSession(configuration: configuration, delegate: sessionDelegate, delegateQueue: nil)
@@ -349,7 +321,6 @@ class SetupRepository: PSetupRepository {
 
             logger.debug("Response received")
             logger.debug("Response data size: \(data.count) bytes")
-            logger.debug("Response data: \(String(data: data, encoding: .utf8) ?? "nil")")
 
             guard let httpResponse = response as? HTTPURLResponse else {
                 logger.error("Not an HTTP response")

@@ -33,10 +33,12 @@ enum KeychainError: LocalizedError {
 
 class KeychainService: PKeychainService {
     private let service: String
+    private let accessibility: CFString
     private let logger = Logger.data
     
-    init(service: String) {
+    init(service: String, accessibility: CFString = kSecAttrAccessibleWhenUnlockedThisDeviceOnly) {
         self.service = service
+        self.accessibility = accessibility
     }
     
     func save(key: String, value: String) throws {
@@ -47,16 +49,18 @@ class KeychainService: PKeychainService {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: key,
-            kSecAttrService as String: service,
+            kSecAttrService as String: service
+        ]
+        let attributes: [String: Any] = [
             kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            kSecAttrAccessible as String: accessibility
         ]
         
-        // Delete existing item first
-        SecItemDelete(query as CFDictionary)
-        
-        // Add new item
-        let status = SecItemAdd(query as CFDictionary, nil)
+        // Updating in place keeps the old value when the write fails.
+        var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(query.merging(attributes) { $1 } as CFDictionary, nil)
+        }
         guard status == errSecSuccess else {
             logger.error("Keychain save error for service '\(service)': \(status)")
             throw KeychainError.saveFailed(status)
@@ -111,6 +115,13 @@ class KeychainService: PKeychainService {
 extension KeychainService {
     // Setup-specific convenience methods
     static let setup = KeychainService(service: "com.romm.app.setup")
+
+    // Password and OAuth tokens. The app also needs them while it runs in the
+    // background on a locked iPhone, and they move along to a new device.
+    static let setupSecrets = KeychainService(
+        service: "com.romm.app.setup",
+        accessibility: kSecAttrAccessibleAfterFirstUnlock
+    )
 
     // SFTP-specific convenience methods
     static let sftp = KeychainService(service: "com.romm.sftp")
