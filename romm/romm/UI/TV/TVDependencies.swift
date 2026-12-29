@@ -107,7 +107,8 @@ final class TVDependencies {
             analogSticksPreference: analogSticksPreference,
             rumblePreference: rumblePreference,
             manualRepository: manualRepository,
-            localROMRepository: self.localROMRepository
+            localROMRepository: self.localROMRepository,
+            discPlaylist: DiscPlaylistWriter(fileSystem: DefaultFileSystemService())
         )
         self.gameReadyCoordinator = TVGameReadyCoordinator(
             downloadQueueManager: self.downloadQueueManager,
