@@ -20,6 +20,7 @@ struct EmulatorView: View {
         _viewModel = State(
             initialValue: EmulatorViewModel(
                 rom: rom,
+                getStorage: factory.makeGetWebPlayerStorageUseCase(),
                 bezelPreference: factory.emulatorBezelPreference
             )
         )
@@ -29,14 +30,18 @@ struct EmulatorView: View {
         NavigationView {
             ZStack {
                 // WebView - Full screen
-                EmulatorWebView(viewModel: viewModel)
-                    .id(viewModel.emulatorURL?.absoluteString ?? "webview")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .webEmulatorBezel(
-                        isEnabled: viewModel.showsBezel,
-                        platformSlug: rom.platformSlug
-                    )
-                    .edgesIgnoringSafeArea(.bottom)  // Ignore bottom, navbar handles top
+                if let dataStore = viewModel.dataStore {
+                    EmulatorWebView(viewModel: viewModel, dataStore: dataStore)
+                        .id(viewModel.emulatorURL?.absoluteString ?? "webview")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .webEmulatorBezel(
+                            isEnabled: viewModel.showsBezel,
+                            platformSlug: rom.platformSlug
+                        )
+                        .edgesIgnoringSafeArea(.bottom)  // Ignore bottom, navbar handles top
+                } else {
+                    Color.black
+                }
 
                 // Overlay Controls (optional, for later)
                 if viewModel.showControls {
@@ -121,7 +126,7 @@ struct EmulatorView: View {
         }
         .task {
             // Start emulator when view appears
-            viewModel.startEmulator()
+            await viewModel.startEmulator()
         }
         .onChange(of: viewModel.emulatorURL) { _, newURL in
             if let newURL {
@@ -139,21 +144,13 @@ struct EmulatorView: View {
 
 struct EmulatorWebView: UIViewRepresentable {
     var viewModel: EmulatorViewModel
+    let dataStore: WKWebsiteDataStore
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         print("🧩 WKWebView makeUIView created")
 
-        // Use persistent data store to keep cookies and login between app restarts
-        config.websiteDataStore = WKWebsiteDataStore.default()
-
-        // SYNC: Copy all cookies from HTTPCookieStorage to WKWebView
-        // This ensures app's login cookies are available in WebView
-        let sharedCookies = HTTPCookieStorage.shared.cookies ?? []
-        print("🍪 Syncing \(sharedCookies.count) cookies from HTTPCookieStorage to WKWebView")
-        for cookie in sharedCookies {
-            config.websiteDataStore.httpCookieStore.setCookie(cookie)
-        }
+        config.websiteDataStore = dataStore
 
         // Audio & Media playback configuration
         config.allowsInlineMediaPlayback = true
@@ -240,34 +237,12 @@ struct EmulatorWebView: UIViewRepresentable {
         context.coordinator.webView = webView
         context.coordinator.hasLoaded = true
 
-        // Sync cookies from HTTPCookieStorage before loading
-        Task { @MainActor in
-            await context.coordinator.syncCookiesFromHTTPStorage(for: webView, url: emulatorURL)
-
-            // Create request
-            let request = URLRequest(url: emulatorURL)
-
-            // Load the ROMM EmulatorJS page
-            print("📱 Loading page now...")
-            webView.load(request)
-
-            context.coordinator.startReadyProbe(on: webView)
-        }
+        webView.load(URLRequest(url: emulatorURL))
+        context.coordinator.startReadyProbe(on: webView)
     }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(viewModel: viewModel)
-    }
-
-    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
-        // Sync cookies FROM WebView back to HTTPCookieStorage before view is destroyed
-        print("🍪 Syncing cookies from WKWebView back to HTTPCookieStorage")
-        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
-            for cookie in cookies {
-                HTTPCookieStorage.shared.setCookie(cookie)
-            }
-            print("🍪 Synced \(cookies.count) cookies back to HTTPCookieStorage")
-        }
     }
 
     class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
@@ -339,45 +314,6 @@ struct EmulatorWebView: UIViewRepresentable {
                     print("🔎 READY probe injected")
                 }
             })
-        }
-
-        func syncCookiesFromHTTPStorage(for webView: WKWebView, url: URL) async {
-            logger.info("🍪 Syncing cookies from HTTPCookieStorage to WKWebView")
-
-            guard let domain = url.host else {
-                logger.warning("⚠️ Cannot extract domain from URL: \(url.absoluteString)")
-                return
-            }
-
-            // Get ALL cookies from shared storage (used by URLSession/API calls)
-            let sharedCookies = HTTPCookieStorage.shared.cookies ?? []
-
-            // Filter cookies relevant for this domain
-            let relevantCookies = sharedCookies.filter { cookie in
-                // Match if cookie domain contains URL domain or vice versa
-                cookie.domain.contains(domain) || domain.contains(cookie.domain)
-            }
-
-            logger.info("🍪 Found \(sharedCookies.count) total cookies in HTTPCookieStorage")
-            logger.info("🍪 \(relevantCookies.count) cookies match domain '\(domain)'")
-
-            // Copy each relevant cookie to WKWebView
-            for cookie in relevantCookies {
-                await webView.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
-                logger.info(
-                    "   ✅ Synced: \(cookie.name) (domain: \(cookie.domain), expires: \(cookie.expiresDate?.description ?? "session"))"
-                )
-            }
-
-            let store = webView.configuration.websiteDataStore.httpCookieStore
-            store.getAllCookies { cookies in
-                self.logger.info("🍪 WKWebView now has \(cookies.count) cookies")
-                for c in cookies {
-                    self.logger.info("   • \(c.name) (domain: \(c.domain), path: \(c.path))")
-                }
-            }
-
-            logger.info("✅ Cookie sync complete - WKWebView should now be authenticated")
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!)
