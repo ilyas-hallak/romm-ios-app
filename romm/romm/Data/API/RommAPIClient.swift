@@ -203,7 +203,8 @@ class RommAPIClient: PRommAPIClient {
             let configuration = URLSessionConfiguration.default.withoutCookies()
             configuration.timeoutIntervalForRequest = 30.0
             configuration.timeoutIntervalForResource = 60 * 60
-            configuration.waitsForConnectivity = true
+            // Waiting would last as long as the resource timeout, with no error to show.
+            configuration.waitsForConnectivity = false
             configuration.allowsCellularAccess = true
             configuration.allowsExpensiveNetworkAccess = true
             configuration.allowsConstrainedNetworkAccess = true
