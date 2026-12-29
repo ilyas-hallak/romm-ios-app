@@ -26,6 +26,9 @@ nonisolated struct KnownAccount: Codable, Equatable, Sendable {
     /// Whether saves from before accounts were kept apart are this user's,
     /// `nil` until asked.
     var ownsLegacySaves: Bool?
+    /// Whether the web player's storage from before it was kept apart is this
+    /// user's, `nil` until the server has said.
+    var ownsSharedWebStorage: Bool?
     /// The sign-in that added this account, to recognise its user later on.
     var addedBySignInAt: Date?
 }
