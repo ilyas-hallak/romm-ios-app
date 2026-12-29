@@ -7,28 +7,6 @@ import Foundation
 import Testing
 @testable import romm
 
-private func makeRomFile(
-    id: Int,
-    fileName: String,
-    category: RomFileCategory? = nil
-) -> RomFileSchema {
-    RomFileSchema(
-        id: id,
-        romId: 1,
-        fileName: fileName,
-        filePath: fileName,
-        fileSizeBytes: 0,
-        fullPath: fileName,
-        createdAt: Date(timeIntervalSince1970: 0),
-        updatedAt: Date(timeIntervalSince1970: 0),
-        lastModified: nil,
-        crcHash: nil,
-        md5Hash: nil,
-        sha1Hash: nil,
-        category: category
-    )
-}
-
 private func makeChannel(
     id: String,
     label: String,

@@ -71,6 +71,18 @@ struct TVPauseMenuNavigationTests {
         }
     }
 
+    @Test(arguments: [
+        (TVQuickMenuTile.fastForward, EmulatorMenuCommand.down, TVQuickMenuTile.manual),
+        (.quit, .down, .manual),
+        (.manual, .up, .fastForward),
+        (.manual, .left, .manual),
+        (.manual, .down, .manual),
+    ])
+    func reachesTheRowBelowTheGrid(from: TVQuickMenuTile, command: EmulatorMenuCommand, expected: TVQuickMenuTile) {
+        let rows = TVQuickMenuTile.rows(extras: [.manual])
+        #expect(TVPauseMenuNavigation.moveGrid(from: from, by: command, rows: rows) == expected)
+    }
+
     // MARK: - Save State / Load State overlay
 
     @Test(arguments: [

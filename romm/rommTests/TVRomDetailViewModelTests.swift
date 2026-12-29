@@ -387,7 +387,8 @@ struct TVRomDetailViewModelTests {
                 romId: Self.romId,
                 getCollectionsUseCase: GetCollectionsUseCase(collectionsRepository: FakeCollectionsRepository()),
                 updateCollectionUseCase: UpdateCollectionUseCase(collectionsRepository: FakeCollectionsRepository())
-            )
+            ),
+            manualRepository: FakeManualFileRepository()
         )
     }
 

@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Pause menu for the tvOS player: a card with a 4x2 grid of tiles (Resume,
 /// Save State, Load State, Undo, Fast Forward, Settings, Restart, Quit), a
-/// hotkey bar below it, and three overlays the tiles open (the slot picker
-/// for Save/Load State, Settings, and the Restart/Quit confirmation).
+/// hotkey bar below it, and the overlays the tiles open (the slot picker for
+/// Save/Load State, Settings, the Restart/Quit confirmation and the manual).
 ///
 /// Navigation works two ways at once. The Siri Remote drives `focusedTile`
 /// (and the overlays' own `@FocusState`) through tvOS's own focus engine for
@@ -28,6 +28,8 @@ struct TVPauseMenuView: View {
     let ps1ResolutionPreference: PPS1ResolutionPreference?
     let picturePreference: PPicturePreference?
     let analogSticksPreference: PAnalogSticksPreference?
+    /// `nil` when the game has no manual.
+    let makeManualReader: (() -> TVManualReaderModel?)?
     let onResume: () -> Void
     let onQuit: () -> Void
 
@@ -47,9 +49,12 @@ struct TVPauseMenuView: View {
     @State private var pictureMode = PictureMode.sharp
     @State private var analogSticksEnabled = false
     @State private var hasPad = false
+    /// The tiles alone, `tileGridWidth` spans the whole card.
+    @State private var gridWidth: CGFloat?
     @State private var tileGridWidth: CGFloat?
     @State private var isFastForwarding = false
     @State private var showPALFrameRateHint = false
+    @State private var manualReader: TVManualReaderModel?
 
     /// Same 21-slot layout the iPhone menu offers. 0-based to match the
     /// on-disk files (`slot0.state`...) the save-state storage and cloud
@@ -67,6 +72,7 @@ struct TVPauseMenuView: View {
         ps1ResolutionPreference: PPS1ResolutionPreference?,
         picturePreference: PPicturePreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
+        makeManualReader: (() -> TVManualReaderModel?)? = nil,
         onResume: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
@@ -80,6 +86,7 @@ struct TVPauseMenuView: View {
         self.ps1ResolutionPreference = ps1ResolutionPreference
         self.picturePreference = picturePreference
         self.analogSticksPreference = analogSticksPreference
+        self.makeManualReader = makeManualReader
         self.onResume = onResume
         self.onQuit = onQuit
         // Pre-select the most recently touched slot, like the iPhone menu does.
@@ -89,7 +96,11 @@ struct TVPauseMenuView: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.85).ignoresSafeArea()
-            menuCard
+            if overlay == .manual, let manualReader {
+                TVManualReaderView(model: manualReader, onClose: closeOverlay)
+            } else {
+                menuCard
+            }
         }
         .onAppear {
             focusedTile = .resume
@@ -115,7 +126,14 @@ struct TVPauseMenuView: View {
             case .saveState, .loadState: focusedStateItem = .slot
             case .settings: focusedSettingsItem = firstAvailableSettingsItem()
             case .confirmRestart, .confirmQuit: focusedConfirmItem = .cancel
-            case nil: focusedTile = tile(opening: previous)
+            case .manual: break
+            case nil:
+                // The grid was gone while the overlay was open, it can't take
+                // the focus before it is back.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    focusedTile = tile(opening: previous)
+                }
             }
         }
     }
@@ -130,7 +148,7 @@ struct TVPauseMenuView: View {
             case .settings: settingsOverlayContent
             case .confirmRestart: confirmOverlayContent(.restart)
             case .confirmQuit: confirmOverlayContent(.quit)
-            case nil: gridContent
+            case .manual, nil: gridContent
             }
         }
         .padding(RommSpacing.cardSpacing)
@@ -189,15 +207,45 @@ struct TVPauseMenuView: View {
     }
 
     private var tileGrid: some View {
-        Grid(horizontalSpacing: 20, verticalSpacing: 20) {
-            ForEach(Array(TVQuickMenuTile.grid.enumerated()), id: \.offset) { _, row in
-                GridRow {
-                    ForEach(row, id: \.self) { tile in
-                        tileButton(tile)
+        // The extra row is not part of the grid, which would give all rows the
+        // same height.
+        VStack(spacing: 20) {
+            Grid(horizontalSpacing: 20, verticalSpacing: 20) {
+                ForEach(Array(TVQuickMenuTile.grid.enumerated()), id: \.offset) { _, row in
+                    GridRow {
+                        ForEach(row, id: \.self) { tile in
+                            tileButton(tile)
+                        }
                     }
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+            if !extraTiles.isEmpty {
+                HStack(spacing: 20) {
+                    ForEach(extraTiles, id: \.self) { tile in
+                        extraTileButton(tile)
+                    }
+                }
+                .frame(width: gridWidth)
+            }
         }
+    }
+
+    private var extraTiles: [TVQuickMenuTile] {
+        makeManualReader == nil ? [] : [.manual]
+    }
+
+    private func extraTileButton(_ tile: TVQuickMenuTile) -> some View {
+        Button {
+            activate(tile)
+        } label: {
+            Label(tile.title, systemImage: tile.symbolName)
+                .font(RommTypography.body)
+        }
+        .buttonStyle(TVQuickMenuTileStyle(isHighlighted: focusedTile == tile, isDestructive: false, highlightScale: 1.02))
+        .focused($focusedTile, equals: tile)
+        // The tile style takes all the height it gets, away from the grid above.
+        .frame(height: 84)
     }
 
     private func tileButton(_ tile: TVQuickMenuTile) -> some View {
@@ -226,7 +274,8 @@ struct TVPauseMenuView: View {
         .disabled(!available)
         .opacity(available ? 1 : 0.4)
         .focused($focusedTile, equals: tile)
-        .aspectRatio(1 / 0.82, contentMode: .fit)
+        // Flatter with a third row below, so the card still fits the screen.
+        .aspectRatio(extraTiles.isEmpty ? 1 / 0.82 : 1 / 0.6, contentMode: .fit)
     }
 
     private var hotkeyBar: some View {
@@ -265,7 +314,7 @@ struct TVPauseMenuView: View {
         switch tile {
         case .undo: canUndoSave || canUndoLoad
         case .restart: supportsReset
-        case .resume, .saveState, .loadState, .fastForward, .settings, .quit: true
+        case .resume, .saveState, .loadState, .fastForward, .settings, .quit, .manual: true
         }
     }
 
@@ -276,6 +325,7 @@ struct TVPauseMenuView: View {
         case .settings: .settings
         case .confirmRestart: .restart
         case .confirmQuit: .quit
+        case .manual: .manual
         case nil: .resume
         }
     }
@@ -291,11 +341,18 @@ struct TVPauseMenuView: View {
         case .restart where supportsReset: overlay = .confirmRestart
         case .restart: break
         case .quit: overlay = .confirmQuit
+        case .manual: openManual()
         }
     }
 
     private func closeOverlay() {
         overlay = nil
+        manualReader = nil
+    }
+
+    private func openManual() {
+        manualReader = makeManualReader?()
+        overlay = manualReader == nil ? nil : .manual
     }
 
     private func adjustSlot(by delta: Int) {
@@ -739,6 +796,8 @@ struct TVPauseMenuView: View {
         case .saveState, .loadState: handleStateOverlay(command)
         case .settings: handleSettingsOverlay(command)
         case .confirmRestart, .confirmQuit: handleConfirmOverlay(command)
+        case .manual where command == .back: closeOverlay()
+        case .manual: manualReader?.handle(command)
         }
     }
 
@@ -751,7 +810,9 @@ struct TVPauseMenuView: View {
             focusedTile = .resume
             return
         }
-        if let next = TVPauseMenuNavigation.moveGrid(from: current, by: command, isAvailable: isAvailable) {
+        if let next = TVPauseMenuNavigation.moveGrid(
+            from: current, by: command, rows: TVQuickMenuTile.rows(extras: extraTiles), isAvailable: isAvailable
+        ) {
             focusedTile = next
         } else if command == .confirm {
             activate(current)
@@ -953,6 +1014,7 @@ private struct TileGridWidthKey: PreferenceKey {
 private struct TVQuickMenuTileStyle: ButtonStyle {
     let isHighlighted: Bool
     let isDestructive: Bool
+    var highlightScale: CGFloat = 1.06
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -964,7 +1026,7 @@ private struct TVQuickMenuTileStyle: ButtonStyle {
                     .fill(isHighlighted ? RommColors.accent : Color.white.opacity(0.08))
             )
             .shadow(color: .black.opacity(isHighlighted ? 0.35 : 0), radius: 16, y: 8)
-            .scaleEffect(isHighlighted ? 1.06 : 1)
+            .scaleEffect(isHighlighted ? highlightScale : 1)
             .offset(y: isHighlighted ? -4 : 0)
             .opacity(configuration.isPressed ? 0.85 : 1)
             .animation(.easeOut(duration: 0.15), value: isHighlighted)

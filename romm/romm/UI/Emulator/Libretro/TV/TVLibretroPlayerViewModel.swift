@@ -13,6 +13,7 @@ final class TVLibretroPlayerViewModel {
     var errorMessage: String?
     var session: LibretroSession?
     var isLoading = true
+    private(set) var hasManual = false
     var onMenuRequested: (() -> Void)?
     var onHotkeyFeedback: ((ControllerHotkeyFeedback) -> Void)?
     var onRewindProgress: ((LibretroRewindController.RewindProgress?) -> Void)?
@@ -30,6 +31,8 @@ final class TVLibretroPlayerViewModel {
     private let rewindPreference: PRewindPreference?
     private let analogSticksPreference: PAnalogSticksPreference?
     private let rumblePreference: PRumblePreference?
+    private let romName: String
+    private let manualRepository: PManualFileRepository?
 
     init(playback: TVPlayback) {
         self.romFileURL = playback.romFileURL
@@ -46,6 +49,17 @@ final class TVLibretroPlayerViewModel {
         self.rewindPreference = playback.rewindPreference
         self.analogSticksPreference = playback.analogSticksPreference
         self.rumblePreference = playback.rumblePreference
+        self.romName = playback.romName
+        self.manualRepository = playback.manualRepository
+    }
+
+    /// Asked once per game, so the pause menu knows before it opens.
+    func checkForManual() async {
+        hasManual = await manualRepository?.hasManual(romId: romId) ?? false
+    }
+
+    func makeManualReader() -> TVManualReaderModel? {
+        manualRepository.map { TVManualReaderModel(romId: romId, title: romName, repository: $0) }
     }
 
     func bootstrap() {

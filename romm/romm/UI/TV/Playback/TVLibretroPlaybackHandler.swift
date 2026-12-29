@@ -27,6 +27,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
     private let rewindPreference: PRewindPreference?
     private let analogSticksPreference: PAnalogSticksPreference?
     private let rumblePreference: PRumblePreference?
+    private let manualRepository: PManualFileRepository?
 
     init(
         getDownloadedROM: PGetDownloadedROMUseCase,
@@ -40,7 +41,8 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         picturePreference: PPicturePreference? = nil,
         rewindPreference: PRewindPreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
-        rumblePreference: PRumblePreference? = nil
+        rumblePreference: PRumblePreference? = nil,
+        manualRepository: PManualFileRepository? = nil
     ) {
         self.getDownloadedROM = getDownloadedROM
         self.resolveROMFile = resolveROMFile
@@ -54,6 +56,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         self.rewindPreference = rewindPreference
         self.analogSticksPreference = analogSticksPreference
         self.rumblePreference = rumblePreference
+        self.manualRepository = manualRepository
     }
 
     func isDownloaded(rom: Rom) -> Bool {
@@ -120,7 +123,8 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
             picturePreference: picturePreference,
             rewindPreference: rewindPreference,
             analogSticksPreference: analogSticksPreference,
-            rumblePreference: rumblePreference
+            rumblePreference: rumblePreference,
+            manualRepository: manualRepository
         )
     }
 }

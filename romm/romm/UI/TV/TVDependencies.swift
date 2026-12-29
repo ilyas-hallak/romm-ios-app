@@ -35,6 +35,7 @@ final class TVDependencies {
     let playbackHandler: TVRomPlaybackHandling
     let gameReadyCoordinator: TVGameReadyCoordinator
     let localROMRepository: PLocalROMRepository
+    let manualRepository: PManualFileRepository
     let localDeviceManager = LocalDeviceManager.shared
     let getLastSyncUseCase: PGetLastSyncUseCase
     let controllerProfilePreference: PControllerProfilePreference = UserDefaultsControllerProfilePreferenceStore()
@@ -88,6 +89,7 @@ final class TVDependencies {
         self.sharedSignInRepository = sharedSignInRepository
         self.downloadQueueManager = DownloadQueueManager(apiClient: apiClient)
         self.localROMRepository = LocalROMRepository()
+        self.manualRepository = ManualFileRepository(apiClient: apiClient, serverURL: { tokenProvider.getServerURL() })
         self.getLastSyncUseCase = GetLastSyncUseCase(store: CloudSaveSyncSettings.shared)
         self.biosSync = BIOSSyncUseCase(apiClient: apiClient, fileSystem: DefaultFileSystemService())
         let cloudSync = TVCloudSaveSyncFactory(apiClient: apiClient)
@@ -103,11 +105,30 @@ final class TVDependencies {
             picturePreference: picturePreference,
             rewindPreference: rewindPreference,
             analogSticksPreference: analogSticksPreference,
-            rumblePreference: rumblePreference
+            rumblePreference: rumblePreference,
+            manualRepository: manualRepository
         )
         self.gameReadyCoordinator = TVGameReadyCoordinator(
             downloadQueueManager: self.downloadQueueManager,
             playbackHandler: self.playbackHandler
+        )
+    }
+
+    func makeRomDetailViewModel(rom: Rom) -> TVRomDetailViewModel {
+        TVRomDetailViewModel(
+            rom: rom,
+            getRomDetailsUseCase: makeGetRomDetailsUseCase(),
+            getRomVariantsUseCase: makeGetRomVariantsUseCase(),
+            downloadQueueManager: downloadQueueManager,
+            playbackHandler: playbackHandler,
+            gameReadyCoordinator: gameReadyCoordinator,
+            toggleRomFavoriteUseCase: makeToggleRomFavoriteUseCase(),
+            localROMRepository: localROMRepository,
+            favoriteStatusStore: favoriteStatusStore,
+            gameDataLoader: makeTVGameDataLoader(),
+            getLastSyncUseCase: getLastSyncUseCase,
+            collectionMembership: makeTVCollectionMembership(romId: rom.id),
+            manualRepository: manualRepository
         )
     }
 

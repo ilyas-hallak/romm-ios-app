@@ -66,22 +66,7 @@ struct TVLibraryGridView: View {
 
     private func romLink(_ rom: Rom) -> some View {
         NavigationLink {
-            TVRomDetailView(
-                viewModel: TVRomDetailViewModel(
-                    rom: rom,
-                    getRomDetailsUseCase: dependencies.makeGetRomDetailsUseCase(),
-                    getRomVariantsUseCase: dependencies.makeGetRomVariantsUseCase(),
-                    downloadQueueManager: dependencies.downloadQueueManager,
-                    playbackHandler: dependencies.playbackHandler,
-                    gameReadyCoordinator: dependencies.gameReadyCoordinator,
-                    toggleRomFavoriteUseCase: dependencies.makeToggleRomFavoriteUseCase(),
-                    localROMRepository: dependencies.localROMRepository,
-                    favoriteStatusStore: dependencies.favoriteStatusStore,
-                    gameDataLoader: dependencies.makeTVGameDataLoader(),
-                    getLastSyncUseCase: dependencies.getLastSyncUseCase,
-                    collectionMembership: dependencies.makeTVCollectionMembership(romId: rom.id)
-                )
-            )
+            TVRomDetailView(viewModel: dependencies.makeRomDetailViewModel(rom: rom))
         } label: {
             TVGameCard(
                 title: rom.name,

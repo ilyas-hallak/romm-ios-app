@@ -1,14 +1,21 @@
 import Foundation
 
-/// The eight tiles of the quick menu's 4x2 grid, in on-screen position.
+/// The eight tiles of the quick menu's 4x2 grid, in on-screen position, and
+/// the entries that only some games have.
 enum TVQuickMenuTile: Hashable, CaseIterable {
     case resume, saveState, loadState, undo, fastForward, settings, restart, quit
+    case manual
 
     /// Row-major layout: row 0 is Resume/Save State/Load State/Undo.
     static let grid: [[TVQuickMenuTile]] = [
         [.resume, .saveState, .loadState, .undo],
         [.fastForward, .settings, .restart, .quit],
     ]
+
+    /// `extras` share a flat row of their own below the grid.
+    static func rows(extras: [TVQuickMenuTile]) -> [[TVQuickMenuTile]] {
+        extras.isEmpty ? grid : grid + [extras]
+    }
 
     var title: String {
         switch self {
@@ -20,6 +27,7 @@ enum TVQuickMenuTile: Hashable, CaseIterable {
         case .settings: "Settings"
         case .restart: "Restart"
         case .quit: "Quit"
+        case .manual: "Manual"
         }
     }
 
@@ -33,6 +41,7 @@ enum TVQuickMenuTile: Hashable, CaseIterable {
         case .settings: "gearshape.fill"
         case .restart: "arrow.clockwise"
         case .quit: "xmark.circle.fill"
+        case .manual: "book.fill"
         }
     }
 
@@ -66,7 +75,7 @@ enum TVConfirmOverlayItem: Hashable, CaseIterable {
 /// The overlay the quick menu currently shows on top of its grid, or `nil`
 /// for the grid itself.
 enum TVQuickMenuOverlay: Equatable {
-    case saveState, loadState, settings, confirmRestart, confirmQuit
+    case saveState, loadState, settings, confirmRestart, confirmQuit, manual
 }
 
 /// Pure focus-movement logic for `TVPauseMenuView`'s grid and its overlays,
@@ -75,38 +84,31 @@ enum TVQuickMenuOverlay: Equatable {
 /// Siri Remote never goes through this, tvOS's own focus engine moves a
 /// plain focusable `Button` on its own.
 enum TVPauseMenuNavigation {
-    /// Moves focus across the quick menu's 4x2 grid. A disabled tile is
-    /// skipped by continuing in the same direction; at an edge, or once no
-    /// further tile is available, focus stays put.
+    /// Moves focus across the quick menu's rows. A disabled tile is skipped by
+    /// continuing in the same direction; at an edge, or once no further tile
+    /// is available, focus stays put.
     static func moveGrid(
         from current: TVQuickMenuTile,
         by command: EmulatorMenuCommand,
+        rows: [[TVQuickMenuTile]] = TVQuickMenuTile.grid,
         isAvailable: (TVQuickMenuTile) -> Bool = { _ in true }
     ) -> TVQuickMenuTile? {
-        guard let position = position(of: current) else { return nil }
-        let delta: (row: Int, column: Int)
+        guard let row = rows.firstIndex(where: { $0.contains(current) }),
+              let column = rows[row].firstIndex(of: current) else { return nil }
+        let candidates: [TVQuickMenuTile]
         switch command {
-        case .up: delta = (-1, 0)
-        case .down: delta = (1, 0)
-        case .left: delta = (0, -1)
-        case .right: delta = (0, 1)
+        case .up: candidates = rows[..<row].reversed().map { $0[aligned(column, from: rows[row], to: $0)] }
+        case .down: candidates = rows[(row + 1)...].map { $0[aligned(column, from: rows[row], to: $0)] }
+        case .left: candidates = rows[row][..<column].reversed()
+        case .right: candidates = Array(rows[row][(column + 1)...])
         case .confirm, .back: return nil
         }
-        var next = (row: position.row + delta.row, column: position.column + delta.column)
-        while TVQuickMenuTile.grid.indices.contains(next.row),
-              TVQuickMenuTile.grid[next.row].indices.contains(next.column) {
-            let tile = TVQuickMenuTile.grid[next.row][next.column]
-            if isAvailable(tile) { return tile }
-            next = (next.row + delta.row, next.column + delta.column)
-        }
-        return current
+        return candidates.first(where: isAvailable) ?? current
     }
 
-    private static func position(of tile: TVQuickMenuTile) -> (row: Int, column: Int)? {
-        for (row, tiles) in TVQuickMenuTile.grid.enumerated() {
-            if let column = tiles.firstIndex(of: tile) { return (row, column) }
-        }
-        return nil
+    /// The tile at the same place on screen in a row with another tile count.
+    private static func aligned(_ column: Int, from row: [TVQuickMenuTile], to other: [TVQuickMenuTile]) -> Int {
+        column * other.count / row.count
     }
 
     /// Moves focus inside the Save State / Load State overlay: up/down
