@@ -3,28 +3,44 @@ import Testing
 import WebKit
 @testable import romm
 
-/// Runs against real WebKit storage, kept in memory.
+/// Runs against real WebKit storage.
 @MainActor
 struct WebPlayerDataRepositoryTests {
     private let servers = ["http://home.example", "http://friend.example"]
 
-    @Test func deletesTheSavesOfEveryServerButKeepsSignInAndSettings() async throws {
-        let store = WKWebsiteDataStore.nonPersistent()
-        let repository = WebPlayerDataRepository(dataStore: store)
+    @Test func deletesTheSavesOfEveryAccountAndServerButKeepsSignInAndSettings() async throws {
+        let stores = [WKWebsiteDataStore.nonPersistent(), .nonPersistent()]
+        let repository = WebPlayerDataRepository(dataStores: { stores })
         #expect(await !repository.hasData())
-        for server in servers { try await play(on: server, in: store) }
+        // Only the second one, so looking at the first is not enough.
+        for server in servers { try await play(on: server, in: stores[1]) }
         #expect(await repository.hasData())
+        for server in servers { try await play(on: server, in: stores[0]) }
 
         await repository.deleteAll()
 
         #expect(await !repository.hasData())
-        for server in servers {
-            let left = try await run(
-                "return [(await indexedDB.databases()).length, localStorage.getItem('setting')]", on: server, in: store
-            )
-            #expect(left as? [AnyHashable] == [0, "kept"])
+        for store in stores {
+            for server in servers {
+                let left = try await run(
+                    "return [(await indexedDB.databases()).length, localStorage.getItem('setting')]", on: server, in: store
+                )
+                #expect(left as? [AnyHashable] == [0, "kept"])
+            }
+            #expect(await store.httpCookieStore.allCookies().map(\.domain).sorted() == ["friend.example", "home.example"])
         }
-        #expect(await store.httpCookieStore.allCookies().map(\.domain).sorted() == ["friend.example", "home.example"])
+    }
+
+    @Test func looksAtTheSharedStorageAndThatOfEveryAccount() async throws {
+        let id = GetWebPlayerStorageUseCase.identifier(for: "server_test_user1")
+        let store = WKWebsiteDataStore.webPlayer(.account(id))
+        try await play(on: servers[0], in: store)
+
+        let found = await WebPlayerDataRepository.allDataStores()
+
+        #expect(found.contains { $0 === WKWebsiteDataStore.default() })
+        #expect(found.contains { $0.identifier == id })
+        await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
     }
 
     /// What a session in RomM's web player leaves behind.

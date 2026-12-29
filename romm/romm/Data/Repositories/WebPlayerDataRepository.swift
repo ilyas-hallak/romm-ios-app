@@ -5,17 +5,27 @@ final class WebPlayerDataRepository: PWebPlayerDataRepository {
     /// The web player and EmulatorJS keep saves and states in IndexedDB only.
     private static let saveTypes: Set<String> = [WKWebsiteDataTypeIndexedDBDatabases]
 
-    private let dataStore: WKWebsiteDataStore
+    private let dataStores: () async -> [WKWebsiteDataStore]
 
-    init(dataStore: WKWebsiteDataStore = .default()) {
-        self.dataStore = dataStore
+    init(dataStores: @escaping () async -> [WKWebsiteDataStore] = WebPlayerDataRepository.allDataStores) {
+        self.dataStores = dataStores
+    }
+
+    /// One per account, and the one all accounts used before.
+    static func allDataStores() async -> [WKWebsiteDataStore] {
+        await [.default()] + WKWebsiteDataStore.allDataStoreIdentifiers.map { WKWebsiteDataStore(forIdentifier: $0) }
     }
 
     func hasData() async -> Bool {
-        await !dataStore.dataRecords(ofTypes: Self.saveTypes).isEmpty
+        for store in await dataStores() where await !store.dataRecords(ofTypes: Self.saveTypes).isEmpty {
+            return true
+        }
+        return false
     }
 
     func deleteAll() async {
-        await dataStore.removeData(ofTypes: Self.saveTypes, modifiedSince: .distantPast)
+        for store in await dataStores() {
+            await store.removeData(ofTypes: Self.saveTypes, modifiedSince: .distantPast)
+        }
     }
 }
