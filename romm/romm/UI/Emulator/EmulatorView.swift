@@ -41,6 +41,7 @@ struct EmulatorView: View {
                         .edgesIgnoringSafeArea(.bottom)  // Ignore bottom, navbar handles top
                 } else {
                     Color.black
+                    if viewModel.errorMessage == nil { ProgressView() }
                 }
 
                 // Overlay Controls (optional, for later)

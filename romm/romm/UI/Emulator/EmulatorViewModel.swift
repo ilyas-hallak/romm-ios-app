@@ -65,7 +65,13 @@ class EmulatorViewModel {
             return
         }
 
-        dataStore = .webPlayer(await getStorage.execute(serverURL: serverURL))
+        guard let storage = await getStorage.execute(serverURL: serverURL) else {
+            logger.error("❌ The server did not say who is signed in to the web player")
+            errorMessage = "The server did not answer. Please try again."
+            isLoading = false
+            return
+        }
+        dataStore = .webPlayer(storage)
         emulatorURL = url
         logger.info("✅ Emulator URL: \(url.absoluteString)")
         logger.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
