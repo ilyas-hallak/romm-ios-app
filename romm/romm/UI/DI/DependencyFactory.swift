@@ -591,7 +591,8 @@ class DefaultDependencyFactory: PDependencyFactory {
             tokenProvider: tokenProvider,
             checkEmulatorSupport: makeCheckEmulatorSupportUseCase(),
             enginePreference: enginePreference,
-            platformSupport: makePlatformEngineSupport()
+            platformSupport: makePlatformEngineSupport(),
+            apiClient: apiClient
         )
     }
 
