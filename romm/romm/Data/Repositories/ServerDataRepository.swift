@@ -162,6 +162,13 @@ nonisolated final class ServerDataRepository: PServerDataRepository, @unchecked 
         }
     }
 
+    func recordSharedWebStorage(isOwner: Bool) {
+        write { view in
+            guard let accountId = view.currentAccountId else { return }
+            updateAccount(accountId, in: &view.index) { $0.ownsSharedWebStorage = isOwner }
+        }
+    }
+
     func claim(accountId: String, userId: Int, name: String) {
         write { view in
             updateAccount(accountId, in: &view.index) {
