@@ -553,7 +553,7 @@ struct RomDetailView: View {
 
             // Secondary actions: open the downloaded file in another app, or send it to a device.
             HStack(spacing: 12) {
-                if viewModel.isDownloaded {
+                if downloadState == .downloaded {
                     Button(action: {
                         viewModel.prepareOpenIn(romId: selectedRom.id)
                     }) {
