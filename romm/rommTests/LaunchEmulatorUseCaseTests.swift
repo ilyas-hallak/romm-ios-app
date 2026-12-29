@@ -49,7 +49,8 @@ struct LaunchEmulatorUseCaseTests {
             tokenProvider: token,
             checkEmulatorSupport: StubCheckSupport(),
             enginePreference: StubPreference(.web),
-            platformSupport: StubSupport()
+            platformSupport: StubSupport(),
+            apiClient: StubRommAPIClient()
         )
         let result = await useCase.execute(rom: makeRom())
         if case .failure(.noServerConfigured) = result {} else { Issue.record("expected .noServerConfigured") }
@@ -61,7 +62,8 @@ struct LaunchEmulatorUseCaseTests {
             tokenProvider: StubTokenProvider(),
             checkEmulatorSupport: StubCheckSupport(),
             enginePreference: StubPreference(.web),
-            platformSupport: support
+            platformSupport: support,
+            apiClient: StubRommAPIClient()
         )
         let result = await useCase.execute(rom: makeRom())
         if case .success(let decision) = result, case .web = decision {} else {
@@ -75,7 +77,8 @@ struct LaunchEmulatorUseCaseTests {
             tokenProvider: StubTokenProvider(),
             checkEmulatorSupport: StubCheckSupport(),
             enginePreference: StubPreference(.native),
-            platformSupport: support
+            platformSupport: support,
+            apiClient: StubRommAPIClient()
         )
         let result = await useCase.execute(rom: makeRom(slug: "gba"))
         if case .success(let decision) = result,
@@ -92,11 +95,39 @@ struct LaunchEmulatorUseCaseTests {
             tokenProvider: StubTokenProvider(),
             checkEmulatorSupport: StubCheckSupport(),
             enginePreference: StubPreference(.native),
-            platformSupport: support
+            platformSupport: support,
+            apiClient: StubRommAPIClient()
         )
         let result = await useCase.execute(rom: makeRom(slug: "psx"))
         if case .success(let decision) = result, case .web = decision {} else {
             Issue.record("expected fallback to .web")
         }
+    }
+
+    @Test func webGameIsNotStartedWhenTheServerDoesNotAnswer() async {
+        let preference = StubPreference(.web)
+        let result = await makeOfflineUseCase(preference: preference).execute(rom: makeRom())
+
+        if case .failure(.serverUnreachable) = result {} else { Issue.record("expected .serverUnreachable") }
+        #expect(preference.current == .web)
+    }
+
+    @Test func nativeGameStartsWithoutTheServer() async {
+        let result = await makeOfflineUseCase(preference: StubPreference(.native)).execute(rom: makeRom())
+
+        if case .success(.native) = result {} else { Issue.record("expected .native decision") }
+    }
+
+    private func makeOfflineUseCase(preference: StubPreference) -> LaunchEmulatorUseCase {
+        let support = StubSupport(); support.engines = [.web, .native]
+        let client = StubRommAPIClient()
+        client.isReachable = false
+        return LaunchEmulatorUseCase(
+            tokenProvider: StubTokenProvider(),
+            checkEmulatorSupport: StubCheckSupport(),
+            enginePreference: preference,
+            platformSupport: support,
+            apiClient: client
+        )
     }
 }

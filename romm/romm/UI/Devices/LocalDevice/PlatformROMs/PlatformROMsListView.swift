@@ -44,6 +44,7 @@ struct PlatformROMsListView: View {
     /// Play destination and handoff state, the same object the ROM detail screen
     /// uses, so Play lands in the app the user picked from here as well.
     @State private var externalPlay: ExternalPlayCoordinator
+    @State private var launchError: String?
     private let factory: PDependencyFactory
     private let launchUseCase: PLaunchEmulatorUseCase
     private let updateLastPlayedUseCase: PUpdateLastPlayedUseCase
@@ -161,6 +162,14 @@ struct PlatformROMsListView: View {
         .sheet(item: $share.shareSheetItem, onDismiss: share.cleanupTemporaryFiles) { item in
             ShareSheet(activityItems: item.urls)
         }
+        .alert(
+            "Can't Start Game",
+            isPresented: Binding(get: { launchError != nil }, set: { if !$0 { launchError = nil } })
+        ) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(launchError ?? "")
+        }
         .alert("Files Not Found", isPresented: $share.showFileNotFoundAlert) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -211,9 +220,13 @@ struct PlatformROMsListView: View {
         }
 
         let start = Date()
-        let result = await launchUseCase.execute(rom: rom.toRom())
-        guard case .success(let decision) = result else {
+        let decision: LaunchDecision
+        switch await launchUseCase.execute(rom: rom.toRom()) {
+        case .success(let chosen):
+            decision = chosen
+        case .failure(let error):
             launchingRomId = nil
+            launchError = error.localizedDescription
             return
         }
 
