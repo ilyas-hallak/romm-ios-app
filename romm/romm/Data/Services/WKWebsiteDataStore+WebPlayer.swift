@@ -2,10 +2,17 @@ import Foundation
 import WebKit
 
 extension WKWebsiteDataStore {
+    /// Kept open: on iOS 26 a storage that is let go and opened again in the
+    /// same run can come back without its cookies, so without the sign-in.
+    private static var opened: [UUID: WKWebsiteDataStore] = [:]
+
     static func webPlayer(_ storage: WebPlayerStorage) -> WKWebsiteDataStore {
         switch storage {
         case .shared: return .default()
-        case .account(let id): return WKWebsiteDataStore(forIdentifier: id)
+        case .account(let id):
+            let store = opened[id] ?? WKWebsiteDataStore(forIdentifier: id)
+            opened[id] = store
+            return store
         case .temporary: return .nonPersistent()
         }
     }
