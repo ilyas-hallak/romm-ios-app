@@ -554,8 +554,8 @@ class MockDependencyFactory: PDependencyFactory {
 
     func makeActivateServerDataUseCase() -> PActivateServerDataUseCase {
         ActivateServerDataUseCase(
-            setupRepository: setupRepository, apiClient: apiClient, serverData: serverData,
-            downloads: IdleDownloads()
+            setupRepository: setupRepository, authRepository: authRepository, apiClient: apiClient,
+            serverData: serverData, downloads: IdleDownloads()
         )
     }
 
@@ -747,8 +747,10 @@ class MockDependencyFactory: PDependencyFactory {
 /// A device without any games from before servers were kept apart.
 nonisolated struct NoServerDataFiles: PServerDataFiles {
     func legacyRomIds() throws -> Set<Int> { [] }
-    func hasData(serverId: String, romId: Int) -> Bool { false }
-    func hasSaves(serverId: String, romId: Int) -> Bool { false }
+    func legacySaveIds() throws -> Set<Int> { [] }
+    func hasROM(serverId: String, romId: Int) -> Bool { false }
+    func hasSaves(accountId: String, romId: Int) -> Bool { false }
+    func hasSaves(accountId: String) -> Bool { false }
 }
 
 struct IdleDownloads: PDownloadCancelling {

@@ -32,8 +32,34 @@ final class TestDevice {
         )
     }
 
-    func signIn(to url: String) {
-        serverData.activate(serverId: serverData.knownServer(matching: [url])?.id, urls: [url])
+    /// Signs in and answers the question about older saves.
+    func signIn(to url: String, as userId: Int = 1, ownsLegacySaves: Bool = true, isSettled: Bool = true) {
+        let serverId = serverData.knownServer(matching: [url])?.id
+        let hasAnswered = !serverData.needsLegacyAnswer(accountId: accountId(of: userId, on: serverId), serverId: serverId)
+        serverData.activate(
+            .user(id: userId, name: "user\(userId)"), serverId: serverId, urls: [url],
+            signInAt: Date(), isSettled: isSettled
+        )
+        if !hasAnswered { serverData.answerLegacyQuestion(isOwner: ownsLegacySaves) }
+    }
+
+    private func accountId(of userId: Int, on serverId: String?) -> String? {
+        serverData.knownServers().first { $0.id == serverId }?.accounts.first { $0.userId == userId }?.id
+    }
+
+    /// What the app would have written with one folder per server.
+    func writeIndexWithoutAccounts(url: String, owned: [Int] = []) throws -> String {
+        signIn(to: url)
+        let serverId = serverData.currentServerId ?? ""
+        let entry: [String: Any] = ["owner": serverId, "rejectedBy": []]
+        let legacy = Dictionary(uniqueKeysWithValues: owned.map { (String($0), entry) })
+        let index: [String: Any] = [
+            "servers": [["id": serverId, "urls": [url]]], "currentServerId": serverId,
+            "originalServerId": serverId, "legacy": legacy
+        ]
+        try JSONSerialization.data(withJSONObject: index).write(to: indexURL)
+        relaunch()
+        return serverId
     }
 
     /// Writes a save the way versions before the server folders did.
@@ -116,7 +142,6 @@ nonisolated struct HeldServerData: PServerDataScope {
     let heldRomId: Int
 
     var currentServerId: String? { nil }
-    func key(for romId: Int) -> ServerDataKey { ServerDataKey(serverId: nil, romId: romId) }
-    func visibleId(storedId: Int, serverId: String?) -> Int? { storedId }
+    func key(for romId: Int) -> ServerDataKey { ServerDataKey(accountId: nil, romId: romId) }
     func canSync(romId: Int) -> Bool { romId != heldRomId }
 }

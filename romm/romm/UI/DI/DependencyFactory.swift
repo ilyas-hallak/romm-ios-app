@@ -640,8 +640,8 @@ class DefaultDependencyFactory: PDependencyFactory {
 
     func makeActivateServerDataUseCase() -> PActivateServerDataUseCase {
         ActivateServerDataUseCase(
-            setupRepository: setupRepository, apiClient: apiClient, serverData: serverData,
-            downloads: DownloadQueueManager.shared
+            setupRepository: setupRepository, authRepository: authRepository, apiClient: apiClient,
+            serverData: serverData, downloads: DownloadQueueManager.shared
         )
     }
 
@@ -731,8 +731,8 @@ class DefaultDependencyFactory: PDependencyFactory {
         )
     }
 
-    /// What one sync works with. It stops being usable once another server is
-    /// signed in to.
+    /// What one sync works with. It stops being usable once the account
+    /// changes.
     private func makeSyncAccess() -> (serverData: PServerDataScope, saveStore: PSaveStore) {
         let scope = SyncServerScope(serverData)
         return (scope, LocalSaveStoreRepository(rootDirectory: SaveStorePaths.defaultRootDirectory(), serverData: scope))

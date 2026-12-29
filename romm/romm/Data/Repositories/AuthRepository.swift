@@ -57,6 +57,7 @@ class AuthRepository: PAuthRepository {
                 }
             }
             logger.error("API error getting current user: \(error)")
+            if case .invalidResponse(403, _) = error { throw AuthError.forbidden }
             throw AuthError.networkError
         } catch {
             logger.error("Error getting current user: \(error)")

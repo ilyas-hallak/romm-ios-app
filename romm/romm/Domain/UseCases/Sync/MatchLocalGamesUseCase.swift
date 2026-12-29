@@ -11,7 +11,7 @@ extension PMatchLocalGamesUseCase {
     func execute() async { await execute(includingDetached: false) }
 }
 
-/// Assigns a game when the server has the same file under the same id, and
+/// Matches a game when the server has the same file under the same id, and
 /// marks it as another server's when it clearly has a different one. Anything
 /// in between is left for the user to decide.
 final class MatchLocalGamesUseCase: PMatchLocalGamesUseCase {
@@ -33,7 +33,7 @@ final class MatchLocalGamesUseCase: PMatchLocalGamesUseCase {
     func execute(includingDetached: Bool) async {
         let games = unassignedGames(includingDetached: includingDetached)
         guard !games.isEmpty else { return }
-        let serverId = serverData.currentServerId
+        let signIn = serverData.signInCount
         let serverRoms: [Rom]
         do {
             serverRoms = try await romsRepository.getRoms(byIds: games.keys.sorted())
@@ -42,13 +42,13 @@ final class MatchLocalGamesUseCase: PMatchLocalGamesUseCase {
             return
         }
         // The user may have signed in elsewhere while the request was running.
-        guard serverData.currentServerId == serverId else { return }
+        guard serverData.signInCount == signIn else { return }
 
         // Servers that ignore the id filter answer with other games as well.
         for rom in serverRoms {
             guard let game = games[rom.id] else { continue }
             if game.isSameFile(as: rom) {
-                serverData.assign(storedId: rom.id)
+                serverData.match(storedId: rom.id)
             } else if game.isDifferentGame(from: rom) {
                 serverData.reject(storedId: rom.id)
             }
@@ -57,7 +57,7 @@ final class MatchLocalGamesUseCase: PMatchLocalGamesUseCase {
 
     /// By stored id. Without a downloaded file there is nothing to compare.
     private func unassignedGames(includingDetached: Bool) -> [Int: DownloadedROM] {
-        let unassigned = Set(serverData.unassignedIds())
+        let unassigned = Set(serverData.unmatchedIds())
         guard !unassigned.isEmpty else { return [:] }
         let games = ((try? localROMRepository.getAllDownloadedROMs()) ?? []).filter { rom in
             rom.serverId == nil

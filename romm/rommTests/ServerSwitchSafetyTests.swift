@@ -19,14 +19,14 @@ struct ServerSwitchSafetyTests {
         let device = try TestDevice()
         device.userDefaults.set("home-device", forKey: "sync.deviceId")
         let onFriend = ActivateServerDataUseCase(
-            setupRepository: SignedInSetup(url: friend), apiClient: DeviceClient(),
+            setupRepository: SignedInSetup(url: friend), authRepository: signedInUser(), apiClient: DeviceClient(),
             serverData: device.serverData, downloads: IdleDownloads()
         )
         _ = await onFriend.execute()
         let friendId = device.serverData.currentServerId
 
         let onHome = ActivateServerDataUseCase(
-            setupRepository: SignedInSetup(url: home), apiClient: DeviceClient(knownDeviceId: "home-device"),
+            setupRepository: SignedInSetup(url: home), authRepository: signedInUser(), apiClient: DeviceClient(knownDeviceId: "home-device"),
             serverData: device.serverData, downloads: IdleDownloads()
         )
         let result = await onHome.execute()
@@ -44,13 +44,13 @@ struct ServerSwitchSafetyTests {
             knownDeviceId: isKnown == true ? "found" : nil, error: isKnown == nil ? URLError(.timedOut) : nil
         )
         let useCase = ActivateServerDataUseCase(
-            setupRepository: SignedInSetup(url: home), apiClient: client,
+            setupRepository: SignedInSetup(url: home), authRepository: signedInUser(), apiClient: client,
             serverData: device.serverData, downloads: IdleDownloads()
         )
         _ = await useCase.execute()
         await useCase.confirmDevice()
 
-        let server = try #require(device.serverData.knownServers().first)
+        let server = try #require(device.serverData.currentAccount)
         #expect(server.deviceId == (isKnown == false ? nil : "found"))
         #expect((server.isDeviceConfirmed == true) == (isKnown == true))
         #expect(device.userDefaults.string(forKey: "sync.deviceId") == server.deviceId)
@@ -130,7 +130,10 @@ struct ServerSwitchSafetyTests {
         let device = try TestDevice()
         device.signIn(to: home)
         try device.saves.writeBattery(romId: 7, data: mine)
-        device.serverData.activate(serverId: device.serverData.currentServerId, urls: [homeAbroad])
+        device.serverData.activate(
+            .user(id: 1, name: "user1"), serverId: device.serverData.currentServerId, urls: [homeAbroad],
+            signInAt: Date(), isSettled: true
+        )
         return device
     }
 
@@ -146,7 +149,7 @@ struct ServerSwitchSafetyTests {
         _ = await repository.deviceId()
 
         #expect(device.userDefaults.string(forKey: "sync.deviceId") == nil)
-        #expect(device.serverData.knownServers().allSatisfy { $0.deviceId == nil })
+        #expect(device.serverData.knownServers().flatMap(\.accounts).allSatisfy { $0.deviceId == nil })
     }
 }
 
