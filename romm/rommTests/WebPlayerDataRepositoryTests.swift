@@ -31,7 +31,7 @@ struct WebPlayerDataRepositoryTests {
         }
     }
 
-    @Test func looksAtTheSharedStorageAndThatOfEveryAccount() async throws {
+    @Test func findsAndClearsTheStorageOfEveryAccountWhileItIsOpen() async throws {
         let id = GetWebPlayerStorageUseCase.identifier(for: "server_test_user1")
         let store = WKWebsiteDataStore.webPlayer(.account(id))
         try await play(on: servers[0], in: store)
@@ -40,6 +40,14 @@ struct WebPlayerDataRepositoryTests {
 
         #expect(found.contains { $0 === WKWebsiteDataStore.default() })
         #expect(found.contains { $0.identifier == id })
+
+        // The app keeps the storage it played in open, and has to see it empty.
+        await WebPlayerDataRepository(dataStores: { found.filter { $0.identifier == id } }).deleteAll()
+        let left = try await run(
+            "return [(await indexedDB.databases()).length, localStorage.getItem('setting')]", on: servers[0], in: store
+        )
+        #expect(left as? [AnyHashable] == [0, "kept"])
+        #expect(await store.httpCookieStore.allCookies().map(\.name) == ["romm_session"])
         await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
     }
 
