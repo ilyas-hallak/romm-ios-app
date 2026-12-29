@@ -828,13 +828,17 @@ class DefaultDependencyFactory: PDependencyFactory {
     func makeGetLocalDataSummaryUseCase() -> PGetLocalDataSummaryUseCase {
         GetLocalDataSummaryUseCase(
             localROMRepository: localROMRepository,
-            saveStore: saveStore,
+            deviceSaves: makeDeviceSavesRepository(),
             serverData: serverData
         )
     }
 
     func makeDeleteLocalGameDataUseCase() -> PDeleteLocalGameDataUseCase {
-        DeleteLocalGameDataUseCase(localROMRepository: localROMRepository, saveStore: saveStore)
+        DeleteLocalGameDataUseCase(localROMRepository: localROMRepository, deviceSaves: makeDeviceSavesRepository())
+    }
+
+    private func makeDeviceSavesRepository() -> PDeviceSavesRepository {
+        DeviceSavesRepository(localROMRepository: localROMRepository)
     }
 
     func makeGetROMShareFilesUseCase() -> PGetROMShareFilesUseCase {

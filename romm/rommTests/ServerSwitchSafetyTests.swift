@@ -107,17 +107,20 @@ struct ServerSwitchSafetyTests {
 
     // MARK: - Counting saves before a logout (#216)
 
-    @Test func eachServerCountsOnlyItsOwnConfirmedSaves() throws {
+    /// The same save on two servers: only the one that has it is safe.
+    @Test func aSaveIsConfirmedForItsOwnServerOnly() throws {
         let device = try TestDevice()
         for url in [friend, home] {
             device.signIn(to: url)
             try device.saves.writeBattery(romId: 7, data: mine)
         }
         try device.saves.confirmBattery(romId: 7, contentHash: SaveContentHash.of(mine))
-        #expect(try unsyncedGames(on: device) == 0)
+        #expect(try unsyncedGames(on: device) == 1)
+        #expect(try device.localDataSummary().unsyncedGamesOfOthers == 1)
 
         device.signIn(to: friend)
         #expect(try unsyncedGames(on: device) == 1)
+        #expect(try device.localDataSummary().unsyncedGamesOfOthers == 0)
     }
 
     /// The set aside copy has no server, whatever is known about the other one.
@@ -147,9 +150,7 @@ struct ServerSwitchSafetyTests {
     }
 
     private func unsyncedGames(on device: TestDevice) throws -> Int {
-        try GetLocalDataSummaryUseCase(
-            localROMRepository: device.roms, saveStore: device.saves, serverData: device.serverData
-        ).execute().gamesWithUnsyncedSaves
+        try device.localDataSummary().gamesWithUnsyncedSaves
     }
 
     // MARK: - An index that cannot be used

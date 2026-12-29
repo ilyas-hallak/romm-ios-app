@@ -19,6 +19,13 @@ final class TestDevice {
         LocalSaveStoreRepository(rootDirectory: savesURL, serverData: serverData)
     }
 
+    var deviceSaves: DeviceSavesRepository {
+        DeviceSavesRepository(
+            localROMRepository: roms, documents: root, caches: root.appendingPathComponent("Caches"),
+            temporaryFolder: root.appendingPathComponent("tmp")
+        )
+    }
+
     init() throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         relaunch()
@@ -80,6 +87,18 @@ final class TestDevice {
         await MatchLocalGamesUseCase(
             localROMRepository: roms, romsRepository: ServerRoms(serverRoms), serverData: serverData
         ).execute(includingDetached: includingDetached)
+    }
+
+    func localDataSummary() throws -> LocalDataSummary {
+        try GetLocalDataSummaryUseCase(localROMRepository: roms, deviceSaves: deviceSaves, serverData: serverData).execute()
+    }
+
+    /// Writes a file the way an emulator core does, `path` starts in Documents.
+    func addFile(_ path: String, _ data: Data, modifiedAt: Date = Date()) throws {
+        let url = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: modifiedAt], ofItemAtPath: url.path)
     }
 
     /// What a sync that starts now works with.

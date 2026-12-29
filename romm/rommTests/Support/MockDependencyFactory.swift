@@ -664,10 +664,17 @@ class MockDependencyFactory: PDependencyFactory {
     }
 
     func makeGetLocalDataSummaryUseCase() -> PGetLocalDataSummaryUseCase {
-        GetLocalDataSummaryUseCase(localROMRepository: localROMRepository, saveStore: saveStore, serverData: serverData)
+        GetLocalDataSummaryUseCase(
+            localROMRepository: localROMRepository,
+            deviceSaves: DeviceSavesRepository(localROMRepository: localROMRepository),
+            serverData: serverData
+        )
     }
     func makeDeleteLocalGameDataUseCase() -> PDeleteLocalGameDataUseCase {
-        DeleteLocalGameDataUseCase(localROMRepository: localROMRepository, saveStore: saveStore)
+        DeleteLocalGameDataUseCase(
+            localROMRepository: localROMRepository,
+            deviceSaves: DeviceSavesRepository(localROMRepository: localROMRepository)
+        )
     }
 
     func makeGetROMShareFilesUseCase() -> PGetROMShareFilesUseCase {

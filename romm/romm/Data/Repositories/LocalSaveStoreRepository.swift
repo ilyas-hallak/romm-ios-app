@@ -36,13 +36,6 @@ final class LocalSaveStoreRepository: PSaveStore {
         return try fileManager.contentsOfDirectory(atPath: directory.path).compactMap { Int($0) }
     }
 
-    func deleteSaves(romId: Int) throws {
-        try serverData.checkSignIn()
-        let url = SaveStorePaths.romDir(root: rootDirectory, key: serverData.key(for: romId))
-        guard fileManager.fileExists(atPath: url.path) else { return }
-        try fileManager.removeItem(at: url)
-    }
-
     // MARK: - Battery
 
     func readBattery(romId: Int) throws -> Data? {

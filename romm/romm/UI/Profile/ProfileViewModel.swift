@@ -96,25 +96,31 @@ class ProfileViewModel {
         guard summary.hasDownloads else {
             return "No ROMs are downloaded on this device."
                 + (summary.gamesWithUnsyncedSaves > 0
-                    ? "\n\n\(unsyncedSaves(summary.gamesWithUnsyncedSaves)) They stay on this device."
+                    ? "\n\n\(unsyncedSaves(summary)) They stay on this device."
                     : "")
         }
         let size = ByteCountFormatter.string(fromByteCount: summary.downloadedBytes, countStyle: .file)
         let roms = summary.downloadedROMCount == 1 ? "1 ROM" : "\(summary.downloadedROMCount) ROMs"
-        return deletionWarning(summary.gamesWithUnsyncedSaves)
+        return deletionWarning(for: summary)
             + "You have \(roms) (\(size)) downloaded on this device. "
-            + "Deleting downloads also removes all saves and save states on this device."
+            + "Deleting downloads also removes all saves and save states on this device"
+            + (summary.hasSavesOfOthers ? ", including those from other servers and accounts." : ".")
     }
 
     /// Comes first, so it is read before anything else in the alert.
-    private static func deletionWarning(_ games: Int) -> String {
-        guard games > 0 else { return "" }
-        return "⚠️ \(unsyncedSaves(games)) Deleting downloads deletes them for good.\n\n"
+    private static func deletionWarning(for summary: LocalDataSummary) -> String {
+        guard summary.gamesWithUnsyncedSaves > 0 else { return "" }
+        return "⚠️ \(unsyncedSaves(summary)) Deleting downloads deletes them for good.\n\n"
     }
 
-    private static func unsyncedSaves(_ games: Int) -> String {
-        let subject = games == 1 ? "1 game has" : "\(games) games have"
-        return "\(subject) saves that may not be on the server."
+    private static func unsyncedSaves(_ summary: LocalDataSummary) -> String {
+        let games = summary.gamesWithUnsyncedSaves
+        let text = (games == 1 ? "1 game has" : "\(games) games have") + " saves that may not be on the server"
+        switch summary.unsyncedGamesOfOthers {
+        case 0: return text + "."
+        case games: return text + ", from another server or account."
+        case let others: return text + ", \(others) of them from another server or account."
+        }
     }
 
     /// `notice` is shown once the setup screen is back.

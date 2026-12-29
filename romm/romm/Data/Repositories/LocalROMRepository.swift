@@ -29,8 +29,8 @@ protocol PLocalROMRepository {
     /// because they belong to another server.
     func occupiedDirectories() throws -> [String]
 
-    /// Battery saves the emulator cores wrote into this ROM's folder.
-    func coreSaves(of rom: DownloadedROM) throws -> [CoreSave]
+    /// The ROMs of every server, with the ids they were stored under.
+    func romsOfAllServers() throws -> [DownloadedROM]
 
     /// Stamps the local "last played" time for sorting downloaded ROMs offline.
     func recordPlayed(romId: Int) throws
@@ -41,7 +41,7 @@ protocol PLocalROMRepository {
 
 extension PLocalROMRepository {
     func occupiedDirectories() throws -> [String] { try getAllDownloadedROMs().map(\.localDirectory) }
-    func coreSaves(of rom: DownloadedROM) throws -> [CoreSave] { [] }
+    func romsOfAllServers() throws -> [DownloadedROM] { try getAllDownloadedROMs() }
     // Test doubles that don't exercise the "last played" sort have nothing to opt into.
     func recordPlayed(romId: Int) throws {}
     func recordPlayed(_ datesByRomId: [Int: Date]) throws {}
@@ -73,29 +73,17 @@ class LocalROMRepository: PLocalROMRepository {
     // MARK: - Public Methods
 
     func getAllDownloadedROMs() throws -> [DownloadedROM] {
-        try storedROMs().compactMap { rom in
+        try romsOfAllServers().compactMap { rom in
             guard let id = serverData.visibleROMId(storedId: rom.id, serverId: rom.serverId) else { return nil }
             return rom.listed(as: id)
         }
     }
 
     func occupiedDirectories() throws -> [String] {
-        try storedROMs().map(\.localDirectory)
+        try romsOfAllServers().map(\.localDirectory)
     }
 
-    func coreSaves(of rom: DownloadedROM) throws -> [CoreSave] {
-        let directory = romsBaseURL.appendingPathComponent(rom.localDirectory)
-        return try fileManager
-            .contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])
-            .filter { ["sav", "srm", "dsv"].contains($0.pathExtension.lowercased()) }
-            .map { url in
-                let modifiedAt = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-                return CoreSave(data: try Data(contentsOf: url), modifiedAt: modifiedAt ?? .distantFuture)
-            }
-    }
-
-    /// Every ROM on this device with the id it was stored under.
-    private func storedROMs() throws -> [DownloadedROM] {
+    func romsOfAllServers() throws -> [DownloadedROM] {
         var downloadedROMs: [DownloadedROM] = []
 
         // Scan all platform directories
