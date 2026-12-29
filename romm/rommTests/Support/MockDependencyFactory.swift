@@ -673,6 +673,9 @@ class MockDependencyFactory: PDependencyFactory {
             serverData: serverData
         )
     }
+    @MainActor func makeWebPlayerDataRepository() -> PWebPlayerDataRepository {
+        WebPlayerDataRepository(dataStore: .nonPersistent())
+    }
     func makeDeleteLocalGameDataUseCase() -> PDeleteLocalGameDataUseCase {
         DeleteLocalGameDataUseCase(
             localROMRepository: localROMRepository,

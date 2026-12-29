@@ -11,6 +11,11 @@ struct LocalDataSummary: Equatable {
     var unsyncedGamesOfOthers = 0
     /// Whether another server or account has saves here at all.
     var hasSavesOfOthers = false
+    /// Any saves in the app's own files, synced or not.
+    var hasSaves = false
+    /// Whether the web player has stored something, see `PWebPlayerDataRepository`.
+    var hasWebPlayerData = false
 
     var hasDownloads: Bool { downloadedROMCount > 0 }
+    var hasAnythingToDelete: Bool { hasDownloads || hasSaves || hasWebPlayerData }
 }

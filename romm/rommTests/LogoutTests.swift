@@ -217,11 +217,35 @@ struct LogoutMessageTests {
             + "on the server, from another server or account. Deleting"))
     }
 
-    @Test func saysUnsyncedSavesStayWhenNothingCanBeDeleted() {
-        let summary = LocalDataSummary(downloadedROMCount: 0, downloadedBytes: 0, gamesWithUnsyncedSaves: 1)
+    @Test func offersToDeleteSavesWithoutDownloads() {
+        var summary = LocalDataSummary(hasSaves: true)
+        #expect(summary.hasAnythingToDelete)
+        #expect(ProfileViewModel.logoutMessage(for: summary) == "No ROMs are downloaded, but there are saves on "
+            + "this device. Deleting saves removes all saves and save states on this device.")
 
-        #expect(ProfileViewModel.logoutMessage(for: summary) == "No ROMs are downloaded on this device.\n\n"
-            + "1 game has saves that may not be on the server. They stay on this device.")
+        summary.gamesWithUnsyncedSaves = 1
+        #expect(ProfileViewModel.logoutMessage(for: summary).hasPrefix("⚠️ 1 game has saves that may not be on the "
+            + "server. Deleting saves deletes them for good.\n\nNo ROMs"))
+
+        summary.hasSavesOfOthers = true
+        #expect(ProfileViewModel.logoutMessage(for: summary).hasSuffix("including those from other servers and accounts."))
+    }
+
+    /// Nobody can count what the web player has not uploaded, so it is said.
+    @Test func saysThatWebPlayerDataGoesToo() {
+        let ending = " This includes any saves the web player has not uploaded yet, which can't be counted here."
+
+        #expect(ProfileViewModel.logoutMessage(for: LocalDataSummary(downloadedROMCount: 1, hasWebPlayerData: true))
+            .hasSuffix(ending))
+        #expect(ProfileViewModel.logoutMessage(for: LocalDataSummary(hasWebPlayerData: true)).hasSuffix(ending))
+        #expect(ProfileViewModel.logoutMessage(for: LocalDataSummary(hasWebPlayerData: true)).hasPrefix("No ROMs are "
+            + "downloaded, but there may be saves from the web player on this device."))
+        #expect(LocalDataSummary(hasWebPlayerData: true).hasAnythingToDelete)
+    }
+
+    @Test func hasNothingToDeleteOnAnEmptyDevice() {
+        #expect(!LocalDataSummary().hasAnythingToDelete)
+        #expect(ProfileViewModel.logoutMessage(for: LocalDataSummary()) == "No ROMs or saves are on this device.")
     }
 }
 
@@ -246,7 +270,7 @@ struct ProfileViewModelLogoutTests {
             request = RestartRequest(notice: $0.userInfo?[RestartSetupNotice.userInfoKey] as? String)
         }
         defer { center.removeObserver(token) }
-        await makeViewModel().logout(deletingDownloads: deletingDownloads)
+        await makeViewModel().logout(deletingData: deletingDownloads)
         return request
     }
 
@@ -261,6 +285,7 @@ struct ProfileViewModelLogoutTests {
         let request = await logout(deletingDownloads: false)
 
         #expect(factory.delete.calls == 0)
+        #expect(factory.webPlayerData.deletions == 0)
         #expect(factory.clearSetup.calls == 1)
         #expect(request != nil)
     }
@@ -269,6 +294,7 @@ struct ProfileViewModelLogoutTests {
         let request = await logout(deletingDownloads: true)
 
         #expect(factory.delete.calls == 1)
+        #expect(factory.webPlayerData.deletions == 1)
         #expect(factory.clearSetup.calls == 1)
         #expect(request != nil)
         #expect(request?.notice == nil)
@@ -279,8 +305,19 @@ struct ProfileViewModelLogoutTests {
 
         let request = await logout(deletingDownloads: true)
 
+        #expect(factory.webPlayerData.deletions == 1)
         #expect(factory.clearSetup.calls == 1)
         #expect(request?.notice == "Some downloads or saves could not be deleted.")
+    }
+
+    @Test(arguments: [false, true])
+    func webPlayerDataIsPartOfTheQuestion(hasData: Bool) async {
+        factory.webPlayerData.isFilled = hasData
+        let viewModel = makeViewModel()
+
+        await viewModel.prepareLogout()
+
+        #expect(viewModel.logoutSummary?.hasWebPlayerData == hasData)
     }
 
     @Test func anUnreadableSummaryStillAsksHowToLogOut() async {
@@ -301,11 +338,21 @@ private final class LogoutFactory: MockDependencyFactory {
     let summary = SummaryStub()
     let delete = DeleteSpy()
     let clearSetup = ClearSetupSpy()
+    let webPlayerData = WebPlayerDataSpy()
 
+    override func makeWebPlayerDataRepository() -> PWebPlayerDataRepository { webPlayerData }
     override func makeGetLocalDataSummaryUseCase() -> PGetLocalDataSummaryUseCase { summary }
     override func makeDeleteLocalGameDataUseCase() -> PDeleteLocalGameDataUseCase { delete }
     override func makeClearSetupConfigurationUseCase() -> PClearSetupConfigurationUseCase { clearSetup }
     override func makeGetServerConnectionUseCase() -> PGetServerConnectionUseCase { NoServerConnection() }
+}
+
+private final class WebPlayerDataSpy: PWebPlayerDataRepository {
+    var isFilled = false
+    private(set) var deletions = 0
+
+    func hasData() async -> Bool { isFilled }
+    func deleteAll() async { deletions += 1 }
 }
 
 private final class SummaryStub: PGetLocalDataSummaryUseCase, @unchecked Sendable {

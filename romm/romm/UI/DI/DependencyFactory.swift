@@ -122,6 +122,7 @@ protocol PDependencyFactory {
     func makeGetLastSyncUseCase() -> PGetLastSyncUseCase
     func makeGetLocalDataSummaryUseCase() -> PGetLocalDataSummaryUseCase
     func makeDeleteLocalGameDataUseCase() -> PDeleteLocalGameDataUseCase
+    @MainActor func makeWebPlayerDataRepository() -> PWebPlayerDataRepository
     func makeRecordSaveSyncRunUseCase() -> PRecordSaveSyncRunUseCase
     func makeGetLastSaveSyncRunUseCase() -> PGetLastSaveSyncRunUseCase
     func makeFindStateChannelUseCase() -> PFindStateChannelUseCase
@@ -841,6 +842,8 @@ class DefaultDependencyFactory: PDependencyFactory {
     func makeDeleteLocalGameDataUseCase() -> PDeleteLocalGameDataUseCase {
         DeleteLocalGameDataUseCase(localROMRepository: localROMRepository, deviceSaves: makeDeviceSavesRepository())
     }
+
+    @MainActor func makeWebPlayerDataRepository() -> PWebPlayerDataRepository { WebPlayerDataRepository() }
 
     private func makeDeviceSavesRepository() -> PDeviceSavesRepository {
         DeviceSavesRepository(localROMRepository: localROMRepository)
