@@ -152,6 +152,12 @@ final class LibretroRewindController {
         }
     }
 
+    /// Drops everything captured so far, for a jump that must not be undone.
+    func discardHistory() {
+        buffer = LibretroRewindBuffer(maxBytes: Self.maxBufferBytes)
+        lastCapturedState = nil
+    }
+
     /// Stops a rewind in progress without resuming the run loop, for when the
     /// pause menu opens or the session is torn down: both already pause or
     /// stop the frontend themselves, so resuming here would fight that.

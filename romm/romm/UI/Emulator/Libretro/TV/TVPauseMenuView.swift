@@ -31,12 +31,14 @@ struct TVPauseMenuView: View {
     /// `nil` when the game has no manual.
     let makeManualReader: (() -> TVManualReaderModel?)?
     let onResume: () -> Void
+    let onDiscChanged: (Int) -> Void
     let onQuit: () -> Void
 
     @FocusState private var focusedTile: TVQuickMenuTile?
     @FocusState private var focusedStateItem: TVStateOverlayItem?
     @FocusState private var focusedSettingsItem: TVSettingsOverlayItem?
     @FocusState private var focusedConfirmItem: TVConfirmOverlayItem?
+    @FocusState private var focusedDiscItem: TVDiscOverlayItem?
 
     @State private var overlay: TVQuickMenuOverlay?
     @State private var selectedSlot: Int
@@ -55,6 +57,7 @@ struct TVPauseMenuView: View {
     @State private var isFastForwarding = false
     @State private var showPALFrameRateHint = false
     @State private var manualReader: TVManualReaderModel?
+    @State private var discs: [Int] = []
 
     /// Same 21-slot layout the iPhone menu offers. 0-based to match the
     /// on-disk files (`slot0.state`...) the save-state storage and cloud
@@ -74,6 +77,7 @@ struct TVPauseMenuView: View {
         analogSticksPreference: PAnalogSticksPreference? = nil,
         makeManualReader: (() -> TVManualReaderModel?)? = nil,
         onResume: @escaping () -> Void,
+        onDiscChanged: @escaping (Int) -> Void,
         onQuit: @escaping () -> Void
     ) {
         self.session = session
@@ -88,6 +92,7 @@ struct TVPauseMenuView: View {
         self.analogSticksPreference = analogSticksPreference
         self.makeManualReader = makeManualReader
         self.onResume = onResume
+        self.onDiscChanged = onDiscChanged
         self.onQuit = onQuit
         // Pre-select the most recently touched slot, like the iPhone menu does.
         self._selectedSlot = State(initialValue: session?.mostRecentSlot ?? 0)
@@ -126,6 +131,7 @@ struct TVPauseMenuView: View {
             case .saveState, .loadState: focusedStateItem = .slot
             case .settings: focusedSettingsItem = firstAvailableSettingsItem()
             case .confirmRestart, .confirmQuit: focusedConfirmItem = .cancel
+            case .disc: focusedDiscItem = session?.currentDisc.map { .disc($0) } ?? .close
             case .manual: break
             case nil:
                 // The grid was gone while the overlay was open, it can't take
@@ -148,6 +154,7 @@ struct TVPauseMenuView: View {
             case .settings: settingsOverlayContent
             case .confirmRestart: confirmOverlayContent(.restart)
             case .confirmQuit: confirmOverlayContent(.quit)
+            case .disc: discOverlayContent
             case .manual, nil: gridContent
             }
         }
@@ -232,7 +239,10 @@ struct TVPauseMenuView: View {
     }
 
     private var extraTiles: [TVQuickMenuTile] {
-        makeManualReader == nil ? [] : [.manual]
+        var tiles: [TVQuickMenuTile] = []
+        if makeManualReader != nil { tiles.append(.manual) }
+        if session?.hasSeveralDiscs == true { tiles.append(.disc) }
+        return tiles
     }
 
     private func extraTileButton(_ tile: TVQuickMenuTile) -> some View {
@@ -314,7 +324,7 @@ struct TVPauseMenuView: View {
         switch tile {
         case .undo: canUndoSave || canUndoLoad
         case .restart: supportsReset
-        case .resume, .saveState, .loadState, .fastForward, .settings, .quit, .manual: true
+        case .resume, .saveState, .loadState, .fastForward, .settings, .quit, .manual, .disc: true
         }
     }
 
@@ -326,6 +336,7 @@ struct TVPauseMenuView: View {
         case .confirmRestart: .restart
         case .confirmQuit: .quit
         case .manual: .manual
+        case .disc: .disc
         case nil: .resume
         }
     }
@@ -342,6 +353,7 @@ struct TVPauseMenuView: View {
         case .restart: break
         case .quit: overlay = .confirmQuit
         case .manual: openManual()
+        case .disc: openDiscs()
         }
     }
 
@@ -785,6 +797,69 @@ struct TVPauseMenuView: View {
         }
     }
 
+    // MARK: - Disc overlay
+
+    private func openDiscs() {
+        discs = session?.availableDiscs ?? []
+        statusMessage = nil
+        overlay = .disc
+    }
+
+    private var discOverlayContent: some View {
+        VStack(spacing: 28) {
+            Text("Change Disc")
+                .font(RommTypography.heading)
+            Text(discHint)
+                .font(RommTypography.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            VStack(spacing: 18) {
+                ForEach(discs, id: \.self) { number in
+                    discRow(number)
+                }
+                discOverlayButton("Close", item: .close) { closeOverlay() }
+            }
+        }
+    }
+
+    private var discHint: String {
+        if let statusMessage { return statusMessage }
+        return discs.count > 1
+            ? "The game continues where it is. Saves stay together."
+            : "Download the other discs of this game to change to them here."
+    }
+
+    private func discRow(_ number: Int) -> some View {
+        let isInserted = session?.currentDisc == number
+        return discOverlayButton(isInserted ? "Disc \(number) (inserted)" : "Disc \(number)", item: .disc(number)) {
+            changeDisc(to: number)
+        }
+    }
+
+    private func discOverlayButton(
+        _ title: String,
+        item: TVDiscOverlayItem,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(title, action: action)
+            .buttonStyle(TVPauseMenuButtonStyle(isHighlighted: focusedDiscItem == item))
+            .focused($focusedDiscItem, equals: item)
+    }
+
+    private func changeDisc(to number: Int) {
+        guard session?.currentDisc != number else {
+            closeOverlay()
+            return
+        }
+        do {
+            try session?.changeDisc(to: number)
+            onResume()
+            onDiscChanged(number)
+        } catch {
+            statusMessage = error.localizedDescription
+        }
+    }
+
     // MARK: - Controller/Siri Remote command routing
 
     /// Moves the same focus a Siri Remote would, so the two input methods
@@ -796,6 +871,7 @@ struct TVPauseMenuView: View {
         case .saveState, .loadState: handleStateOverlay(command)
         case .settings: handleSettingsOverlay(command)
         case .confirmRestart, .confirmQuit: handleConfirmOverlay(command)
+        case .disc: handleDiscOverlay(command)
         case .manual where command == .back: closeOverlay()
         case .manual: manualReader?.handle(command)
         }
@@ -883,6 +959,25 @@ struct TVPauseMenuView: View {
             case .picture: togglePictureMode()
             case .dualShockAnalog: toggleAnalogSticks()
             case .palFrameRateHint: dismissPALFrameRateHint()
+            case .close: closeOverlay()
+            }
+        }
+    }
+
+    private func handleDiscOverlay(_ command: EmulatorMenuCommand) {
+        if command == .back {
+            closeOverlay()
+            return
+        }
+        guard let current = focusedDiscItem else {
+            focusedDiscItem = .close
+            return
+        }
+        if let next = TVPauseMenuNavigation.moveDiscOverlay(from: current, by: command, discs: discs) {
+            focusedDiscItem = next
+        } else if command == .confirm {
+            switch current {
+            case .disc(let number): changeDisc(to: number)
             case .close: closeOverlay()
             }
         }

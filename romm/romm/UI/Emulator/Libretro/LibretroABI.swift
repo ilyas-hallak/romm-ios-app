@@ -29,6 +29,7 @@ enum LibretroABI {
     static let ENVIRONMENT_GET_SYSTEM_DIRECTORY: UInt32 = 9
     static let ENVIRONMENT_SET_PIXEL_FORMAT: UInt32 = 10
     static let ENVIRONMENT_SET_INPUT_DESCRIPTORS: UInt32 = 11
+    static let ENVIRONMENT_SET_DISK_CONTROL_INTERFACE: UInt32 = 13
     /// Der Core reicht ein `struct retro_hw_render_callback *` herein. Die
     /// struct wird bewusst nicht in Swift gespiegelt (drei einzelne bools
     /// zwischen Pointern = Padding-Risiko), sondern in LibretroHWRender.mm
@@ -142,6 +143,17 @@ enum LibretroABI {
     /// this struct, so it may live on the stack.
     struct RumbleInterface {
         var set_rumble_state: SetRumbleStateFn?
+    }
+
+    /// retro_disk_control_callback
+    struct DiskControl {
+        var set_eject_state: (@convention(c) (Bool) -> Bool)?
+        var get_eject_state: (@convention(c) () -> Bool)?
+        var get_image_index: (@convention(c) () -> UInt32)?
+        var set_image_index: (@convention(c) (UInt32) -> Bool)?
+        var get_num_images: (@convention(c) () -> UInt32)?
+        var replace_image_index: (@convention(c) (UInt32, UnsafeRawPointer?) -> Bool)?
+        var add_image_index: (@convention(c) () -> Bool)?
     }
 
     // MARK: - Function pointer typedefs

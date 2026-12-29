@@ -106,7 +106,8 @@ final class TVDependencies {
             rewindPreference: rewindPreference,
             analogSticksPreference: analogSticksPreference,
             rumblePreference: rumblePreference,
-            manualRepository: manualRepository
+            manualRepository: manualRepository,
+            localROMRepository: self.localROMRepository
         )
         self.gameReadyCoordinator = TVGameReadyCoordinator(
             downloadQueueManager: self.downloadQueueManager,

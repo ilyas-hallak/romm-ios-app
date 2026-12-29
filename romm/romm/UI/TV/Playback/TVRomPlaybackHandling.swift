@@ -27,6 +27,8 @@ struct TVPlayback: Identifiable {
     var analogSticksPreference: PAnalogSticksPreference? = nil
     var rumblePreference: PRumblePreference? = nil
     var manualRepository: PManualFileRepository? = nil
+    /// `nil` for a game on a single disc.
+    var discSource: PGameDiscSource? = nil
 }
 
 enum TVPlaybackError: LocalizedError {
