@@ -39,13 +39,29 @@ struct WebPlayerStorageTests {
         #expect(session.timesAsked == 2)
     }
 
-    @Test func asksAgainWhenTheServerDidNotAnswer() async throws {
+    /// Going on without the answer could leave saves behind in a storage the
+    /// account does not use later on.
+    @Test func waitsForTheAnswerAndThenSticksToIt() async throws {
         let device = try TestDevice()
         let session = StubSession(.unknown)
         device.signIn(to: home, as: 1)
-        #expect(await storage(on: device, session) != .shared)
+        #expect(await storage(on: device, session) == nil)
+        session.user = .nobody
+        let first = await storage(on: device, session)
+        #expect(first != nil && first != .shared)
         session.user = .user(id: 1)
-        #expect(await storage(on: device, session) == .shared)
+        #expect(await storage(on: device, session) == first)
+    }
+
+    @Test func anAccountWithoutAUserIdKeepsItsStorageOnceItHasOne() async throws {
+        let device = try TestDevice()
+        let session = StubSession(.user(id: 1))
+        device.serverData.activate(.unnamed, serverId: nil, urls: [home], signInAt: Date(), isSettled: true)
+        let first = await storage(on: device, session)
+        let id = try #require(device.serverData.currentAccountId)
+        device.serverData.claim(accountId: id, userId: 1, name: "anna")
+        #expect(first != .shared)
+        #expect(await storage(on: device, session) == first)
     }
 
     @Test func nothingIsKeptWhileTheAccountIsAGuess() async throws {
@@ -61,7 +77,7 @@ struct WebPlayerStorageTests {
         device.signIn(to: home, as: 1)
         let session = StubSession(.user(id: 1))
         session.whileAsked = { device.signIn(to: home, as: 2) }
-        #expect(await storage(on: device, session) != .shared)
+        #expect(await storage(on: device, session) == nil)
         #expect(device.serverData.currentAccount?.ownsSharedWebStorage == nil)
     }
 
@@ -93,19 +109,20 @@ struct WebPlayerStorageTests {
     }
 
     @Test(arguments: [
-        (#"{"id": 3, "username": "anna"}"#, WebPlayerUser.user(id: 3)),
-        ("null", .nobody),
-        (#"{"detail": "Not authenticated"}"#, .nobody),
-        ("Bad Gateway", .unknown),
-        ("", .unknown)
-    ])
-    func readsWhoIsSignedIn(answer: String, user: WebPlayerUser) {
-        #expect(WebPlayerSession.user(in: answer) == user)
+        (#"{"id": 3, "username": "anna"}"#, 200, WebPlayerUser.user(id: 3)),
+        ("null", 200, .nobody),
+        (#"{"detail": "Not authenticated"}"#, 401, .nobody),
+        ("Sign in to continue", 200, .nobody),
+        ("Bad Gateway", 502, .unknown),
+        ("", nil, .unknown)
+    ] as [(String, Int?, WebPlayerUser)])
+    func readsWhoIsSignedIn(answer: String, status: Int?, user: WebPlayerUser) {
+        #expect(WebPlayerSession.user(in: answer, status: status) == user)
     }
 
     // MARK: - Helpers
 
-    private func storage(on device: TestDevice, _ session: StubSession) async -> WebPlayerStorage {
+    private func storage(on device: TestDevice, _ session: StubSession) async -> WebPlayerStorage? {
         await GetWebPlayerStorageUseCase(serverData: device.serverData, session: session).execute(serverURL: homeURL)
     }
 
