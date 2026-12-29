@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ROMCardRow: View {
     let rom: DownloadedROM
+    let title: String
     let isPlayable: Bool
     let isLaunching: Bool
     let isDisabled: Bool
@@ -34,7 +35,7 @@ struct ROMCardRow: View {
                 )
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(rom.name)
+                    Text(title)
                         .font(.subheadline)
                         .fontWeight(.semibold)
                         .foregroundColor(.primary)
