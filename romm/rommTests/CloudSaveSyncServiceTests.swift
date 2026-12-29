@@ -1285,6 +1285,25 @@ struct CloudSaveSyncServiceTests {
         #expect(try synced.store.readBattery(romId: 1) == Data([0x06]))
     }
 
+    /// Played here with sync off, then in the web player: RomM sees two slots
+    /// and plans an upload and a download instead of a conflict.
+    @Test(arguments: [true, false])
+    func aNewerSaveInAnotherSlotNeverReplacesAnUnsyncedOne(isSynced: Bool) async throws {
+        let plan = makeNegotiateResponse(operations: [
+            negotiateOperationJSON(action: .upload, romId: 1, fileName: "web.srm", slot: SaveSlot.battery),
+            negotiateOperationJSON(
+                action: .download, romId: 1, fileName: "auto.srm", saveId: 6, slot: "autosave",
+                serverUpdatedAt: Date(timeIntervalSinceNow: 3_600)
+            )
+        ])
+        let game = try setUpConflict(isSynced: isSynced, responses: [plan, plan])
+
+        await game.service.pullBeforeLaunch()
+
+        #expect(try game.store.readBattery(romId: 1) == Data([isSynced ? 0x06 : 0x01]))
+        #expect(game.store.isBatteryUndecided(romId: 1) == !isSynced)
+    }
+
     /// The save here can stem from another slot than the one in conflict.
     @Test func anOlderServerSaveIsNeverTakenUnasked() async throws {
         let older = Date(timeIntervalSinceNow: -3_600)
@@ -1319,7 +1338,7 @@ struct CloudSaveSyncServiceTests {
 
     /// Whatever a pull replaces can be brought back.
     @Test func aPullSetsTheSaveItReplacesAside() async throws {
-        let game = try setUpConflict(isSynced: false, responses: [makeNegotiateResponse(operations: [negotiateOperationJSON(
+        let game = try setUpConflict(isSynced: true, responses: [makeNegotiateResponse(operations: [negotiateOperationJSON(
             action: .download, romId: 1, fileName: "web.srm", saveId: 5, slot: SaveSlot.battery,
             serverUpdatedAt: Date(timeIntervalSinceNow: 3_600)
         )])])
@@ -1378,6 +1397,7 @@ struct CloudSaveSyncServiceTests {
     @Test func applyDownloadAppliesAGenuinelyNewerRowFromAForeignSlotButDoesNotLearnItsId() async throws {
         let store = makeStore()
         try store.writeBattery(romId: 1, data: Data([0xAA]))
+        try store.confirmBattery(romId: 1, contentHash: SaveContentHash.of(Data([0xAA])))
         let oldLocalTime = Date(timeIntervalSince1970: 1_600_000_000)
         try store.setBatteryModifiedAt(romId: 1, date: oldLocalTime)
         let fakes = Fakes()
@@ -1518,6 +1538,7 @@ struct CloudSaveSyncServiceTests {
     @Test func applyDownloadDoesNotOverwriteANonBlankLocalBatteryWithABlankCandidate() async throws {
         let store = makeStore()
         try store.writeBattery(romId: 1, data: Data([0x01, 0x02, 0x03]))
+        try store.confirmBattery(romId: 1, contentHash: SaveContentHash.of(Data([0x01, 0x02, 0x03])))
         try store.setBatteryModifiedAt(romId: 1, date: Date(timeIntervalSince1970: 1_000))
 
         let fakes = Fakes()

@@ -121,6 +121,30 @@ struct SyncPreviewUseCaseTests {
         return try! JSONDecoder().decode(SyncOperationSchema.self, from: data)
     }
 
+    /// RomM only plans a download here, but the save on this device never went up.
+    @Test(arguments: [
+        ("Save exists on client but not on server", SyncAction.upload, SyncPreviewOperation.Direction.conflict),
+        ("The channel moved on from the client's version", .download, .download),
+        ("Client holds a version removed on the server", .download, .download),
+        ("Server save is newer (no sync history)", .download, .conflict)
+    ])
+    func aNewerServerSaveOnlyReplacesOneTheServerHad(
+        reason: String, action: SyncAction, expected: SyncPreviewOperation.Direction
+    ) async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([1]))
+        let client = FakeNegotiateClient()
+        client.operations = [
+            operation(action, reason: reason, saveId: 4, serverUpdatedAt: Date(timeIntervalSinceNow: 1_800)),
+            operation(.download, slot: "autosave", saveId: 5, serverUpdatedAt: Date(timeIntervalSinceNow: 3_600))
+        ]
+
+        let preview = try await makeUseCase(store: store, client: client).execute(romIds: [1])
+
+        #expect(preview.operations.map(\.direction) == [expected])
+        #expect(preview.operations.map(\.saveId) == [5])
+    }
+
     /// "Sync Now" follows the same rule as a game start.
     @Test(arguments: [true, false])
     func aConflictOverASyncedSaveIsADownload(isSynced: Bool) async throws {

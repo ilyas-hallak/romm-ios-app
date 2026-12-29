@@ -196,7 +196,7 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
             serverFileName: newest?.fileName,
             slot: newest?.slot,
             emulator: newest?.emulator,
-            reason: String(localized: "This device and the server have different saves. Choose which one to keep."),
+            reason: BatteryConflict.differentSaves,
             serverUpdatedAt: newest?.serverUpdatedAt,
             saveId: newest?.saveId,
             serverContentHash: newest?.serverContentHash
