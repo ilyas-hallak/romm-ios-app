@@ -15,9 +15,11 @@ private final class FakeNegotiateClient: StubRommAPIClient, @unchecked Sendable 
     private(set) var reportedDeviceId: String?
     private(set) var reportedRomIds: [Int]?
     private(set) var negotiateCount = 0
+    var whileNegotiating: (() -> Void)?
 
     override func negotiateSync(_ body: SyncNegotiateRequest) async throws -> SyncNegotiateResponse {
         negotiateCount += 1
+        whileNegotiating?()
         if let errorToThrow { throw errorToThrow }
         if let first = errorOnFirstCall {
             errorOnFirstCall = nil
@@ -135,6 +137,22 @@ struct SyncPreviewUseCaseTests {
         _ = try await makeUseCase(store: store, client: client).execute(romIds: nil)
 
         #expect([1, 2, 3].map(store.isBatteryOnServer) == [true, false, false])
+    }
+
+    @MainActor @Test func aPlanThatArrivesAfterASwitchConfirmsNothingForTheNextServer() async throws {
+        let device = try TestDevice()
+        let data = Data([1, 2])
+        device.signIn(to: "https://friend.example")
+        try device.saves.writeBattery(romId: 1, data: data)
+        device.signIn(to: "https://home.example")
+
+        let client = FakeNegotiateClient()
+        client.operations = [operation(.noOp, serverContentHash: SaveContentHash.of(data))]
+        client.whileNegotiating = { device.signIn(to: "https://friend.example") }
+        _ = try await makeUseCase(store: device.saves, client: client, serverData: device.serverData)
+            .execute(romIds: nil)
+
+        #expect(!device.saves.isBatteryOnServer(romId: 1))
     }
 
     // MARK: - Saves without a server (#227)

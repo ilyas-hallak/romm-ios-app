@@ -41,6 +41,7 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
 
     func execute(romIds: [Int]?) async throws -> SyncPreview {
         guard tokenProvider.getServerURL() != nil else { throw SyncPreviewError.notConnected }
+        let askedServer = SyncServerScope(serverData)
         if let romIds, !romIds.isEmpty, !romIds.contains(where: serverData.canSync) {
             throw SyncPreviewError.notAssigned
         }
@@ -72,7 +73,7 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
             + "conflict=\(response.totalConflict ?? 0) noop=\(response.totalNoOp ?? 0))")
 
         for op in response.operations {
-            guard let romId = op.romId, serverData.canSync(romId: romId) else { continue }
+            guard let romId = op.romId, askedServer.canSync(romId: romId) else { continue }
             saveStore.confirmBatteryIfIdentical(romId: romId, serverContentHash: op.serverContentHash)
         }
 

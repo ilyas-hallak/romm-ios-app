@@ -73,14 +73,18 @@ final class LocalSaveStoreRepository: PSaveStore {
     }
 
     func confirmedBatteryHash(romId: Int) throws -> String? {
+        try serverData.checkServer()
         let url = SaveStorePaths.confirmedBatteryURL(root: rootDirectory, key: serverData.key(for: romId))
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         return try String(contentsOf: url, encoding: .utf8)
     }
 
     func confirmBattery(romId: Int, contentHash: String) throws {
-        try ensureDir(romId: romId)
-        let url = SaveStorePaths.confirmedBatteryURL(root: rootDirectory, key: serverData.key(for: romId))
+        try serverData.checkServer()
+        let key = serverData.key(for: romId)
+        // A folder without a save would still count as this server's data.
+        guard fileManager.fileExists(atPath: SaveStorePaths.batteryURL(root: rootDirectory, key: key).path) else { return }
+        let url = SaveStorePaths.confirmedBatteryURL(root: rootDirectory, key: key)
         try Data(contentHash.utf8).write(to: url, options: .atomic)
     }
 

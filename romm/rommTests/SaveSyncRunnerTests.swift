@@ -6,11 +6,13 @@ import Foundation
 
 private final class FakeUploadSaveUseCase: PUploadSaveUseCase, @unchecked Sendable {
     var errorForRomId: [Int: Error] = [:]
+    var whileUploading: (() -> Void)?
     private(set) var calls: [(romId: Int, emulator: String?, slot: String?, deviceId: String?, sessionId: String?, autocleanup: Bool?, overwrite: Bool?, fileName: String, fileData: Data)] = []
     private var nextId = 1000
 
     func execute(romId: Int, emulator: String?, slot: String?, deviceId: String?, sessionId: String?, autocleanup: Bool?, overwrite: Bool?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> SaveSchema {
         if let error = errorForRomId[romId] { throw error }
+        whileUploading?()
         calls.append((romId, emulator, slot, deviceId, sessionId, autocleanup, overwrite, fileName, fileData))
         nextId += 1
         return Self.makeSchema(id: nextId, romId: romId, fileName: fileName)
@@ -271,6 +273,29 @@ struct SaveSyncRunnerTests {
         #expect(try device.saves.readBattery(romId: 2) == own)
         #expect(fakes.confirmDownload.calls.isEmpty)
         #expect(fakes.uploadState.calls.isEmpty)
+    }
+
+    /// The same bytes on both servers, so a hash filed under the wrong one
+    /// would pass off a save as safe that its server never got (#216).
+    @Test func anUploadThatEndsAfterASwitchConfirmsNothingForTheNextServer() async throws {
+        let device = try TestDevice()
+        for url in ["https://friend.example", "https://home.example"] {
+            device.signIn(to: url)
+            try device.saves.writeBattery(romId: 7, data: Data([0x01]))
+        }
+
+        let fakes = Fakes()
+        fakes.uploadSave.whileUploading = { device.signIn(to: "https://friend.example") }
+        let (scope, store) = device.syncAccess()
+        _ = await makeRunner(store: store, fakes: fakes, serverData: scope).run(
+            preview: SyncPreview(deviceId: "d1", reportedSaveCount: 1, operations: [uploadOp(romId: 7)]),
+            externalScans: [:], stateRomIds: []
+        )
+
+        #expect(fakes.uploadSave.calls.count == 1)
+        #expect(!device.saves.isBatteryOnServer(romId: 7))
+        device.signIn(to: "https://home.example")
+        #expect(!device.saves.isBatteryOnServer(romId: 7))
     }
 
     @Test func aStateDownloadedMeanwhileIsNotStoredForAnotherServer() async throws {

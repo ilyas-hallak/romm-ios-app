@@ -105,6 +105,53 @@ struct ServerSwitchSafetyTests {
         #expect(try device.saves.readBattery(romId: 7) == mine)
     }
 
+    // MARK: - Counting saves before a logout (#216)
+
+    @Test func eachServerCountsOnlyItsOwnConfirmedSaves() throws {
+        let device = try TestDevice()
+        for url in [friend, home] {
+            device.signIn(to: url)
+            try device.saves.writeBattery(romId: 7, data: mine)
+        }
+        try device.saves.confirmBattery(romId: 7, contentHash: SaveContentHash.of(mine))
+        #expect(try unsyncedGames(on: device) == 0)
+
+        device.signIn(to: friend)
+        #expect(try unsyncedGames(on: device) == 1)
+    }
+
+    /// The set aside copy has no server, whatever is known about the other one.
+    @Test func savesSetAsideFromAnOlderVersionCountAsUnsynced() throws {
+        let device = try TestDevice()
+        device.signIn(to: home)
+        try device.saves.writeBattery(romId: 7, data: mine)
+        try device.saves.confirmBattery(romId: 7, contentHash: SaveContentHash.of(mine))
+        try device.addLegacySave(romId: 7, other)
+        device.relaunch()
+        device.signIn(to: home)
+
+        #expect(try unsyncedGames(on: device) == 1)
+    }
+
+    /// An otherwise empty folder would count as saves of this server and push
+    /// older ones aside.
+    @Test func confirmingASaveThatIsNotThereLeavesNoTrace() throws {
+        let device = try TestDevice()
+        device.signIn(to: home)
+        try device.saves.confirmBattery(romId: 7, contentHash: "hash")
+        try device.addLegacySave(romId: 7, mine)
+        device.relaunch()
+        device.signIn(to: home)
+
+        #expect(try device.saves.readBattery(romId: 7) == mine)
+    }
+
+    private func unsyncedGames(on device: TestDevice) throws -> Int {
+        try GetLocalDataSummaryUseCase(
+            localROMRepository: device.roms, saveStore: device.saves, serverData: device.serverData
+        ).execute().gamesWithUnsyncedSaves
+    }
+
     // MARK: - An index that cannot be used
 
     @Test func anIndexThatIsReadableAgainStillKnowsItsServer() throws {
