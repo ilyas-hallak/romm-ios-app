@@ -68,6 +68,18 @@ final class LocalSaveStoreRepository: PSaveStore {
         try fileManager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
     }
 
+    func confirmedBatteryHash(romId: Int) throws -> String? {
+        let url = SaveStorePaths.confirmedBatteryURL(root: rootDirectory, key: serverData.key(for: romId))
+        guard fileManager.fileExists(atPath: url.path) else { return nil }
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    func confirmBattery(romId: Int, contentHash: String) throws {
+        try ensureDir(romId: romId)
+        let url = SaveStorePaths.confirmedBatteryURL(root: rootDirectory, key: serverData.key(for: romId))
+        try Data(contentHash.utf8).write(to: url, options: .atomic)
+    }
+
     func backupBattery(romId: Int, data: Data, origin: BatteryBackupOrigin) throws {
         let dir = SaveStorePaths.backupsDir(root: rootDirectory, key: serverData.key(for: romId))
         try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)

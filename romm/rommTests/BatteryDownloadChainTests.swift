@@ -32,6 +32,8 @@ private final class FailingWriteSaveStore: PSaveStore {
     func setBatteryModifiedAt(romId: Int, date: Date) throws { try wrapping.setBatteryModifiedAt(romId: romId, date: date) }
     func backupBattery(romId: Int, data: Data, origin: BatteryBackupOrigin) throws { try wrapping.backupBattery(romId: romId, data: data, origin: origin) }
 
+    func confirmedBatteryHash(romId: Int) throws -> String? { try wrapping.confirmedBatteryHash(romId: romId) }
+    func confirmBattery(romId: Int, contentHash: String) throws { try wrapping.confirmBattery(romId: romId, contentHash: contentHash) }
     func listRomIds() throws -> [Int] { try wrapping.listRomIds() }
     func deleteSaves(romId: Int) throws { try wrapping.deleteSaves(romId: romId) }
     func listStates(romId: Int) throws -> [SaveStateEntry] { try wrapping.listStates(romId: romId) }

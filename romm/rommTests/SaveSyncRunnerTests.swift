@@ -275,6 +275,16 @@ struct SaveSyncRunnerTests {
         #expect(fakes.uploadSave.calls.isEmpty)
     }
 
+    @Test func anUploadConfirmsTheSave() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 7, data: Data([0x01]))
+
+        let preview = SyncPreview(deviceId: "d1", reportedSaveCount: 1, operations: [uploadOp(romId: 7)])
+        _ = await makeRunner(store: store, fakes: Fakes()).run(preview: preview, externalScans: [:], stateRomIds: [])
+
+        #expect(store.isBatteryOnServer(romId: 7))
+    }
+
     /// Even with a local file present, a plan computed against a server state
     /// newer than this device's own copy must not be pushed: it is not this
     /// device's change to make.

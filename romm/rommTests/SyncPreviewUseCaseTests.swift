@@ -119,6 +119,24 @@ struct SyncPreviewUseCaseTests {
         return try! JSONDecoder().decode(SyncOperationSchema.self, from: data)
     }
 
+    // MARK: - Which saves the server is known to hold (#216)
+
+    @Test func onlyAnIdenticalServerCopyConfirmsASave() async throws {
+        let store = makeStore()
+        let data = Data([1, 2])
+        for romId in [1, 2, 3] { try store.writeBattery(romId: romId, data: data) }
+        let client = FakeNegotiateClient()
+        client.operations = [
+            operation(.noOp, romId: 1, serverContentHash: SaveContentHash.of(data)),
+            operation(.noOp, romId: 2, serverContentHash: SaveContentHash.of(Data([9]))),
+            operation(.upload, romId: 3)
+        ]
+
+        _ = try await makeUseCase(store: store, client: client).execute(romIds: nil)
+
+        #expect([1, 2, 3].map(store.isBatteryOnServer) == [true, false, false])
+    }
+
     // MARK: - Saves without a server (#227)
 
     @Test func savesThatAreNotAssignedAreNeitherReportedNorPlanned() async throws {

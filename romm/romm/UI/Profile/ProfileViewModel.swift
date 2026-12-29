@@ -94,22 +94,27 @@ class ProfileViewModel {
             return "You will be signed out and returned to the setup screen."
         }
         guard summary.hasDownloads else {
-            return "No ROMs are downloaded on this device." + unsyncedNote(summary.gamesWithUnsyncedSaves, deletable: false)
+            return "No ROMs are downloaded on this device."
+                + (summary.gamesWithUnsyncedSaves > 0
+                    ? "\n\n\(unsyncedSaves(summary.gamesWithUnsyncedSaves)) They stay on this device."
+                    : "")
         }
         let size = ByteCountFormatter.string(fromByteCount: summary.downloadedBytes, countStyle: .file)
         let roms = summary.downloadedROMCount == 1 ? "1 ROM" : "\(summary.downloadedROMCount) ROMs"
-        return "You have \(roms) (\(size)) downloaded on this device. "
+        return deletionWarning(summary.gamesWithUnsyncedSaves)
+            + "You have \(roms) (\(size)) downloaded on this device. "
             + "Deleting downloads also removes all saves and save states on this device."
-            + unsyncedNote(summary.gamesWithUnsyncedSaves, deletable: true)
     }
 
-    private static func unsyncedNote(_ games: Int, deletable: Bool) -> String {
+    /// Comes first, so it is read before anything else in the alert.
+    private static func deletionWarning(_ games: Int) -> String {
         guard games > 0 else { return "" }
+        return "⚠️ \(unsyncedSaves(games)) Deleting downloads deletes them for good.\n\n"
+    }
+
+    private static func unsyncedSaves(_ games: Int) -> String {
         let subject = games == 1 ? "1 game has" : "\(games) games have"
-        let notSynced = "\(subject) saves that are not synced to the server yet."
-        return deletable
-            ? "\n\nWarning: \(notSynced) Deleting downloads deletes them for good."
-            : "\n\n\(notSynced) They stay on this device."
+        return "\(subject) saves that may not be on the server."
     }
 
     /// `notice` is shown once the setup screen is back.

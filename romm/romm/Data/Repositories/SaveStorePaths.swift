@@ -25,6 +25,10 @@ enum SaveStorePaths {
         romDir(root: root, key: key).appendingPathComponent("battery.sav")
     }
 
+    static func confirmedBatteryURL(root: URL, key: ServerDataKey) -> URL {
+        romDir(root: root, key: key).appendingPathComponent("battery.confirmed")
+    }
+
     static func stateURL(root: URL, key: ServerDataKey, slot: Int) -> URL {
         statesDir(root: root, key: key).appendingPathComponent("\(slot).dltastate")
     }

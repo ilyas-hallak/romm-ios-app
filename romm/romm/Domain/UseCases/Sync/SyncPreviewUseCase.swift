@@ -71,6 +71,11 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
             + "(up=\(response.totalUpload ?? 0) down=\(response.totalDownload ?? 0) "
             + "conflict=\(response.totalConflict ?? 0) noop=\(response.totalNoOp ?? 0))")
 
+        for op in response.operations {
+            guard let romId = op.romId, serverData.canSync(romId: romId) else { continue }
+            saveStore.confirmBatteryIfIdentical(romId: romId, serverContentHash: op.serverContentHash)
+        }
+
         return SyncPreview(
             deviceId: negotiated.deviceId,
             reportedSaveCount: localSaves.count,

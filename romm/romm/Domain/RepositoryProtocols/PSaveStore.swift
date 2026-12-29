@@ -16,6 +16,11 @@ protocol PSaveStore {
     func batteryModifiedAt(romId: Int) -> Date?
     func setBatteryModifiedAt(romId: Int, date: Date) throws
 
+    /// Content hash of the last battery save the server is known to hold.
+    /// Only written after a confirmed transfer or an identical server copy.
+    func confirmedBatteryHash(romId: Int) throws -> String?
+    func confirmBattery(romId: Int, contentHash: String) throws
+
     /// Snapshots `data` into this ROM's backups folder before a battery
     /// conflict resolution overwrites something, pruning down to the newest
     /// `BatteryBackupNaming.keepCount`. Throws on a write failure, so a caller
@@ -55,4 +60,20 @@ protocol PSaveStore {
     func readUndoLoadThumbnail(romId: Int) throws -> Data?
     func hasUndoLoad(romId: Int) -> Bool
     func clearUndoLoad(romId: Int) throws
+}
+
+extension PSaveStore {
+    /// False whenever it cannot be told for sure.
+    func isBatteryOnServer(romId: Int) -> Bool {
+        guard let data = try? readBattery(romId: romId),
+              let confirmed = try? confirmedBatteryHash(romId: romId) else { return false }
+        return SaveContentHash.of(data) == confirmed
+    }
+
+    /// For a server copy that is reported rather than transferred.
+    func confirmBatteryIfIdentical(romId: Int, serverContentHash: String?) {
+        guard let serverContentHash, let data = try? readBattery(romId: romId),
+              SaveContentHash.of(data) == serverContentHash else { return }
+        try? confirmBattery(romId: romId, contentHash: serverContentHash)
+    }
 }

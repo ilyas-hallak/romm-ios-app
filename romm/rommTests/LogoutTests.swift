@@ -8,13 +8,14 @@ struct GetLocalDataSummaryUseCaseTests {
 
     private func makeUseCase(
         roms: [DownloadedROM] = [],
-        lastSyncByRomId: [Int: Date] = [:]
+        coreSaves: [Int: [CoreSave]] = [:],
+        serverData: PServerDataScope = SingleServerDataScope()
     ) -> (GetLocalDataSummaryUseCase, LocalSaveStoreRepository) {
         let store = LocalSaveStoreRepository(rootDirectory: root)
         let useCase = GetLocalDataSummaryUseCase(
-            localROMRepository: RecordingLocalROMs(roms: roms),
+            localROMRepository: RecordingLocalROMs(roms: roms, coreSaves: coreSaves),
             saveStore: store,
-            syncStore: FixedSyncStore(lastSyncByRomId: lastSyncByRomId)
+            serverData: serverData
         )
         return (useCase, store)
     }
@@ -27,27 +28,66 @@ struct GetLocalDataSummaryUseCaseTests {
         #expect(summary == LocalDataSummary(downloadedROMCount: 2, downloadedBytes: 3_500, gamesWithUnsyncedSaves: 0))
     }
 
-    @Test func batterySaveWithoutAnyRecordedSyncIsUnsynced() throws {
+    @Test func batterySaveTheServerNeverConfirmedIsUnsynced() throws {
         let (useCase, store) = makeUseCase()
         try store.writeBattery(romId: 7, data: Data([1, 2, 3]))
 
         #expect(try useCase.execute().gamesWithUnsyncedSaves == 1)
     }
 
-    @Test func batterySaveWrittenAfterTheLastSyncIsUnsynced() throws {
-        let (useCase, store) = makeUseCase(lastSyncByRomId: [7: Date(timeIntervalSince1970: 1_000)])
-        try store.writeBattery(romId: 7, data: Data([1, 2, 3]))
-        try store.setBatteryModifiedAt(romId: 7, date: Date(timeIntervalSince1970: 2_000))
+    @Test func confirmedBatterySaveIsSyncedUntilItChanges() throws {
+        let (useCase, store) = makeUseCase()
+        let data = Data([1, 2, 3])
+        try store.writeBattery(romId: 7, data: data)
+        try store.confirmBattery(romId: 7, contentHash: SaveContentHash.of(data))
+        #expect(try useCase.execute().gamesWithUnsyncedSaves == 0)
+
+        try store.writeBattery(romId: 7, data: Data([1, 2, 4]))
+        #expect(try useCase.execute().gamesWithUnsyncedSaves == 1)
+    }
+
+    @Test func blankBatterySaveIsNothingToLose() throws {
+        let (useCase, store) = makeUseCase()
+        try store.writeBattery(romId: 7, data: Data(repeating: 0xFF, count: 64))
+
+        #expect(try useCase.execute().gamesWithUnsyncedSaves == 0)
+    }
+
+    @Test func savesWithoutAServerAreUnsyncedEvenWhenOnceConfirmed() throws {
+        let (useCase, store) = makeUseCase(serverData: HeldServerData(heldRomId: 7))
+        let data = Data([1, 2, 3])
+        for romId in [7, 8] {
+            try store.writeBattery(romId: romId, data: data)
+            try store.confirmBattery(romId: romId, contentHash: SaveContentHash.of(data))
+        }
 
         #expect(try useCase.execute().gamesWithUnsyncedSaves == 1)
     }
 
-    @Test func batterySaveOlderThanTheLastSyncIsSynced() throws {
-        let (useCase, store) = makeUseCase(lastSyncByRomId: [7: Date(timeIntervalSince1970: 2_000)])
-        try store.writeBattery(romId: 7, data: Data([1, 2, 3]))
-        try store.setBatteryModifiedAt(romId: 7, date: Date(timeIntervalSince1970: 1_000))
+    @Test func aSaveThatCannotBeReadIsUnsyncedAndDoesNotHideTheRest() throws {
+        let (useCase, store) = makeUseCase()
+        try store.writeState(romId: 3, slot: 1, data: Data([1]))
+        try Data("damaged".utf8).write(to: root.appendingPathComponent("3/states/1.baseline.json"))
+        try store.writeBattery(romId: 4, data: Data([1]))
 
-        #expect(try useCase.execute().gamesWithUnsyncedSaves == 0)
+        #expect(try useCase.execute().gamesWithUnsyncedSaves == 2)
+    }
+
+    /// What a crash leaves behind: the core has saved, the store has not.
+    @Test func aNewerCoreSaveNextToTheROMIsUnsynced() throws {
+        let stored = Data([1, 2, 3])
+        let newer = CoreSave(data: Data([1, 2, 4]), modifiedAt: .distantFuture)
+        let trimmed = CoreSave(data: Data([1, 2]), modifiedAt: .distantFuture)
+        let older = CoreSave(data: Data([0, 1]), modifiedAt: .distantPast)
+        let (useCase, store) = makeUseCase(
+            roms: [rom(1), rom(2), rom(3), rom(4)], coreSaves: [1: [newer], 2: [trimmed], 3: [older], 4: [newer]]
+        )
+        for romId in [1, 2, 3] {
+            try store.writeBattery(romId: romId, data: stored)
+            try store.confirmBattery(romId: romId, contentHash: SaveContentHash.of(stored))
+        }
+
+        #expect(try useCase.execute().gamesWithUnsyncedSaves == 2)
     }
 
     @Test func stateMatchingItsBaselineIsSynced() throws {
@@ -146,15 +186,15 @@ struct LogoutMessageTests {
     @Test func warnsThatDeletingLosesUnsyncedSaves() {
         let summary = LocalDataSummary(downloadedROMCount: 2, downloadedBytes: 1_000, gamesWithUnsyncedSaves: 3)
 
-        #expect(ProfileViewModel.logoutMessage(for: summary).hasSuffix("\n\nWarning: 3 games have saves that are not synced "
-            + "to the server yet. Deleting downloads deletes them for good."))
+        #expect(ProfileViewModel.logoutMessage(for: summary).hasPrefix("⚠️ 3 games have saves that may not be "
+            + "on the server. Deleting downloads deletes them for good.\n\nYou have 2 ROMs"))
     }
 
     @Test func saysUnsyncedSavesStayWhenNothingCanBeDeleted() {
         let summary = LocalDataSummary(downloadedROMCount: 0, downloadedBytes: 0, gamesWithUnsyncedSaves: 1)
 
         #expect(ProfileViewModel.logoutMessage(for: summary) == "No ROMs are downloaded on this device.\n\n"
-            + "1 game has saves that are not synced to the server yet. They stay on this device.")
+            + "1 game has saves that may not be on the server. They stay on this device.")
     }
 }
 
@@ -295,12 +335,16 @@ private final class RecordingLocalROMs: PLocalROMRepository {
     private(set) var deletedIds: [Int] = []
     var romsBaseURL: URL { FileManager.default.temporaryDirectory }
 
-    init(roms: [DownloadedROM], failingIds: Set<Int> = []) {
+    private let coreSaves: [Int: [CoreSave]]
+
+    init(roms: [DownloadedROM], failingIds: Set<Int> = [], coreSaves: [Int: [CoreSave]] = [:]) {
         self.roms = roms
+        self.coreSaves = coreSaves
         self.failingIds = failingIds
     }
 
     func getAllDownloadedROMs() throws -> [DownloadedROM] { roms }
+    func coreSaves(of rom: DownloadedROM) throws -> [CoreSave] { coreSaves[rom.id] ?? [] }
     func getDownloadedROMsByPlatform() throws -> [String: [DownloadedROM]] { [:] }
     func getDownloadedROM(byId id: Int) throws -> DownloadedROM? { roms.first { $0.id == id } }
     func saveDownloadedROM(_ rom: DownloadedROM) throws {}
@@ -310,13 +354,4 @@ private final class RecordingLocalROMs: PLocalROMRepository {
     }
     func getTotalDownloadedSize() throws -> Int64 { 0 }
     func getDownloadedROMsCount() throws -> Int { roms.count }
-}
-
-private struct FixedSyncStore: PCloudSaveSyncStore {
-    let lastSyncByRomId: [Int: Date]
-
-    func recordSync(romId: Int, trigger: SyncTrigger, date: Date) {}
-    func lastSync(romId: Int) -> SyncMetadata? {
-        lastSyncByRomId[romId].map { SyncMetadata(date: $0, trigger: .manual) }
-    }
 }

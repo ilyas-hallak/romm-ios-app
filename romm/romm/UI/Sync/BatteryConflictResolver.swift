@@ -121,6 +121,7 @@ final class BatteryConflictResolver: PBatteryConflictResolver {
             fileData: local,
             screenshotData: nil
         )
+        try? saveStore.confirmBattery(romId: romId, contentHash: SaveContentHash.of(local))
         logger.info("Conflict resolved for ROM \(romId): kept this device")
     }
 

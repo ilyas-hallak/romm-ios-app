@@ -157,6 +157,7 @@ final class CloudSaveSyncService {
                 + "conflict=\(response.totalConflict ?? 0) noop=\(response.totalNoOp ?? 0))")
             // negotiate is global (ops span every ROM); only log/act on ours.
             for op in response.operations where op.romId == config.romId {
+                saveStore.confirmBatteryIfIdentical(romId: config.romId, serverContentHash: op.serverContentHash)
                 let hashNote: String
                 if let file = op.fileName, let mine = localHashByFile[file], let theirs = op.serverContentHash {
                     hashNote = (mine == theirs) ? " hash=match" : " hash=differ"
@@ -398,6 +399,7 @@ final class CloudSaveSyncService {
     private func applyBatteryPush(_ operation: SyncOperationSchema, data: Data, deviceId: String) async {
         switch operation.action {
         case .noOp:
+            saveStore.confirmBatteryIfIdentical(romId: config.romId, serverContentHash: operation.serverContentHash)
             logger.info("Battery unchanged, push skipped")
         case .upload:
             await uploadBattery(data: data, deviceId: deviceId, serverId: operation.saveId)
@@ -421,6 +423,7 @@ final class CloudSaveSyncService {
         do {
             let result = try await writeBattery(data: data, deviceId: deviceId, serverId: serverId)
             recordBattery(result)
+            try? saveStore.confirmBattery(romId: config.romId, contentHash: SaveContentHash.of(data))
             recordAutoSync()
             recordPushRun(uploaded: 1)
             logger.info("Battery pushed id=\(result.id)")

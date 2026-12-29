@@ -40,6 +40,19 @@ struct ServerDataRepositoryTests {
         #expect(try device.roms.getDownloadedROM(byId: 7)?.name == "Anguna")
     }
 
+    @Test func coreSavesAreFoundNextToTheROM() throws {
+        let device = try TestDevice()
+        device.signIn(to: home)
+        try device.addROM(id: 7, name: "Anguna", fileName: "Anguna.gba")
+        let rom = try #require(try device.roms.getDownloadedROM(byId: 7))
+        #expect(try device.roms.coreSaves(of: rom).isEmpty)
+
+        let folder = device.roms.romsBaseURL.appendingPathComponent(rom.localDirectory)
+        try anguna.write(to: folder.appendingPathComponent("Anguna.sav"))
+
+        #expect(try device.roms.coreSaves(of: rom).map(\.data) == [anguna])
+    }
+
     @Test func theSameGameFromTwoServersGetsTwoFolders() async throws {
         let device = try TestDevice()
         let rom = serverRom(id: 7, name: "Anguna", fileName: "Anguna.gba")

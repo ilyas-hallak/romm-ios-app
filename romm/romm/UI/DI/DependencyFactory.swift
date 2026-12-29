@@ -820,7 +820,7 @@ class DefaultDependencyFactory: PDependencyFactory {
         GetLocalDataSummaryUseCase(
             localROMRepository: localROMRepository,
             saveStore: saveStore,
-            syncStore: cloudSaveSyncStore
+            serverData: serverData
         )
     }
 

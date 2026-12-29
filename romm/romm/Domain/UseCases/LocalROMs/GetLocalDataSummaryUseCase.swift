@@ -7,24 +7,24 @@ protocol PGetLocalDataSummaryUseCase {
 /// Counts the downloaded ROMs and the games whose saves may not be on the
 /// server yet.
 ///
-/// "Unsynced" is judged from local bookkeeping only, without asking the
-/// server, so it errs on the side of reporting a save: a battery save written
-/// after the last recorded sync, and a state slot with no baseline or with
-/// content that moved away from it.
+/// Judged from local bookkeeping, without asking the server. Whatever cannot
+/// be told for sure counts as unsynced: deleting is final, a needless warning
+/// is not.
 final class GetLocalDataSummaryUseCase: PGetLocalDataSummaryUseCase {
     private let localROMRepository: PLocalROMRepository
     private let saveStore: PSaveStore
-    private let syncStore: PCloudSaveSyncStore
+    private let serverData: PServerDataScope
 
-    init(localROMRepository: PLocalROMRepository, saveStore: PSaveStore, syncStore: PCloudSaveSyncStore) {
+    init(localROMRepository: PLocalROMRepository, saveStore: PSaveStore, serverData: PServerDataScope) {
         self.localROMRepository = localROMRepository
         self.saveStore = saveStore
-        self.syncStore = syncStore
+        self.serverData = serverData
     }
 
     func execute() throws -> LocalDataSummary {
         let roms = try localROMRepository.getAllDownloadedROMs()
-        let unsynced = try saveStore.listRomIds().filter(hasUnsyncedSaves)
+        let unsynced = Set(try saveStore.listRomIds().filter(hasUnsyncedSaves))
+            .union(roms.filter(hasUncollectedCoreSave).map(\.id))
         return LocalDataSummary(
             downloadedROMCount: roms.count,
             downloadedBytes: roms.reduce(0) { $0 + $1.totalSizeBytes },
@@ -32,22 +32,36 @@ final class GetLocalDataSummaryUseCase: PGetLocalDataSummaryUseCase {
         )
     }
 
-    private func hasUnsyncedSaves(romId: Int) throws -> Bool {
-        try hasUnsyncedBattery(romId: romId) || hasUnsyncedState(romId: romId)
+    private func hasUnsyncedSaves(romId: Int) -> Bool {
+        do {
+            let hasBattery = try !BatterySaveBlank.isBlank(orMissing: saveStore.readBattery(romId: romId))
+            let states = try saveStore.listStates(romId: romId)
+            guard hasBattery || !states.isEmpty else { return false }
+            guard serverData.canSync(romId: romId) else { return true }
+            if hasBattery, !saveStore.isBatteryOnServer(romId: romId) { return true }
+            return try states.contains { try !isOnServer(romId: romId, slot: $0.slot) }
+        } catch {
+            return true
+        }
     }
 
-    private func hasUnsyncedBattery(romId: Int) throws -> Bool {
-        guard try saveStore.readBattery(romId: romId) != nil else { return false }
-        guard let modifiedAt = saveStore.batteryModifiedAt(romId: romId),
-              let lastSync = syncStore.lastSync(romId: romId) else { return true }
-        return modifiedAt > lastSync.date
+    private func isOnServer(romId: Int, slot: Int) throws -> Bool {
+        guard let baseline = try saveStore.readStateBaseline(romId: romId, slot: slot),
+              let data = try saveStore.readState(romId: romId, slot: slot) else { return false }
+        return SaveContentHash.of(data) == baseline.contentHash
     }
 
-    private func hasUnsyncedState(romId: Int) throws -> Bool {
-        try saveStore.listStates(romId: romId).contains { entry in
-            guard let baseline = try saveStore.readStateBaseline(romId: romId, slot: entry.slot),
-                  let data = try saveStore.readState(romId: romId, slot: entry.slot) else { return true }
-            return SaveContentHash.of(data) != baseline.contentHash
+    /// After a crash the core's own file next to the ROM can be ahead of the
+    /// save store until the next start (see `CoreBatteryFile`), and it goes
+    /// with the ROM.
+    private func hasUncollectedCoreSave(_ rom: DownloadedROM) -> Bool {
+        guard let coreSaves = try? localROMRepository.coreSaves(of: rom) else { return true }
+        return coreSaves.contains { coreSave in
+            guard !BatterySaveBlank.isBlank(coreSave.data) else { return false }
+            guard let stored = try? saveStore.readBattery(romId: rom.id),
+                  let storedAt = saveStore.batteryModifiedAt(romId: rom.id) else { return true }
+            // The core may have been handed a trimmed copy of the stored save.
+            return !stored.starts(with: coreSave.data) && coreSave.modifiedAt > storedAt
         }
     }
 }

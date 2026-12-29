@@ -324,6 +324,60 @@ struct CloudSaveSyncServiceTests {
         #expect(fakes.uploadSave.calls.isEmpty)
     }
 
+    // MARK: - Which saves the server is known to hold (#216)
+
+    private func negotiated(_ action: SyncAction, serverHash: String? = nil) -> NegotiateStubAPIClient {
+        var operation = negotiateOperationJSON(
+            action: action, romId: 1, fileName: "battery.sav", saveId: 5, slot: SaveSlot.battery
+        )
+        operation["server_content_hash"] = serverHash
+        return NegotiateStubAPIClient(response: makeNegotiateResponse(operations: [operation]))
+    }
+
+    @Test func aPullThatLeavesTheUploadOpenDoesNotConfirmTheSave() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([0x01, 0x02]))
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+
+        await makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: negotiated(.upload)).pullBeforeLaunch()
+
+        #expect(!store.isBatteryOnServer(romId: 1))
+    }
+
+    @Test func aPullConfirmsASaveTheServerHasByteForByte() async throws {
+        let store = makeStore()
+        let data = Data([0x01, 0x02])
+        try store.writeBattery(romId: 1, data: data)
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+
+        let client = negotiated(.noOp, serverHash: SaveContentHash.of(data))
+        await makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: client).pullBeforeLaunch()
+
+        #expect(store.isBatteryOnServer(romId: 1))
+    }
+
+    @Test func onlyASuccessfulPushConfirmsTheSave() async throws {
+        let store = makeStore()
+        let data = Data([0x01, 0x02])
+        try store.writeBattery(romId: 1, data: data)
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+        let service = makeService(store: store, fakes: fakes, config: makeConfig())
+
+        fakes.uploadSave.error = URLError(.notConnectedToInternet)
+        await service.pushBatteryAsync(data: data)
+        #expect(!store.isBatteryOnServer(romId: 1))
+
+        fakes.uploadSave.error = nil
+        await service.pushBatteryAsync(data: data)
+        #expect(store.isBatteryOnServer(romId: 1))
+
+        try store.writeBattery(romId: 1, data: Data([0x03]))
+        #expect(!store.isBatteryOnServer(romId: 1))
+    }
+
     /// Two slots saved seconds apart must not build on the same snapshot,
     /// or the second push comes back as a branch.
     @Test func statePushesRunOneAfterAnother() async throws {

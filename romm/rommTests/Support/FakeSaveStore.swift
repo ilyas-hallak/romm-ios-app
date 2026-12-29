@@ -19,6 +19,8 @@ final class FakeSaveStore: PSaveStore, @unchecked Sendable {
     func writeBattery(romId: Int, data: Data) throws { batteryData[romId] = data }
     func batteryModifiedAt(romId: Int) -> Date? { batteryModifiedAtByRomId[romId] }
     func setBatteryModifiedAt(romId: Int, date: Date) throws { batteryModifiedAtByRomId[romId] = date }
+    func confirmedBatteryHash(romId: Int) throws -> String? { nil }
+    func confirmBattery(romId: Int, contentHash: String) throws {}
     func backupBattery(romId: Int, data: Data, origin: BatteryBackupOrigin) throws {}
 
     func listStates(romId: Int) throws -> [SaveStateEntry] { [] }

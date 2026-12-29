@@ -664,7 +664,7 @@ class MockDependencyFactory: PDependencyFactory {
     }
 
     func makeGetLocalDataSummaryUseCase() -> PGetLocalDataSummaryUseCase {
-        GetLocalDataSummaryUseCase(localROMRepository: localROMRepository, saveStore: saveStore, syncStore: cloudSaveSyncStore)
+        GetLocalDataSummaryUseCase(localROMRepository: localROMRepository, saveStore: saveStore, serverData: serverData)
     }
     func makeDeleteLocalGameDataUseCase() -> PDeleteLocalGameDataUseCase {
         DeleteLocalGameDataUseCase(localROMRepository: localROMRepository, saveStore: saveStore)

@@ -29,6 +29,9 @@ protocol PLocalROMRepository {
     /// because they belong to another server.
     func occupiedDirectories() throws -> [String]
 
+    /// Battery saves the emulator cores wrote into this ROM's folder.
+    func coreSaves(of rom: DownloadedROM) throws -> [CoreSave]
+
     /// Stamps the local "last played" time for sorting downloaded ROMs offline.
     func recordPlayed(romId: Int) throws
 
@@ -38,6 +41,7 @@ protocol PLocalROMRepository {
 
 extension PLocalROMRepository {
     func occupiedDirectories() throws -> [String] { try getAllDownloadedROMs().map(\.localDirectory) }
+    func coreSaves(of rom: DownloadedROM) throws -> [CoreSave] { [] }
     // Test doubles that don't exercise the "last played" sort have nothing to opt into.
     func recordPlayed(romId: Int) throws {}
     func recordPlayed(_ datesByRomId: [Int: Date]) throws {}
@@ -77,6 +81,17 @@ class LocalROMRepository: PLocalROMRepository {
 
     func occupiedDirectories() throws -> [String] {
         try storedROMs().map(\.localDirectory)
+    }
+
+    func coreSaves(of rom: DownloadedROM) throws -> [CoreSave] {
+        let directory = romsBaseURL.appendingPathComponent(rom.localDirectory)
+        return try fileManager
+            .contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])
+            .filter { ["sav", "srm", "dsv"].contains($0.pathExtension.lowercased()) }
+            .map { url in
+                let modifiedAt = try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+                return CoreSave(data: try Data(contentsOf: url), modifiedAt: modifiedAt ?? .distantFuture)
+            }
     }
 
     /// Every ROM on this device with the id it was stored under.

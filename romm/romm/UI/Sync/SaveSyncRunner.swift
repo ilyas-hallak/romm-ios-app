@@ -304,6 +304,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         } catch {
             return .failed("ROM \(op.romId): battery upload failed (\(error.localizedDescription))")
         }
+        try? saveStore.confirmBattery(romId: op.romId, contentHash: SaveContentHash.of(data))
         return .uploaded
     }
 
@@ -331,6 +332,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         if let serverContentHash = op.serverContentHash,
            let localData = try? saveStore.readBattery(romId: op.romId),
            SaveContentHash.of(localData) == serverContentHash {
+            try? saveStore.confirmBattery(romId: op.romId, contentHash: serverContentHash)
             return .skipped
         }
 
