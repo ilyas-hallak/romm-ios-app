@@ -59,7 +59,7 @@ struct TVPasswordLoginView: View {
             Button("Back", role: .cancel) { onBack() }
                 .buttonStyle(.bordered)
         }
-        .onAppear { focusedField = .serverURL }
+        .onAppear { focusedField = viewModel.serverURL.isEmpty ? .serverURL : .username }
     }
 
     private func field(_ prompt: String, text: Binding<String>, focus: Field, isSecure: Bool = false) -> some View {

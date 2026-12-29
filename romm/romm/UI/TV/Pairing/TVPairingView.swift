@@ -119,13 +119,8 @@ struct TVPairingView: View {
                 ProgressView()
             }
 
-            Button("Other sign-in options") {
-                viewModel.showOtherOptions()
-            }
-            .buttonStyle(.plain)
-            .font(RommTypography.body)
-            .foregroundStyle(.white.opacity(0.7))
-            .disabled(viewModel.isBusy)
+            otherOptionsButton
+                .disabled(viewModel.isBusy)
         }
     }
 
@@ -151,10 +146,15 @@ struct TVPairingView: View {
                     .tracking(8)
                     .foregroundStyle(RommColors.coralLight)
 
-                Button(viewModel.isSharedServerURL ? "Use Another Server" : "Cancel", role: .cancel) {
-                    viewModel.cancelPairing()
+                HStack(spacing: 32) {
+                    Button(viewModel.isSharedServerURL ? "Use Another Server" : "Cancel", role: .cancel) {
+                        viewModel.cancelPairing()
+                    }
+                    .buttonStyle(.bordered)
+
+                    otherOptionsButton
                 }
-                .buttonStyle(.bordered)
+                .padding(.top, 16)
             }
 
             QRCodeView(content: verificationURL)
@@ -165,6 +165,13 @@ struct TVPairingView: View {
         }
     }
 
+    private var otherOptionsButton: some View {
+        Button("Other sign-in options") {
+            viewModel.showOtherOptions()
+        }
+        .buttonStyle(.bordered)
+    }
+
     private func failure(message: String) -> some View {
         VStack(spacing: 24) {
             Text(message)
@@ -173,12 +180,7 @@ struct TVPairingView: View {
                 .foregroundStyle(.white.opacity(0.7))
             Button("Try Again") { viewModel.retry() }
                 .buttonStyle(TVCoralButtonStyle())
-            Button("Other sign-in options") {
-                viewModel.showOtherOptions()
-            }
-            .buttonStyle(.plain)
-            .font(RommTypography.body)
-            .foregroundStyle(.white.opacity(0.7))
+            otherOptionsButton
         }
     }
 }

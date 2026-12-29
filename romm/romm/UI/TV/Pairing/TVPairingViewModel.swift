@@ -151,8 +151,9 @@ final class TVPairingViewModel {
     }
 
     /// Shows the username/password fallback, seeded with whatever address is
-    /// already typed in.
+    /// already typed in. Ends a pairing that is still waiting for approval.
     func showOtherOptions() {
+        stopPolling()
         passwordLoginViewModel.serverURL = serverURL
         passwordLoginViewModel.errorMessage = nil
         phase = .classicLogin
@@ -165,12 +166,15 @@ final class TVPairingViewModel {
     private func poll(info: DeviceAuthInitResponse) async {
         do {
             let token = try await deviceAuthService.pollForToken(serverURL: serverURL, init: info)
+            // An approval that lands just as the user leaves must not sign them in.
+            guard !Task.isCancelled else { return }
             try persist(token: token)
             phase = .paired
             onPaired()
         } catch DeviceAuthError.cancelled {
-            // The user backed out, `cancelPairing` already reset the phase.
+            // The user backed out, the phase has already moved on.
         } catch {
+            guard !Task.isCancelled else { return }
             phase = .failed(message: error.localizedDescription)
         }
     }
@@ -179,8 +183,7 @@ final class TVPairingViewModel {
     /// unless the address came from the iPhone's shared sign-in ("use another
     /// server"), in which case it's cleared for a fresh address.
     func cancelPairing() {
-        pollTask?.cancel()
-        pollTask = nil
+        stopPolling()
         if isSharedServerURL {
             declinedSharedServerURL = serverURL
             serverURL = ""
@@ -191,6 +194,11 @@ final class TVPairingViewModel {
 
     func retry() {
         phase = .enteringServerURL
+    }
+
+    private func stopPolling() {
+        pollTask?.cancel()
+        pollTask = nil
     }
 
     /// Stores the token exactly as the iPhone app's browser sign-in does: as a
