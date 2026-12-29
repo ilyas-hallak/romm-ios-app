@@ -127,22 +127,7 @@ private struct TVHomeRomSection<Item: Identifiable>: View {
     private func romCard(for item: Item) -> some View {
         let currentRom = rom(item)
         NavigationLink {
-            TVRomDetailView(
-                viewModel: TVRomDetailViewModel(
-                    rom: currentRom,
-                    getRomDetailsUseCase: dependencies.makeGetRomDetailsUseCase(),
-                    getRomVariantsUseCase: dependencies.makeGetRomVariantsUseCase(),
-                    downloadQueueManager: dependencies.downloadQueueManager,
-                    playbackHandler: dependencies.playbackHandler,
-                    gameReadyCoordinator: dependencies.gameReadyCoordinator,
-                    toggleRomFavoriteUseCase: dependencies.makeToggleRomFavoriteUseCase(),
-                    localROMRepository: dependencies.localROMRepository,
-                    favoriteStatusStore: dependencies.favoriteStatusStore,
-                    gameDataLoader: dependencies.makeTVGameDataLoader(),
-                    getLastSyncUseCase: dependencies.getLastSyncUseCase,
-                    collectionMembership: dependencies.makeTVCollectionMembership(romId: currentRom.id)
-                )
-            )
+            TVRomDetailView(viewModel: dependencies.makeRomDetailViewModel(rom: currentRom))
         } label: {
             VStack(alignment: .leading, spacing: RommSpacing.cardSpacing / 4) {
                 TVGameCard(

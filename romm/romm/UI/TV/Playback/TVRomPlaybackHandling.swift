@@ -26,6 +26,7 @@ struct TVPlayback: Identifiable {
     var rewindPreference: PRewindPreference? = nil
     var analogSticksPreference: PAnalogSticksPreference? = nil
     var rumblePreference: PRumblePreference? = nil
+    var manualRepository: PManualFileRepository? = nil
 }
 
 enum TVPlaybackError: LocalizedError {

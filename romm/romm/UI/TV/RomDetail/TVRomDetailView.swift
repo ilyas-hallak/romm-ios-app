@@ -56,6 +56,9 @@ struct TVRomDetailView: View {
                 onQuit: { viewModel.endPlayback() }
             )
         }
+        .fullScreenCover(item: $viewModel.activeManual) { manual in
+            TVManualReaderView(model: manual, onClose: { viewModel.activeManual = nil })
+        }
         .redownloadOverlay(
             isPresented: viewModel.isRedownloading || viewModel.redownloadFailureMessage != nil,
             romName: viewModel.selectedTitle,

@@ -56,6 +56,7 @@ struct TVLibretroPlayerView: View {
                 rewindProgress = nil
                 NotificationCenter.default.post(name: .tvLibretroSessionDidEnd, object: nil)
             }
+            .task { await viewModel.checkForManual() }
             .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
                 hasController = Self.anyExtendedGamepadConnected()
             }
@@ -153,6 +154,7 @@ struct TVLibretroPlayerView: View {
                     ps1ResolutionPreference: ps1ResolutionPreference,
                     picturePreference: picturePreference,
                     analogSticksPreference: analogSticksPreference,
+                    makeManualReader: viewModel.hasManual ? { viewModel.makeManualReader() } : nil,
                     onResume: { showMenu = false },
                     onQuit: {
                         isQuitting = true

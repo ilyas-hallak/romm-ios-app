@@ -24,6 +24,8 @@ final class TVRomDetailViewModel {
     private(set) var errorMessage: String?
     /// The running game, presented full screen while set.
     var activePlayback: TVPlayback?
+    /// The open manual, presented full screen while set.
+    var activeManual: TVManualReaderModel?
 
     /// Save states and saves for the Game Data section, newest first.
     private(set) var stateEntries: [TVStateEntry] = []
@@ -50,6 +52,7 @@ final class TVRomDetailViewModel {
     private let gameDataLoader: TVGameDataLoader
     let getLastSyncUseCase: PGetLastSyncUseCase
     let collectionMembership: TVCollectionMembership
+    private let manualRepository: PManualFileRepository
 
     /// Filled when `deleteFromThisAppleTV()` runs, so the badge and the menu
     /// update right away instead of waiting for `downloadStatus` to change.
@@ -72,7 +75,8 @@ final class TVRomDetailViewModel {
         favoriteStatusStore: TVFavoriteStatusStore,
         gameDataLoader: TVGameDataLoader,
         getLastSyncUseCase: PGetLastSyncUseCase,
-        collectionMembership: TVCollectionMembership
+        collectionMembership: TVCollectionMembership,
+        manualRepository: PManualFileRepository
     ) {
         self.rom = rom
         self.selectedRom = rom
@@ -87,6 +91,7 @@ final class TVRomDetailViewModel {
         self.gameDataLoader = gameDataLoader
         self.getLastSyncUseCase = getLastSyncUseCase
         self.collectionMembership = collectionMembership
+        self.manualRepository = manualRepository
     }
 
     var isFavourite: Bool {
@@ -98,6 +103,12 @@ final class TVRomDetailViewModel {
     /// on this Apple TV.
     var actions: [TVGameAction] {
         TVGameAction.available(isFavourite: isFavourite, canDelete: isDownloaded, includeFavourite: false)
+    }
+
+    var hasManual: Bool { details?.pathManual?.isEmpty == false }
+
+    func openManual() {
+        activeManual = TVManualReaderModel(romId: rom.id, title: rom.name, repository: manualRepository)
     }
 
     func toggleFavourite() {

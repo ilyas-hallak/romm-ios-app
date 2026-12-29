@@ -124,6 +124,9 @@ struct TVRomDetailHeroView: View {
             playButton
             continueButton
             favouriteButton
+            if viewModel.hasManual {
+                manualButton
+            }
             moreButton
             if viewModel.canPlay {
                 syncStatusLine
@@ -242,6 +245,17 @@ struct TVRomDetailHeroView: View {
         .tint(viewModel.isFavourite ? RommColors.coralDark : nil)
         .clipShape(Circle())
         .accessibilityLabel(viewModel.isFavourite ? "Remove from Favourites" : "Add to Favourites")
+    }
+
+    private var manualButton: some View {
+        Button {
+            viewModel.openManual()
+        } label: {
+            Self.actionLabel(Image(systemName: "book"))
+        }
+        .buttonStyle(.bordered)
+        .clipShape(Circle())
+        .accessibilityLabel("Manual")
     }
 
     private var syncStatusLine: some View {

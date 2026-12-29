@@ -94,22 +94,7 @@ struct TVDownloadsView: View {
             Button("Cancel", role: .cancel) { pendingActionRom = nil }
         }
         .navigationDestination(item: $detailRom) { rom in
-            TVRomDetailView(
-                viewModel: TVRomDetailViewModel(
-                    rom: rom.toRom(),
-                    getRomDetailsUseCase: dependencies.makeGetRomDetailsUseCase(),
-                    getRomVariantsUseCase: dependencies.makeGetRomVariantsUseCase(),
-                    downloadQueueManager: dependencies.downloadQueueManager,
-                    playbackHandler: dependencies.playbackHandler,
-                    gameReadyCoordinator: dependencies.gameReadyCoordinator,
-                    toggleRomFavoriteUseCase: dependencies.makeToggleRomFavoriteUseCase(),
-                    localROMRepository: dependencies.localROMRepository,
-                    favoriteStatusStore: dependencies.favoriteStatusStore,
-                    gameDataLoader: dependencies.makeTVGameDataLoader(),
-                    getLastSyncUseCase: dependencies.getLastSyncUseCase,
-                    collectionMembership: dependencies.makeTVCollectionMembership(romId: rom.id)
-                )
-            )
+            TVRomDetailView(viewModel: dependencies.makeRomDetailViewModel(rom: rom.toRom()))
         }
     }
 
