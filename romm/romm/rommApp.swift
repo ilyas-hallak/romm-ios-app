@@ -12,6 +12,7 @@ struct rommApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
+        LegacyURLCacheCleanup().run()
         _ = KingfisherCacheManager.shared
         KingfisherCacheManager.shared.configureAuth(tokenProvider: TokenProvider())
     }

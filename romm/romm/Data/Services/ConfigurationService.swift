@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import Security
 
 protocol ConfigurationService {
     func saveConfiguration(serverURL: String, username: String, password: String) async throws
@@ -25,7 +24,6 @@ struct AppConfiguration {
 }
 
 enum ConfigurationError: LocalizedError {
-    case keychainError(OSStatus)
     case invalidCredentials
     case networkError
     case encodingError
@@ -33,8 +31,6 @@ enum ConfigurationError: LocalizedError {
     
     var errorDescription: String? {
         switch self {
-        case .keychainError(let status):
-            return "Keychain error: \(status)"
         case .invalidCredentials:
             return "Invalid credentials - check username and password"
         case .networkError:
@@ -50,13 +46,14 @@ enum ConfigurationError: LocalizedError {
 class DefaultConfigurationService: ConfigurationService {
     static let shared = DefaultConfigurationService()
     
-    private let keychainService = "com.romm.app"
-    private let setupConfigurationKey = "setup_configuration_json"
+    private let store: SetupConfigurationStore
     private let logger = Logger.data
-    // Not .shared, see URLSessionConfiguration.withoutCookies().
-    private let session = URLSession(configuration: .default.withoutCookies())
+    // Not .shared, see URLSessionConfiguration.authenticated.
+    private let session = URLSession(configuration: .authenticated)
 
-    private init() {}
+    init(store: SetupConfigurationStore = SetupConfigurationStore()) {
+        self.store = store
+    }
     
     func saveConfiguration(serverURL: String, username: String, password: String) async throws {
         logger.info("Save configuration called - this is now handled by SetupRepository")
@@ -72,52 +69,19 @@ class DefaultConfigurationService: ConfigurationService {
     }
     
     func getConfiguration() -> AppConfiguration? {
-        logger.debug("Getting configuration from JSON...")
-        
-        guard let jsonString = UserDefaults.standard.string(forKey: setupConfigurationKey),
-              !jsonString.isEmpty else {
-            logger.debug("No configuration JSON found")
+        guard let config = store.load() else {
+            logger.debug("No configuration found")
             return nil
         }
-        
-        guard let jsonData = jsonString.data(using: .utf8) else {
-            logger.error("Failed to convert JSON string to data")
-            return nil
-        }
-        
-        do {
-            // Parse JSON manually instead of using SetupConfiguration struct
-            guard let json = try JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
-                  let serverURL = json["serverURL"] as? String,
-                  let username = json["username"] as? String else {
-                logger.error("Invalid JSON structure")
-                return nil
-            }
-            
-            let password = json["password"] as? String
-            let token = json["token"] as? String
-            let refreshToken = json["refreshToken"] as? String
-            
-            // Convert to AppConfiguration
-            let appConfig = AppConfiguration(
-                serverURL: serverURL,
-                username: username,
-                password: password,
-                token: token,
-                refreshToken: refreshToken
-            )
-            
-            logger.info("Configuration loaded from JSON - Server: \(serverURL), Username: \(username)")
-            logger.debug("Password: \(password != nil ? "found" : "not found")")
-            logger.debug("Access Token: \(token != nil ? "found (length: \(token!.count))" : "not found")")
-            logger.debug("Refresh Token: \(refreshToken != nil ? "found (length: \(refreshToken!.count))" : "not found")")
-            
-            return appConfig
-            
-        } catch {
-            logger.error("Failed to decode configuration from JSON: \(error)")
-            return nil
-        }
+
+        logger.info("Configuration loaded - Server: \(config.serverURL), Username: \(config.username)")
+        return AppConfiguration(
+            serverURL: config.serverURL,
+            username: config.username,
+            password: config.password,
+            token: config.token,
+            refreshToken: config.refreshToken
+        )
     }
     
     func isConfigured() -> Bool {
@@ -126,7 +90,7 @@ class DefaultConfigurationService: ConfigurationService {
     
     func clearConfiguration() throws {
         logger.info("Clearing configuration...")
-        UserDefaults.standard.removeObject(forKey: setupConfigurationKey)
+        store.clear()
         logger.info("Configuration cleared")
     }
     
@@ -178,23 +142,18 @@ class DefaultConfigurationService: ConfigurationService {
                 
                 let newRefreshToken = json["refresh_token"] as? String
                 
-                // Update tokens in JSON configuration
-                if let jsonString = UserDefaults.standard.string(forKey: setupConfigurationKey),
-                   let jsonData = jsonString.data(using: .utf8),
-                   var json = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any] {
-                    
-                    // Update tokens in existing JSON
-                    json["token"] = newAccessToken
-                    if let newRefreshToken = newRefreshToken {
-                        json["refreshToken"] = newRefreshToken
-                    }
-                    json["setupDate"] = ISO8601DateFormatter().string(from: Date())
-                    
-                    // Save updated JSON
-                    if let updatedJsonData = try? JSONSerialization.data(withJSONObject: json),
-                       let updatedJsonString = String(data: updatedJsonData, encoding: .utf8) {
-                        UserDefaults.standard.set(updatedJsonString, forKey: setupConfigurationKey)
-                    }
+                if let stored = store.load() {
+                    try store.save(SetupConfiguration(
+                        serverURL: stored.serverURL,
+                        username: stored.username,
+                        password: stored.password,
+                        token: newAccessToken,
+                        refreshToken: newRefreshToken ?? stored.refreshToken,
+                        setupDate: Date(),
+                        version: stored.version,
+                        allowIncompatibleVersionLogin: stored.allowIncompatibleVersionLogin,
+                        alternativeServerURL: stored.alternativeServerURL
+                    ))
                 }
                 
                 logger.info("Token refreshed successfully")
@@ -241,8 +200,6 @@ class DefaultConfigurationService: ConfigurationService {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 30.0
         
-        logger.debug("Request headers: \(request.allHTTPHeaderFields ?? [:])")
-        
         do {
             logger.debug("Sending Basic Auth test request...")
             let (data, response) = try await session.data(for: request)
@@ -281,60 +238,6 @@ class DefaultConfigurationService: ConfigurationService {
             logger.error("Unexpected error: \(error)")
             logger.debug("Error type: \(type(of: error))")
             throw ConfigurationError.networkError
-        }
-    }
-    
-    private func saveToKeychain(key: String, value: String) throws {
-        let data = value.data(using: .utf8)!
-        
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrAccount as String: key,
-            kSecAttrService as String: keychainService,
-            kSecValueData as String: data
-        ]
-        
-        // Delete existing item first
-        SecItemDelete(query as CFDictionary)
-        
-        // Add new item
-        let status = SecItemAdd(query as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            throw ConfigurationError.keychainError(status)
-        }
-    }
-    
-    private func getFromKeychain(key: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrAccount as String: key,
-            kSecAttrService as String: keychainService,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-        
-        var dataTypeRef: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &dataTypeRef)
-        
-        guard status == errSecSuccess,
-              let data = dataTypeRef as? Data,
-              let value = String(data: data, encoding: .utf8) else {
-            return nil
-        }
-        
-        return value
-    }
-    
-    private func removeFromKeychain(key: String) throws {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrAccount as String: key,
-            kSecAttrService as String: keychainService
-        ]
-        
-        let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw ConfigurationError.keychainError(status)
         }
     }
 }
