@@ -174,6 +174,32 @@ struct TVPairingViewModelTests {
         #expect(vm.passwordLoginViewModel.serverURL == "https://romm.example.com")
     }
 
+    @Test func showOtherOptionsWhileWaitingEndsThePairingAndKeepsTheAddress() async {
+        let (vm, deviceAuth, setupRepository) = makeViewModel()
+        deviceAuth.initResult = .success(makeInitResponse())
+        // The approval comes in even though the poll was cancelled.
+        deviceAuth.pollResult = .successIgnoringCancellation(DeviceAuthTokenResponse(
+            accessToken: "rmm_late",
+            deviceId: "device-1",
+            scopes: ["roms.read"],
+            expiresAt: nil
+        ))
+        var pairedCallCount = 0
+        vm.onPaired = { pairedCallCount += 1 }
+        vm.serverURL = "romm.example.com"
+        await vm.startPairing()
+        await waitUntil { deviceAuth.pollCallCount == 1 }
+
+        vm.showOtherOptions()
+        await waitUntil { deviceAuth.finishedPollCount == 1 }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+
+        #expect(vm.phase == .classicLogin)
+        #expect(vm.passwordLoginViewModel.serverURL == "https://romm.example.com")
+        #expect(pairedCallCount == 0)
+        #expect(setupRepository.savedAuthMethod == nil)
+    }
+
     @Test func dismissOtherOptionsGoesBackToTheAddressField() {
         let (vm, _, _) = makeViewModel()
         vm.showOtherOptions()
@@ -282,11 +308,15 @@ private final class FakeDeviceAuthService: PDeviceAuthService {
         /// Never resolves on its own, so the view model stays in `waitingForApproval`
         /// until the test cancels it.
         case never
+        /// Delivers the token once the poll is cancelled.
+        case successIgnoringCancellation(DeviceAuthTokenResponse)
     }
 
     var initResult: Result<DeviceAuthInitResponse, Error> = .failure(DeviceAuthError.invalidURL)
     var pollResult: PollOutcome = .never
     private(set) var initCallCount = 0
+    private(set) var pollCallCount = 0
+    private(set) var finishedPollCount = 0
 
     func initPairing(serverURL: String, scopes: [String]) async throws -> DeviceAuthInitResponse {
         initCallCount += 1
@@ -298,6 +328,8 @@ private final class FakeDeviceAuthService: PDeviceAuthService {
     }
 
     func pollForToken(serverURL: String, init response: DeviceAuthInitResponse) async throws -> DeviceAuthTokenResponse {
+        pollCallCount += 1
+        defer { finishedPollCount += 1 }
         switch pollResult {
         case .success(let token):
             return token
@@ -315,6 +347,9 @@ private final class FakeDeviceAuthService: PDeviceAuthService {
         case .never:
             try await Task.sleep(nanoseconds: 60_000_000_000)
             throw DeviceAuthError.cancelled
+        case .successIgnoringCancellation(let token):
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            return token
         }
     }
 }
