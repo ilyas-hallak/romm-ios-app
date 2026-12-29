@@ -29,6 +29,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
     private let rumblePreference: PRumblePreference?
     private let manualRepository: PManualFileRepository?
     private let localROMRepository: PLocalROMRepository?
+    private let discPlaylist: PDiscPlaylistWriter?
 
     init(
         getDownloadedROM: PGetDownloadedROMUseCase,
@@ -44,7 +45,8 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         analogSticksPreference: PAnalogSticksPreference? = nil,
         rumblePreference: PRumblePreference? = nil,
         manualRepository: PManualFileRepository? = nil,
-        localROMRepository: PLocalROMRepository? = nil
+        localROMRepository: PLocalROMRepository? = nil,
+        discPlaylist: PDiscPlaylistWriter? = nil
     ) {
         self.getDownloadedROM = getDownloadedROM
         self.resolveROMFile = resolveROMFile
@@ -60,6 +62,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         self.rumblePreference = rumblePreference
         self.manualRepository = manualRepository
         self.localROMRepository = localROMRepository
+        self.discPlaylist = discPlaylist
     }
 
     func isDownloaded(rom: Rom) -> Bool {
@@ -100,11 +103,18 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
             throw TVPlaybackError.biosMissing(core: core)
         }
         let resolved = try getDownloadedROM.execute(romId: rom.id)
-        let fileURL = try resolveROMFile.execute(
+        // Resolved even when a playlist is used, this also finds damaged files.
+        let gameURL = try resolveROMFile.execute(
             rom: resolved.rom,
             baseURL: resolved.baseURL,
             allowedExtensions: core.allowedExtensions
         )
+        let playlistURL = core == .pcsxRearmed
+            ? try discPlaylist?.playlist(
+                for: resolved.rom, baseURL: resolved.baseURL, allowedExtensions: core.allowedExtensions
+            )
+            : nil
+        let fileURL = playlistURL ?? gameURL
         let batteryFileName = fileURL.deletingPathExtension().lastPathComponent + ".srm"
         // Every start on this Apple TV passes through here, so this is what
         // feeds Continue Playing and the Top Shelf.

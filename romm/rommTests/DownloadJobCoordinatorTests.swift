@@ -229,6 +229,20 @@ struct DownloadJobCoordinatorTests {
         #expect(FileManager.default.fileExists(atPath: fixture.romDirectory.path))
     }
 
+    /// Without the id the server sends a ZIP of the whole folder for every file.
+    @Test func filesOfAGameFolderAreRequestedByTheirServerId() async throws {
+        let fixture = makeFixture()
+        defer { fixture.remove() }
+        let files = [("red.gb", 41), ("readme.txt", 42)].map { name, id in
+            RomFileInfo(id: name, fileName: name, fileSizeBytes: 1, fileExtension: "", serverFileId: id)
+        }
+
+        await fixture.coordinator.enqueue(rom: rom(), files: files)
+
+        #expect(fixture.client.startedKeys.map(\.fileName) == ["red.gb", "readme.txt"])
+        #expect(fixture.client.startedQueries == ["file_ids=41", "file_ids=42"])
+    }
+
     @Test func enqueueingTheSameRomTwiceKeepsOneJob() async throws {
         let fixture = makeFixture()
         defer { fixture.remove() }

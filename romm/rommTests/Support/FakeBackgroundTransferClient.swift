@@ -59,6 +59,10 @@ final class FakeBackgroundTransferClient: PBackgroundTransferClient {
         startedTransfers.compactMap { $0.request.url?.path }
     }
 
+    var startedQueries: [String] {
+        startedTransfers.compactMap { $0.request.url?.query }
+    }
+
     func startCount(forFileNamed fileName: String) -> Int {
         startedTransfers.filter { $0.key.fileName == fileName }.count
     }

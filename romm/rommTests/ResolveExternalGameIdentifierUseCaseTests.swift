@@ -12,13 +12,13 @@ private final class FakeROMFileResolver: PROMFileResolver, @unchecked Sendable {
     func resolve(rom: DownloadedROM, baseURL: URL, gameType: DeltaGameType) throws -> URL {
         requestedGameType = gameType
         if let error { throw error }
-        guard let resolvedURL else { throw ROMFileResolverError.noMatchingExtension }
+        guard let resolvedURL else { throw ROMFileResolverError.noMatchingExtension(found: []) }
         return resolvedURL
     }
 
     func resolve(rom: DownloadedROM, baseURL: URL, allowedExtensions: Set<String>) throws -> URL {
         if let error { throw error }
-        guard let resolvedURL else { throw ROMFileResolverError.noMatchingExtension }
+        guard let resolvedURL else { throw ROMFileResolverError.noMatchingExtension(found: []) }
         return resolvedURL
     }
 }
@@ -188,7 +188,7 @@ struct ResolveExternalGameIdentifierUseCaseTests {
 
     @Test func propagatesAResolverFailure() async {
         let resolver = FakeROMFileResolver()
-        resolver.error = ROMFileResolverError.noMatchingExtension
+        resolver.error = ROMFileResolverError.noMatchingExtension(found: [])
         let useCase = ResolveExternalGameIdentifierUseCase(resolver: resolver)
 
         await #expect(throws: (any Error).self) {

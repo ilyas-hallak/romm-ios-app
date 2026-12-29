@@ -16,6 +16,12 @@ nonisolated final class DefaultFileSystemService: PFileSystemService {
         return attributes[.size] as? Int
     }
 
+    func firstBytes(of url: URL, count: Int) -> Data? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        return try? handle.read(upToCount: count)
+    }
+
     func documentsDirectory() -> URL {
         Self.documentsDirectory(fileManager: fileManager)
     }
@@ -50,6 +56,10 @@ nonisolated final class DefaultFileSystemService: PFileSystemService {
 
     func removeItem(at url: URL) throws {
         try fileManager.removeItem(at: url)
+    }
+
+    func moveItem(at source: URL, to destination: URL) throws {
+        try fileManager.moveItem(at: source, to: destination)
     }
 
     func write(_ data: Data, to url: URL) throws {

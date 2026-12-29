@@ -99,6 +99,9 @@ nonisolated struct DownloadJobFile: Codable, Equatable, Identifiable {
     /// is a hint for display and for the storage check, never a criterion for
     /// calling a file complete.
     let expectedSizeBytes: Int64
+    /// See `RomFileInfo.serverFileId`. Optional so a queue file written before
+    /// this field existed still decodes.
+    let serverFileId: Int?
     /// Set once this file switched to `api/roms/{id}/content` because the per
     /// file path answered 404, so a restart does not have to learn that again.
     var usesLegacyContentPath: Bool
@@ -111,12 +114,14 @@ nonisolated struct DownloadJobFile: Codable, Equatable, Identifiable {
     init(
         fileName: String,
         expectedSizeBytes: Int64,
+        serverFileId: Int? = nil,
         usesLegacyContentPath: Bool = false,
         state: DownloadJobFileState = .pending,
         receivedBytes: Int64 = 0
     ) {
         self.fileName = fileName
         self.expectedSizeBytes = expectedSizeBytes
+        self.serverFileId = serverFileId
         self.usesLegacyContentPath = usesLegacyContentPath
         self.state = state
         self.receivedBytes = receivedBytes
