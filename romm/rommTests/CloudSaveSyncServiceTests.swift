@@ -276,7 +276,8 @@ struct CloudSaveSyncServiceTests {
         settings: FakeCloudSaveSyncSettings = FakeCloudSaveSyncSettings(),
         apiClient: PRommAPIClient = NegotiateFailingAPIClient(),
         updateState: PUpdateStateUseCase = UnusedUpdateStateUseCase(),
-        stateSync: PStateSyncCoordinator? = nil
+        stateSync: PStateSyncCoordinator? = nil,
+        serverData: PServerDataScope = SingleServerDataScope()
     ) -> CloudSaveSyncService {
         CloudSaveSyncService(
             config: config,
@@ -295,8 +296,32 @@ struct CloudSaveSyncServiceTests {
             recordSyncUseCase: fakes.recordSync,
             recordRunUseCase: fakes.recordRun,
             apiClient: apiClient,
-            syncDevice: fakes.syncDevice
+            syncDevice: fakes.syncDevice,
+            serverData: serverData
         )
+    }
+
+    /// The save of a game whose server is not known must not reach whatever
+    /// game this server has under the same id (#227).
+    @Test func aGameThatIsNotAssignedIsNeitherPulledNorPushed() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([0x01]))
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+        fakes.listSaves.savesByRomId[1] = [
+            FakeListServerSavesUseCase.makeSchema(id: 5, romId: 1, fileName: "battery.sav", updatedAt: .distantFuture)
+        ]
+        fakes.downloadSave.dataForId[5] = Data([0x02])
+        let service = makeService(
+            store: store, fakes: fakes, config: makeConfig(), serverData: HeldServerData(heldRomId: 1)
+        )
+
+        await service.pullBeforeLaunch()
+        service.pushBattery(data: Data([0x03]))
+        try await Task.sleep(for: .milliseconds(50))
+
+        #expect(try store.readBattery(romId: 1) == Data([0x01]))
+        #expect(fakes.uploadSave.calls.isEmpty)
     }
 
     /// Two slots saved seconds apart must not build on the same snapshot,

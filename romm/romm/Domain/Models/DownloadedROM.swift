@@ -14,6 +14,12 @@ struct DownloadedROM: Identifiable, Codable, Equatable, Hashable {
     var lastPlayedAt: Date? = nil
     /// `nil` for downloads stored before this field existed.
     var siblingIds: [Int]? = nil
+    /// `nil` for downloads from before they were kept per server.
+    var serverId: String? = nil
+
+    /// Not a game of the signed in server, so there is nothing to look up or
+    /// sync there. It still plays from this device.
+    var isDetachedFromServer: Bool { id < 0 }
 
     var formattedSize: String {
         ByteCountFormatter.string(fromByteCount: totalSizeBytes, countStyle: .file)
@@ -99,6 +105,7 @@ struct ROMMetadata: Codable {
     let urlCover: String?
     var lastPlayedAt: Date? = nil
     var siblingIds: [Int]? = nil
+    var serverId: String? = nil
 }
 
 struct ROMFileMetadata: Codable {

@@ -107,15 +107,18 @@ class ROMDownloadFinalizer: PROMDownloadFinalizer {
 
     private let repository: PLocalROMRepository
     private let storageProbe: PDeviceStorageProbe
+    private let serverData: PServerDataScope
     private let fileManager = FileManager.default
     private let logger = Logger.data
 
     init(
         repository: PLocalROMRepository = LocalROMRepository(),
-        storageProbe: PDeviceStorageProbe = LocalDeviceStorageProbe()
+        storageProbe: PDeviceStorageProbe = LocalDeviceStorageProbe(),
+        serverData: PServerDataScope = ServerDataRepository.shared
     ) {
         self.repository = repository
         self.storageProbe = storageProbe
+        self.serverData = serverData
     }
 
     func prepare(
@@ -223,7 +226,8 @@ class ROMDownloadFinalizer: PROMDownloadFinalizer {
             localDirectory: destination.relativePath,
             files: validatedFiles,
             urlCover: rom.listCoverURL,
-            siblingIds: rom.siblingIds
+            siblingIds: rom.siblingIds,
+            serverId: serverData.currentServerId
         )
 
         do {
@@ -261,12 +265,20 @@ class ROMDownloadFinalizer: PROMDownloadFinalizer {
 
         let platformName = Self.platformName(of: rom)
         let plainPath = LocalROMRepository.createROMDirectoryPath(platformName: platformName, romName: rom.name)
-        let isTaken = downloaded.contains { $0.localDirectory.caseInsensitiveCompare(plainPath) == .orderedSame }
-        guard isTaken || !rom.siblingIds.isEmpty else { return plainPath }
+        let occupied = Set(((try? repository.occupiedDirectories()) ?? []).map { $0.lowercased() })
+        func isFree(_ path: String) -> Bool { !occupied.contains(path.lowercased()) }
+        if rom.siblingIds.isEmpty, isFree(plainPath) { return plainPath }
 
-        return LocalROMRepository.createROMDirectoryPath(
+        let pathWithId = LocalROMRepository.createROMDirectoryPath(
             platformName: platformName,
             romName: "\(rom.name) (\(rom.id))"
+        )
+        guard !isFree(pathWithId), let serverId = serverData.currentServerId else { return pathWithId }
+
+        // Another server has the same game under the same id.
+        return LocalROMRepository.createROMDirectoryPath(
+            platformName: platformName,
+            romName: "\(rom.name) (\(rom.id), \(serverId))"
         )
     }
 

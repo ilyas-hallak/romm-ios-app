@@ -4,6 +4,7 @@ final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloud
     static let shared = CloudSaveSyncSettings()
 
     private let userDefaults = UserDefaults.standard
+    private let serverData: PServerDataScope = ServerDataRepository.shared
     private enum Keys {
         static let enabled = "cloud_save_sync_enabled"
         static let lastSyncDatePrefix = "cloud_save_sync_last_date_"
@@ -30,16 +31,16 @@ final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloud
     /// it last happened. Called both by the automatic session sync and the
     /// manual sync sheet.
     func recordSync(romId: Int, trigger: SyncTrigger, date: Date = Date()) {
-        userDefaults.set(date.timeIntervalSince1970, forKey: Keys.lastSyncDatePrefix + "\(romId)")
-        userDefaults.set(trigger.rawValue, forKey: Keys.lastSyncTriggerPrefix + "\(romId)")
+        userDefaults.set(date.timeIntervalSince1970, forKey: Keys.lastSyncDatePrefix + serverData.key(for: romId).path)
+        userDefaults.set(trigger.rawValue, forKey: Keys.lastSyncTriggerPrefix + serverData.key(for: romId).path)
     }
 
     func lastSync(romId: Int) -> SyncMetadata? {
-        let dateKey = Keys.lastSyncDatePrefix + "\(romId)"
+        let dateKey = Keys.lastSyncDatePrefix + serverData.key(for: romId).path
         guard userDefaults.object(forKey: dateKey) != nil else { return nil }
         let timestamp = userDefaults.double(forKey: dateKey)
         guard timestamp > 0 else { return nil }
-        let trigger = SyncTrigger(rawValue: userDefaults.string(forKey: Keys.lastSyncTriggerPrefix + "\(romId)") ?? "") ?? .automatic
+        let trigger = SyncTrigger(rawValue: userDefaults.string(forKey: Keys.lastSyncTriggerPrefix + serverData.key(for: romId).path) ?? "") ?? .automatic
         return SyncMetadata(date: Date(timeIntervalSince1970: timestamp), trigger: trigger)
     }
 

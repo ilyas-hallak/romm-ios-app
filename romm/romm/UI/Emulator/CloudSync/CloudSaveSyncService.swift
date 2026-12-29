@@ -38,6 +38,8 @@ final class CloudSaveSyncService {
     private let recordRunUseCase: PRecordSaveSyncRunUseCase
     private let apiClient: PRommAPIClient
     private let syncDevice: PSyncDeviceRepository
+    private let serverData: PServerDataScope
+    private let matchLocalGamesUseCase: PMatchLocalGamesUseCase?
 
     private var serverBatteryId: Int?
     /// When that row was last written, as far as this session knows. Updating
@@ -72,7 +74,9 @@ final class CloudSaveSyncService {
         recordSyncUseCase: PRecordSyncUseCase? = nil,
         recordRunUseCase: PRecordSaveSyncRunUseCase? = nil,
         apiClient: PRommAPIClient,
-        syncDevice: PSyncDeviceRepository
+        syncDevice: PSyncDeviceRepository,
+        serverData: PServerDataScope = SingleServerDataScope(),
+        matchLocalGamesUseCase: PMatchLocalGamesUseCase? = nil
     ) {
         self.config = config
         self.saveStore = saveStore
@@ -84,6 +88,8 @@ final class CloudSaveSyncService {
         self.recordRunUseCase = recordRunUseCase ?? RecordSaveSyncRunUseCase(store: CloudSaveSyncSettings.shared)
         self.apiClient = apiClient
         self.syncDevice = syncDevice
+        self.serverData = serverData
+        self.matchLocalGamesUseCase = matchLocalGamesUseCase
         self.stateSyncCoordinator = stateSyncCoordinator ?? StateSyncCoordinator(
             saveStore: saveStore,
             listStatesUseCase: listStatesUseCase,
@@ -116,6 +122,11 @@ final class CloudSaveSyncService {
         guard isEnabled else { return }
         guard await apiClient.isServerReachable() else {
             logger.info("Server not reachable, starting without a pull")
+            return
+        }
+        await matchLocalGamesUseCase?.execute()
+        guard serverData.canSync(romId: config.romId) else {
+            logger.info("Saves of ROM \(config.romId) are not assigned to this server, starting without a pull")
             return
         }
         let negotiated = await tryNegotiatedPull()
@@ -342,7 +353,7 @@ final class CloudSaveSyncService {
     // MARK: - Push (fire-and-forget after local write)
 
     func pushBattery(data: Data) {
-        guard isEnabled else { return }
+        guard isEnabled, serverData.canSync(romId: config.romId) else { return }
         Task { await self.pushBatteryAsync(data: data) }
     }
 
@@ -482,7 +493,7 @@ final class CloudSaveSyncService {
     /// the caller before this is invoked, so this only has to trigger a sync
     /// for the slot; the coordinator re-reads it from disk itself.
     func pushState(slot: Int) {
-        guard isEnabled else { return }
+        guard isEnabled, serverData.canSync(romId: config.romId) else { return }
         let previous = lastStatePush
         lastStatePush = Task {
             await previous?.value

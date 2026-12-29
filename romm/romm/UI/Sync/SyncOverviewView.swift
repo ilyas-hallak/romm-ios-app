@@ -32,6 +32,9 @@ struct SyncOverviewView: View {
             case .loaded(let preview):
                 thisDeviceSection(preview)
             }
+            if viewModel.unassignedGameCount > 0 {
+                unassignedSection
+            }
             externalAppsSection
             if viewModel.preview != nil {
                 syncNowSection
@@ -55,6 +58,7 @@ struct SyncOverviewView: View {
                 await viewModel.load()
             }
         }
+        .onAppear { viewModel.refreshUnassignedGames() }
     }
 
     // MARK: - This device
@@ -86,6 +90,26 @@ struct SyncOverviewView: View {
             // Only a plan until "Sync Now" below is actually tapped.
             Text("Nothing has been changed yet. This is what tapping \"Sync Now\" "
                 + "below would do. Registered as device \(preview.deviceId).")
+        }
+    }
+
+    // MARK: - Not assigned
+
+    private var unassignedSection: some View {
+        Section {
+            NavigationLink {
+                UnassignedGamesView()
+            } label: {
+                sourceRow(
+                    icon: "questionmark.folder",
+                    title: String(localized: "Not Assigned"),
+                    subtitle: String(localized: "Left out of sync"),
+                    detail: viewModel.unassignedGameCount == 1
+                        ? String(localized: "1 game")
+                        : String(localized: "\(viewModel.unassignedGameCount) games"),
+                    isWarning: true
+                )
+            }
         }
     }
 

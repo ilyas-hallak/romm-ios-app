@@ -269,6 +269,7 @@ private struct NoServerConnection: PGetServerConnectionUseCase {
 
 private final class DownloadsSpy: PDownloadCancelling {
     private(set) var cancelAllCalls = 0
+    func clearCompleted() {}
     func cancelAll() { cancelAllCalls += 1 }
 }
 

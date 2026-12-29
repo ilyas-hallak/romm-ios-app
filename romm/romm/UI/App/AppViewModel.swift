@@ -36,6 +36,10 @@ class AppViewModel {
     /// Non-nil while a server-version change alert should be shown to the user.
     var serverVersionAlert: ServerVersionAlert?
 
+    /// Non-nil while sign-in waits for the user to say whether a new address
+    /// leads to a server this app already knows.
+    var sameServerQuestion: SameServerQuestion?
+
     /// Shown once on the setup screen after a sign out that left something behind.
     var setupNotice: String?
 
@@ -60,6 +64,9 @@ class AppViewModel {
     private let getHeartbeatUseCase: GetHeartbeatUseCase
     private let getCurrentUserUseCase: GetCurrentUserUseCase
     private let resolveServerEndpointUseCase: PResolveServerEndpointUseCase
+    private let activateServerDataUseCase: PActivateServerDataUseCase
+    private let matchLocalGamesUseCase: PMatchLocalGamesUseCase
+    private let serverData: PServerDataRepository
 
     /// Launch, coming back to the foreground and a network change can all ask
     /// at once, they share the one check that is running.
@@ -88,6 +95,9 @@ class AppViewModel {
         self.getHeartbeatUseCase = factory.makeGetHeartbeatUseCase()
         self.getCurrentUserUseCase = factory.makeGetCurrentUserUseCase()
         self.resolveServerEndpointUseCase = factory.makeResolveServerEndpointUseCase()
+        self.activateServerDataUseCase = factory.makeActivateServerDataUseCase()
+        self.matchLocalGamesUseCase = factory.makeMatchLocalGamesUseCase()
+        self.serverData = factory.serverData
 
         // Listen for restart setup requests
         notificationCenter.addObserver(
@@ -148,10 +158,10 @@ class AppViewModel {
                 // Before the first request, so it already goes to an address that answers.
                 await resolveServerEndpoint()
                 updateAppConfig(config)
-                appState = .authenticated
-                await loadCurrentUser()
-                // Verify the server version right after launch, not only on foreground.
-                await checkServerVersionOnForeground()
+                switch await activateServerDataUseCase.execute() {
+                case .activated(let isSwitch): await enterApp(isSwitch: isSwitch)
+                case .needsAnswer(let question): sameServerQuestion = question
+                }
             } else {
                 logger.info("Setup not complete, showing setup")
                 appState = .setup
@@ -159,6 +169,30 @@ class AppViewModel {
         } else {
             logger.info("No configuration found, showing setup")
             appState = .setup
+        }
+    }
+
+    func answerSameServerQuestion(isSame: Bool) async {
+        guard let question = sameServerQuestion else { return }
+        sameServerQuestion = nil
+        activateServerDataUseCase.execute(answer: isSame ? question.serverId : nil)
+        await enterApp(isSwitch: !isSame)
+    }
+
+    /// Local games are matched before the first screen on a different server,
+    /// since that can change which of them are listed. Otherwise it can wait,
+    /// the app has to start without a connection.
+    private func enterApp(isSwitch: Bool) async {
+        if isSwitch {
+            await matchLocalGamesUseCase.execute(includingDetached: true)
+            serverData.applyRejections()
+        }
+        appState = .authenticated
+        await loadCurrentUser()
+        // Verify the server version right after launch, not only on foreground.
+        await checkServerVersionOnForeground()
+        if !isSwitch {
+            await matchLocalGamesUseCase.execute()
         }
     }
 

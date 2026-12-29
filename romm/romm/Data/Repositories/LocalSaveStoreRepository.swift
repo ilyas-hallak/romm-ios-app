@@ -2,32 +2,42 @@ import Foundation
 
 final class LocalSaveStoreRepository: PSaveStore {
     private let rootDirectory: URL
+    private let serverData: PServerDataScope
     private let fileManager = FileManager.default
 
-    init(rootDirectory: URL) {
+    init(rootDirectory: URL, serverData: PServerDataScope = SingleServerDataScope()) {
         self.rootDirectory = rootDirectory
+        self.serverData = serverData
     }
 
     convenience init() {
-        self.init(rootDirectory: SaveStorePaths.defaultRootDirectory())
+        self.init(
+            rootDirectory: SaveStorePaths.defaultRootDirectory(),
+            serverData: ServerDataRepository.shared
+        )
     }
 
     // MARK: - Library
 
     func listRomIds() throws -> [Int] {
-        guard fileManager.fileExists(atPath: rootDirectory.path) else { return [] }
-        let entries = try fileManager.contentsOfDirectory(
-            at: rootDirectory,
-            includingPropertiesForKeys: [.isDirectoryKey]
-        )
-        // The layout is one directory per ROM id, so anything whose name is not
-        // a number was not put there by this store and is skipped rather than
-        // guessed at.
-        return entries.compactMap { Int($0.lastPathComponent) }.sorted()
+        var romIds = Set(try storedIds(in: rootDirectory).compactMap {
+            serverData.visibleId(storedId: $0, serverId: nil)
+        })
+        if let serverId = serverData.currentServerId {
+            romIds.formUnion(try storedIds(in: rootDirectory.appendingPathComponent(serverId)))
+        }
+        return romIds.sorted()
+    }
+
+    /// One directory per ROM id. Anything whose name is not a number is
+    /// another server's folder or was not put there by this store.
+    private func storedIds(in directory: URL) throws -> [Int] {
+        guard fileManager.fileExists(atPath: directory.path) else { return [] }
+        return try fileManager.contentsOfDirectory(atPath: directory.path).compactMap { Int($0) }
     }
 
     func deleteSaves(romId: Int) throws {
-        let url = SaveStorePaths.romDir(root: rootDirectory, romId: romId)
+        let url = SaveStorePaths.romDir(root: rootDirectory, key: serverData.key(for: romId))
         guard fileManager.fileExists(atPath: url.path) else { return }
         try fileManager.removeItem(at: url)
     }
@@ -35,31 +45,31 @@ final class LocalSaveStoreRepository: PSaveStore {
     // MARK: - Battery
 
     func readBattery(romId: Int) throws -> Data? {
-        let url = SaveStorePaths.batteryURL(root: rootDirectory, romId: romId)
+        let url = SaveStorePaths.batteryURL(root: rootDirectory, key: serverData.key(for: romId))
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         return try Data(contentsOf: url)
     }
 
     func writeBattery(romId: Int, data: Data) throws {
         try ensureDir(romId: romId)
-        try data.write(to: SaveStorePaths.batteryURL(root: rootDirectory, romId: romId), options: .atomic)
+        try data.write(to: SaveStorePaths.batteryURL(root: rootDirectory, key: serverData.key(for: romId)), options: .atomic)
     }
 
     func batteryModifiedAt(romId: Int) -> Date? {
-        let url = SaveStorePaths.batteryURL(root: rootDirectory, romId: romId)
+        let url = SaveStorePaths.batteryURL(root: rootDirectory, key: serverData.key(for: romId))
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         let attrs = try? url.resourceValues(forKeys: [.contentModificationDateKey])
         return attrs?.contentModificationDate
     }
 
     func setBatteryModifiedAt(romId: Int, date: Date) throws {
-        let url = SaveStorePaths.batteryURL(root: rootDirectory, romId: romId)
+        let url = SaveStorePaths.batteryURL(root: rootDirectory, key: serverData.key(for: romId))
         guard fileManager.fileExists(atPath: url.path) else { return }
         try fileManager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
     }
 
     func backupBattery(romId: Int, data: Data, origin: BatteryBackupOrigin) throws {
-        let dir = SaveStorePaths.backupsDir(root: rootDirectory, romId: romId)
+        let dir = SaveStorePaths.backupsDir(root: rootDirectory, key: serverData.key(for: romId))
         try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
         let name = BatteryBackupNaming.fileName(at: Date(), origin: origin)
         try data.write(to: dir.appendingPathComponent(name), options: .atomic)
@@ -67,7 +77,7 @@ final class LocalSaveStoreRepository: PSaveStore {
     }
 
     private func pruneBackups(romId: Int) throws {
-        let dir = SaveStorePaths.backupsDir(root: rootDirectory, romId: romId)
+        let dir = SaveStorePaths.backupsDir(root: rootDirectory, key: serverData.key(for: romId))
         guard fileManager.fileExists(atPath: dir.path) else { return }
         let names = try fileManager.contentsOfDirectory(atPath: dir.path)
         for name in BatteryBackupNaming.namesToPrune(existing: names) {
@@ -78,7 +88,7 @@ final class LocalSaveStoreRepository: PSaveStore {
     // MARK: - State
 
     func listStates(romId: Int) throws -> [SaveStateEntry] {
-        let dir = SaveStorePaths.statesDir(root: rootDirectory, romId: romId)
+        let dir = SaveStorePaths.statesDir(root: rootDirectory, key: serverData.key(for: romId))
         guard fileManager.fileExists(atPath: dir.path) else { return [] }
         let urls = try fileManager.contentsOfDirectory(
             at: dir,
@@ -97,57 +107,57 @@ final class LocalSaveStoreRepository: PSaveStore {
     }
 
     func readState(romId: Int, slot: Int) throws -> Data? {
-        let url = SaveStorePaths.stateURL(root: rootDirectory, romId: romId, slot: slot)
+        let url = SaveStorePaths.stateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         return try Data(contentsOf: url)
     }
 
     func writeState(romId: Int, slot: Int, data: Data) throws {
         try ensureDir(romId: romId)
-        let dir = SaveStorePaths.statesDir(root: rootDirectory, romId: romId)
+        let dir = SaveStorePaths.statesDir(root: rootDirectory, key: serverData.key(for: romId))
         try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
-        try data.write(to: SaveStorePaths.stateURL(root: rootDirectory, romId: romId, slot: slot), options: .atomic)
-        removeIfExists(SaveStorePaths.foreignMarkerURL(root: rootDirectory, romId: romId, slot: slot))
+        try data.write(to: SaveStorePaths.stateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot), options: .atomic)
+        removeIfExists(SaveStorePaths.foreignMarkerURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot))
     }
 
     func deleteState(romId: Int, slot: Int) throws {
-        let url = SaveStorePaths.stateURL(root: rootDirectory, romId: romId, slot: slot)
+        let url = SaveStorePaths.stateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         if fileManager.fileExists(atPath: url.path) {
             try fileManager.removeItem(at: url)
         }
-        let thumb = SaveStorePaths.thumbURL(root: rootDirectory, romId: romId, slot: slot)
+        let thumb = SaveStorePaths.thumbURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         if fileManager.fileExists(atPath: thumb.path) {
             try fileManager.removeItem(at: thumb)
         }
-        removeIfExists(SaveStorePaths.stateBaselineURL(root: rootDirectory, romId: romId, slot: slot))
-        removeIfExists(SaveStorePaths.foreignMarkerURL(root: rootDirectory, romId: romId, slot: slot))
+        removeIfExists(SaveStorePaths.stateBaselineURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot))
+        removeIfExists(SaveStorePaths.foreignMarkerURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot))
     }
 
     func stateModifiedAt(romId: Int, slot: Int) -> Date? {
-        let url = SaveStorePaths.stateURL(root: rootDirectory, romId: romId, slot: slot)
+        let url = SaveStorePaths.stateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         let attrs = try? url.resourceValues(forKeys: [.contentModificationDateKey])
         return attrs?.contentModificationDate
     }
 
     func setStateModifiedAt(romId: Int, slot: Int, date: Date) throws {
-        let url = SaveStorePaths.stateURL(root: rootDirectory, romId: romId, slot: slot)
+        let url = SaveStorePaths.stateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         guard fileManager.fileExists(atPath: url.path) else { return }
         try fileManager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
     }
 
     func markStateFromOtherEmulator(romId: Int, slot: Int) throws {
-        try Data().write(to: SaveStorePaths.foreignMarkerURL(root: rootDirectory, romId: romId, slot: slot))
+        try Data().write(to: SaveStorePaths.foreignMarkerURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot))
     }
 
     func isStateFromOtherEmulator(romId: Int, slot: Int) -> Bool {
-        fileManager.fileExists(atPath: SaveStorePaths.foreignMarkerURL(root: rootDirectory, romId: romId, slot: slot).path)
+        fileManager.fileExists(atPath: SaveStorePaths.foreignMarkerURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot).path)
     }
 
     // MARK: - Thumbnail
 
     func readThumbnail(romId: Int, slot: Int) throws -> Data? {
-        let url = SaveStorePaths.thumbURL(root: rootDirectory, romId: romId, slot: slot)
+        let url = SaveStorePaths.thumbURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         return try Data(contentsOf: url)
     }
@@ -155,20 +165,20 @@ final class LocalSaveStoreRepository: PSaveStore {
     func writeThumbnail(romId: Int, slot: Int, data: Data) throws {
         try ensureDir(romId: romId)
         try fileManager.createDirectory(
-            at: SaveStorePaths.statesDir(root: rootDirectory, romId: romId),
+            at: SaveStorePaths.statesDir(root: rootDirectory, key: serverData.key(for: romId)),
             withIntermediateDirectories: true
         )
-        try data.write(to: SaveStorePaths.thumbURL(root: rootDirectory, romId: romId, slot: slot), options: .atomic)
+        try data.write(to: SaveStorePaths.thumbURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot), options: .atomic)
     }
 
     func deleteThumbnail(romId: Int, slot: Int) throws {
-        removeIfExists(SaveStorePaths.thumbURL(root: rootDirectory, romId: romId, slot: slot))
+        removeIfExists(SaveStorePaths.thumbURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot))
     }
 
     // MARK: - Sync baseline
 
     func readStateBaseline(romId: Int, slot: Int) throws -> StateSyncBaseline? {
-        let url = SaveStorePaths.stateBaselineURL(root: rootDirectory, romId: romId, slot: slot)
+        let url = SaveStorePaths.stateBaselineURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         let data = try Data(contentsOf: url)
         return try JSONDecoder().decode(StateSyncBaseline.self, from: data)
@@ -176,11 +186,11 @@ final class LocalSaveStoreRepository: PSaveStore {
 
     func writeStateBaseline(romId: Int, slot: Int, baseline: StateSyncBaseline) throws {
         try fileManager.createDirectory(
-            at: SaveStorePaths.statesDir(root: rootDirectory, romId: romId),
+            at: SaveStorePaths.statesDir(root: rootDirectory, key: serverData.key(for: romId)),
             withIntermediateDirectories: true
         )
         let data = try JSONEncoder().encode(baseline)
-        try data.write(to: SaveStorePaths.stateBaselineURL(root: rootDirectory, romId: romId, slot: slot), options: .atomic)
+        try data.write(to: SaveStorePaths.stateBaselineURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot), options: .atomic)
     }
 
     // MARK: - Undo Save
@@ -188,53 +198,53 @@ final class LocalSaveStoreRepository: PSaveStore {
     func backupSlotForUndoSave(romId: Int, slot: Int) throws {
         try ensureDir(romId: romId)
         try fileManager.createDirectory(
-            at: SaveStorePaths.statesDir(root: rootDirectory, romId: romId),
+            at: SaveStorePaths.statesDir(root: rootDirectory, key: serverData.key(for: romId)),
             withIntermediateDirectories: true
         )
         try copyOverwrite(
-            from: SaveStorePaths.stateURL(root: rootDirectory, romId: romId, slot: slot),
-            to: SaveStorePaths.undoSaveStateURL(root: rootDirectory, romId: romId, slot: slot)
+            from: SaveStorePaths.stateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot),
+            to: SaveStorePaths.undoSaveStateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         )
         try copyOverwrite(
-            from: SaveStorePaths.thumbURL(root: rootDirectory, romId: romId, slot: slot),
-            to: SaveStorePaths.undoSaveThumbURL(root: rootDirectory, romId: romId, slot: slot)
+            from: SaveStorePaths.thumbURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot),
+            to: SaveStorePaths.undoSaveThumbURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         )
         try copyOverwrite(
-            from: SaveStorePaths.foreignMarkerURL(root: rootDirectory, romId: romId, slot: slot),
-            to: SaveStorePaths.undoSaveForeignMarkerURL(root: rootDirectory, romId: romId, slot: slot)
+            from: SaveStorePaths.foreignMarkerURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot),
+            to: SaveStorePaths.undoSaveForeignMarkerURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         )
     }
 
     func restoreSlotFromUndoSave(romId: Int, slot: Int) throws -> Bool {
-        let stateSrc = SaveStorePaths.undoSaveStateURL(root: rootDirectory, romId: romId, slot: slot)
+        let stateSrc = SaveStorePaths.undoSaveStateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         guard fileManager.fileExists(atPath: stateSrc.path) else {
             try deleteState(romId: romId, slot: slot)
-            removeIfExists(SaveStorePaths.undoSaveStateURL(root: rootDirectory, romId: romId, slot: slot))
-            removeIfExists(SaveStorePaths.undoSaveThumbURL(root: rootDirectory, romId: romId, slot: slot))
-            removeIfExists(SaveStorePaths.undoSaveForeignMarkerURL(root: rootDirectory, romId: romId, slot: slot))
+            removeIfExists(SaveStorePaths.undoSaveStateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot))
+            removeIfExists(SaveStorePaths.undoSaveThumbURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot))
+            removeIfExists(SaveStorePaths.undoSaveForeignMarkerURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot))
             return true
         }
         try copyOverwrite(
             from: stateSrc,
-            to: SaveStorePaths.stateURL(root: rootDirectory, romId: romId, slot: slot)
+            to: SaveStorePaths.stateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         )
         try copyOverwrite(
-            from: SaveStorePaths.undoSaveThumbURL(root: rootDirectory, romId: romId, slot: slot),
-            to: SaveStorePaths.thumbURL(root: rootDirectory, romId: romId, slot: slot)
+            from: SaveStorePaths.undoSaveThumbURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot),
+            to: SaveStorePaths.thumbURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         )
         try copyOverwrite(
-            from: SaveStorePaths.undoSaveForeignMarkerURL(root: rootDirectory, romId: romId, slot: slot),
-            to: SaveStorePaths.foreignMarkerURL(root: rootDirectory, romId: romId, slot: slot)
+            from: SaveStorePaths.undoSaveForeignMarkerURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot),
+            to: SaveStorePaths.foreignMarkerURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         )
         removeIfExists(stateSrc)
-        removeIfExists(SaveStorePaths.undoSaveThumbURL(root: rootDirectory, romId: romId, slot: slot))
-        removeIfExists(SaveStorePaths.undoSaveForeignMarkerURL(root: rootDirectory, romId: romId, slot: slot))
+        removeIfExists(SaveStorePaths.undoSaveThumbURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot))
+        removeIfExists(SaveStorePaths.undoSaveForeignMarkerURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot))
         return true
     }
 
     func hasUndoSave(romId: Int, slot: Int) -> Bool {
         fileManager.fileExists(
-            atPath: SaveStorePaths.undoSaveStateURL(root: rootDirectory, romId: romId, slot: slot).path
+            atPath: SaveStorePaths.undoSaveStateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot).path
         )
     }
 
@@ -243,49 +253,49 @@ final class LocalSaveStoreRepository: PSaveStore {
     func writeUndoLoadSnapshot(romId: Int, stateData: Data, thumbnailData: Data?) throws {
         try ensureDir(romId: romId)
         try fileManager.createDirectory(
-            at: SaveStorePaths.statesDir(root: rootDirectory, romId: romId),
+            at: SaveStorePaths.statesDir(root: rootDirectory, key: serverData.key(for: romId)),
             withIntermediateDirectories: true
         )
         try stateData.write(
-            to: SaveStorePaths.undoLoadStateURL(root: rootDirectory, romId: romId),
+            to: SaveStorePaths.undoLoadStateURL(root: rootDirectory, key: serverData.key(for: romId)),
             options: .atomic
         )
         if let thumbnailData {
             try thumbnailData.write(
-                to: SaveStorePaths.undoLoadThumbURL(root: rootDirectory, romId: romId),
+                to: SaveStorePaths.undoLoadThumbURL(root: rootDirectory, key: serverData.key(for: romId)),
                 options: .atomic
             )
         } else {
-            removeIfExists(SaveStorePaths.undoLoadThumbURL(root: rootDirectory, romId: romId))
+            removeIfExists(SaveStorePaths.undoLoadThumbURL(root: rootDirectory, key: serverData.key(for: romId)))
         }
     }
 
     func readUndoLoadState(romId: Int) throws -> Data? {
-        let url = SaveStorePaths.undoLoadStateURL(root: rootDirectory, romId: romId)
+        let url = SaveStorePaths.undoLoadStateURL(root: rootDirectory, key: serverData.key(for: romId))
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         return try Data(contentsOf: url)
     }
 
     func readUndoLoadThumbnail(romId: Int) throws -> Data? {
-        let url = SaveStorePaths.undoLoadThumbURL(root: rootDirectory, romId: romId)
+        let url = SaveStorePaths.undoLoadThumbURL(root: rootDirectory, key: serverData.key(for: romId))
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         return try Data(contentsOf: url)
     }
 
     func hasUndoLoad(romId: Int) -> Bool {
-        fileManager.fileExists(atPath: SaveStorePaths.undoLoadStateURL(root: rootDirectory, romId: romId).path)
+        fileManager.fileExists(atPath: SaveStorePaths.undoLoadStateURL(root: rootDirectory, key: serverData.key(for: romId)).path)
     }
 
     func clearUndoLoad(romId: Int) throws {
-        removeIfExists(SaveStorePaths.undoLoadStateURL(root: rootDirectory, romId: romId))
-        removeIfExists(SaveStorePaths.undoLoadThumbURL(root: rootDirectory, romId: romId))
+        removeIfExists(SaveStorePaths.undoLoadStateURL(root: rootDirectory, key: serverData.key(for: romId)))
+        removeIfExists(SaveStorePaths.undoLoadThumbURL(root: rootDirectory, key: serverData.key(for: romId)))
     }
 
     // MARK: - Internal
 
     private func ensureDir(romId: Int) throws {
         try fileManager.createDirectory(
-            at: SaveStorePaths.romDir(root: rootDirectory, romId: romId),
+            at: SaveStorePaths.romDir(root: rootDirectory, key: serverData.key(for: romId)),
             withIntermediateDirectories: true
         )
     }

@@ -120,6 +120,25 @@ struct AppView: View {
         } message: { alert in
             Text(alert.message)
         }
+        .alert(
+            "Same Server as Before?",
+            isPresented: Binding(
+                get: { appViewModel.sameServerQuestion != nil },
+                set: { _ in }
+            ),
+            presenting: appViewModel.sameServerQuestion
+        ) { _ in
+            Button("Same Server") {
+                Task { await appViewModel.answerSameServerQuestion(isSame: true) }
+            }
+            Button("Different Server") {
+                Task { await appViewModel.answerSameServerQuestion(isSame: false) }
+            }
+        } message: { question in
+            Text("You were signed in to \(question.previousURL). If this is the same server at a new address, "
+                + "your downloads and saves carry over. For a different server they are kept apart, "
+                + "and they come back when you sign in to the old one again.")
+        }
         .sheet(item: Binding(
             get: { IncomingRomFileState.shared.pendingFile },
             set: { IncomingRomFileState.shared.pendingFile = $0 }

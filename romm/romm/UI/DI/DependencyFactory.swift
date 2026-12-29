@@ -33,6 +33,7 @@ protocol PDependencyFactory {
     var fileValidationService: PFileValidationService { get }
     var tokenProvider: PTokenProvider { get }
     var saveStore: PSaveStore { get }
+    var serverData: PServerDataRepository { get }
     
     // Use Cases
     func makeGetCurrentUserUseCase() -> GetCurrentUserUseCase
@@ -149,6 +150,9 @@ protocol PDependencyFactory {
     #if !APP_STORE
     func makeEmulatorSaveStatesUseCase() -> PEmulatorSaveStatesUseCase
     #endif
+    func makeActivateServerDataUseCase() -> PActivateServerDataUseCase
+    func makeMatchLocalGamesUseCase() -> PMatchLocalGamesUseCase
+    func makeAssignLocalGameUseCase() -> PAssignLocalGameUseCase
     func makeSyncPreviewUseCase() -> PSyncPreviewUseCase
     func makeScanExternalSavesUseCase() -> PScanExternalSavesUseCase
     var externalSaveFolderStore: PExternalSaveFolderStore { get }
@@ -595,6 +599,7 @@ class DefaultDependencyFactory: PDependencyFactory {
         )
     }
 
+    let serverData: PServerDataRepository = ServerDataRepository.shared
     lazy var saveStore: PSaveStore = LocalSaveStoreRepository()
     lazy var cloudSaveSyncStore: PCloudSaveSyncStore = CloudSaveSyncSettings.shared
     lazy var saveSyncOutcomeStore: PSaveSyncOutcomeStore = CloudSaveSyncSettings.shared
@@ -605,7 +610,8 @@ class DefaultDependencyFactory: PDependencyFactory {
     lazy var viewModePreferenceRepository: PViewModePreferenceRepository = UserDefaultsViewModePreferenceStore()
     lazy var syncDeviceRepository: PSyncDeviceRepository = SyncDeviceRepository(
         apiClient: apiClient,
-        heartbeat: heartbeatRepository
+        heartbeat: heartbeatRepository,
+        onRegistered: { ServerDataRepository.shared.recordDevice(id: $0) }
     )
 
     func makeGetDownloadedROMUseCase() -> PGetDownloadedROMUseCase {
@@ -632,12 +638,32 @@ class DefaultDependencyFactory: PDependencyFactory {
     }
     #endif
 
+    func makeActivateServerDataUseCase() -> PActivateServerDataUseCase {
+        ActivateServerDataUseCase(
+            setupRepository: setupRepository, apiClient: apiClient, serverData: serverData,
+            downloads: DownloadQueueManager.shared
+        )
+    }
+
+    func makeMatchLocalGamesUseCase() -> PMatchLocalGamesUseCase {
+        MatchLocalGamesUseCase(
+            localROMRepository: localROMRepository, romsRepository: romsRepository, serverData: serverData
+        )
+    }
+
+    func makeAssignLocalGameUseCase() -> PAssignLocalGameUseCase {
+        AssignLocalGameUseCase(
+            localROMRepository: localROMRepository, romsRepository: romsRepository, serverData: serverData
+        )
+    }
+
     func makeSyncPreviewUseCase() -> PSyncPreviewUseCase {
         SyncPreviewUseCase(
             saveStore: saveStore,
             syncDevice: syncDeviceRepository,
             apiClient: apiClient,
-            tokenProvider: tokenProvider
+            tokenProvider: tokenProvider,
+            serverData: serverData
         )
     }
 
@@ -676,7 +702,9 @@ class DefaultDependencyFactory: PDependencyFactory {
             stateSyncCoordinator: makeStateSyncCoordinator(),
             recordRunUseCase: makeRecordSaveSyncRunUseCase(),
             apiClient: apiClient,
-            syncDevice: syncDeviceRepository
+            syncDevice: syncDeviceRepository,
+            serverData: serverData,
+            matchLocalGamesUseCase: makeMatchLocalGamesUseCase()
         )
     }
     #endif
@@ -696,7 +724,8 @@ class DefaultDependencyFactory: PDependencyFactory {
             completeSyncSessionUseCase: makeCompleteSyncSessionUseCase(),
             externalSaveFolderStore: externalSaveFolderStore,
             recordRunUseCase: makeRecordSaveSyncRunUseCase(),
-            getDownloadedROMUseCase: makeGetDownloadedROMUseCase()
+            getDownloadedROMUseCase: makeGetDownloadedROMUseCase(),
+            serverData: serverData
         )
     }
 

@@ -23,21 +23,27 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
     private let syncDevice: PSyncDeviceRepository
     private let apiClient: PRommAPIClient
     private let tokenProvider: PTokenProvider
+    private let serverData: PServerDataScope
 
     init(
         saveStore: PSaveStore,
         syncDevice: PSyncDeviceRepository,
         apiClient: PRommAPIClient,
-        tokenProvider: PTokenProvider
+        tokenProvider: PTokenProvider,
+        serverData: PServerDataScope = SingleServerDataScope()
     ) {
         self.saveStore = saveStore
         self.syncDevice = syncDevice
         self.apiClient = apiClient
         self.tokenProvider = tokenProvider
+        self.serverData = serverData
     }
 
     func execute(romIds: [Int]?) async throws -> SyncPreview {
         guard tokenProvider.getServerURL() != nil else { throw SyncPreviewError.notConnected }
+        if let romIds, !romIds.isEmpty, !romIds.contains(where: serverData.canSync) {
+            throw SyncPreviewError.notAssigned
+        }
         switch await syncDevice.syncAPIAvailability() {
         case .available: break
         case .serverTooOld(let version): throw SyncPreviewError.serverTooOld(version: version)
@@ -109,7 +115,7 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
     /// without which the server pairs nothing. Scoped to `romIds` when given.
     private func collectBatterySaves(romIds: [Int]?) -> [ClientSaveState] {
         let allRomIds = (try? saveStore.listRomIds()) ?? []
-        let scopedRomIds = romIds.map { allRomIds.filter($0.contains) } ?? allRomIds
+        let scopedRomIds = (romIds.map { allRomIds.filter($0.contains) } ?? allRomIds).filter(serverData.canSync)
         return scopedRomIds.compactMap { romId in
             guard let data = try? saveStore.readBattery(romId: romId), !data.isEmpty else { return nil }
             return ClientSaveState(
@@ -144,7 +150,7 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
     /// runner apply, so all three paths agree on what counts as a real
     /// download.
     private func previewOperations(from operations: [SyncOperationSchema]) -> [SyncPreviewOperation] {
-        let eligible = operations.filter { $0.romId != nil && $0.fileName?.hasSuffix(".state") != true }
+        let eligible = operations.filter { $0.romId.map(serverData.canSync) == true && $0.fileName?.hasSuffix(".state") != true }
         // The filter above guarantees romId is non-nil for every row here.
         let byRomId = Dictionary(grouping: eligible, by: { $0.romId! })
 

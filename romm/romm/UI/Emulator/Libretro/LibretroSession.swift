@@ -193,7 +193,8 @@ final class LibretroSession: NSObject {
     /// never reaches the running game.
     private func stageBatteryForCore() {
         isBatteryStaged = true
-        legacySRAMFile.migrate()
+        // A file without an id can only stem from before saves were kept per server.
+        if serverDataKey.serverId == nil { legacySRAMFile.migrate() }
         guard case .adoptedCoreFile(let data) = batteryFile.stage() else { return }
         print("[Libretro] kept the newer .srm over the stored battery (\(data.count) bytes)")
         cloudSync?.pushBattery(data: data)
@@ -214,11 +215,13 @@ final class LibretroSession: NSObject {
         )
     }
 
+    private var serverDataKey: ServerDataKey { ServerDataRepository.shared.key(for: romId) }
+
     /// All cores share one save directory, so the rom id keeps two games with
     /// the same file name apart.
     private var sramURL: URL {
         let stem = gameURL.deletingPathExtension().lastPathComponent
-        return libretroSaveDirectory().appendingPathComponent("\(romId)-\(stem).srm")
+        return libretroSaveDirectory().appendingPathComponent("\(serverDataKey.fileNamePrefix)-\(stem).srm")
     }
 
     // MARK: - HW-Render Meilenstein 1 (TEMPORAER)

@@ -14,6 +14,11 @@ extension RommAPIClient {
         try await post("api/devices", body: body, responseType: DeviceSchema.self)
     }
 
+    /// `GET /api/devices/{id}`, 404 when this account has no such device.
+    func getDevice(id: String) async throws -> DeviceSchema {
+        try await get("api/devices/\(id)", responseType: DeviceSchema.self)
+    }
+
     /// `POST /api/sync/negotiate` — sends what we have locally and gets back a
     /// per-save plan (upload / download / conflict / no-op).
     func negotiateSync(_ body: SyncNegotiateRequest) async throws -> SyncNegotiateResponse {

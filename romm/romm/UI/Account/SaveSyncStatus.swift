@@ -57,7 +57,7 @@ extension SaveSyncStatus {
     init(error: SyncPreviewError) {
         let reason = error.localizedDescription
         switch error {
-        case .notConnected, .serverTooOld, .serverVersionUnknown:
+        case .notConnected, .serverTooOld, .serverVersionUnknown, .notAssigned:
             self = .unavailable(reason: reason)
         case .deviceRegistrationFailed, .negotiationFailed:
             self = .failed(reason: reason)

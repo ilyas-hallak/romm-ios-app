@@ -108,18 +108,31 @@ struct ROMCardRow: View {
                     .accessibilityLabel("Not playable on this device")
                 }
 
-                Button(action: onDetails) {
-                    CardActionLabel(title: "Details", systemImage: "info.circle", tint: .accentColor)
-                }
-                .buttonStyle(.plain)
+                if !rom.isDetachedFromServer {
+                    Button(action: onDetails) {
+                        CardActionLabel(title: "Details", systemImage: "info.circle", tint: .accentColor)
+                    }
+                    .buttonStyle(.plain)
 
-                CardActionButton(
-                    title: "Sync",
-                    systemImage: "arrow.triangle.2.circlepath",
-                    tint: .accentColor,
-                    filled: false,
-                    action: onSync
-                )
+                    CardActionButton(
+                        title: "Sync",
+                        systemImage: "arrow.triangle.2.circlepath",
+                        tint: .accentColor,
+                        filled: false,
+                        action: onSync
+                    )
+                }
+            }
+
+            if rom.isDetachedFromServer {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "questionmark.folder")
+                        .font(.caption)
+                    Text("Not a game of this server. It stays playable here, its saves are not synced.")
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .foregroundColor(.secondary)
             }
 
             if !isPlayable {
