@@ -75,7 +75,7 @@ final class SyncDeviceRepository: PSyncDeviceRepository {
 
         if let inFlight { return await inFlight.value }
         let task = Task<String?, Never> { [apiClient, userDefaults, deviceIdKey, serverData] in
-            let serverId = serverData?.currentServerId
+            let signIn = serverData?.signInCount
             let request = DeviceRegisterRequest(
                 name: await MainActor.run { UIDevice.current.name },
                 platform: "ios",
@@ -84,8 +84,8 @@ final class SyncDeviceRepository: PSyncDeviceRepository {
             )
             do {
                 let device = try await apiClient.registerDevice(request)
-                // The id is worth nothing on a server signed in to meanwhile.
-                guard serverData?.currentServerId == serverId else { return nil }
+                // The id is worth nothing to an account signed in to meanwhile.
+                guard serverData?.signInCount == signIn else { return nil }
                 userDefaults.set(device.id, forKey: deviceIdKey)
                 serverData?.recordDevice(id: device.id)
                 self.logger.info("Registered sync device id=\(device.id)")

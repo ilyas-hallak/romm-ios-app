@@ -74,7 +74,7 @@ class LocalROMRepository: PLocalROMRepository {
 
     func getAllDownloadedROMs() throws -> [DownloadedROM] {
         try storedROMs().compactMap { rom in
-            guard let id = serverData.visibleId(storedId: rom.id, serverId: rom.serverId) else { return nil }
+            guard let id = serverData.visibleROMId(storedId: rom.id, serverId: rom.serverId) else { return nil }
             return rom.listed(as: id)
         }
     }

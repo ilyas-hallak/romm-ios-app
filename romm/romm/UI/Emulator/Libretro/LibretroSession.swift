@@ -193,8 +193,8 @@ final class LibretroSession: NSObject {
     /// never reaches the running game.
     private func stageBatteryForCore() {
         isBatteryStaged = true
-        // A file without an id can only stem from before saves were kept per server.
-        if serverDataKey.serverId == nil { legacySRAMFile.migrate() }
+        // A file without an id can only stem from before saves were kept apart.
+        if serverDataKey.accountId == nil { legacySRAMFile.migrate() }
         guard case .adoptedCoreFile(let data) = batteryFile.stage() else { return }
         print("[Libretro] kept the newer .srm over the stored battery (\(data.count) bytes)")
         cloudSync?.pushBattery(data: data)

@@ -47,26 +47,31 @@ final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloud
     // MARK: - Last run
 
     func recordRun(_ outcome: SaveSyncOutcome) {
-        userDefaults.set(outcome.date.timeIntervalSince1970, forKey: Keys.lastRunDate)
-        userDefaults.set(outcome.uploaded, forKey: Keys.lastRunUploaded)
-        userDefaults.set(outcome.downloaded, forKey: Keys.lastRunDownloaded)
-        userDefaults.set(outcome.conflicts, forKey: Keys.lastRunConflicts)
-        userDefaults.set(outcome.failed, forKey: Keys.lastRunFailed)
-        userDefaults.set(outcome.failureReason, forKey: Keys.lastRunFailureReason)
+        userDefaults.set(outcome.date.timeIntervalSince1970, forKey: accountKey(Keys.lastRunDate))
+        userDefaults.set(outcome.uploaded, forKey: accountKey(Keys.lastRunUploaded))
+        userDefaults.set(outcome.downloaded, forKey: accountKey(Keys.lastRunDownloaded))
+        userDefaults.set(outcome.conflicts, forKey: accountKey(Keys.lastRunConflicts))
+        userDefaults.set(outcome.failed, forKey: accountKey(Keys.lastRunFailed))
+        userDefaults.set(outcome.failureReason, forKey: accountKey(Keys.lastRunFailureReason))
+    }
+
+    /// The badge must not show the last run of someone else.
+    private func accountKey(_ key: String) -> String {
+        serverData.currentAccountId.map { "\(key).\($0)" } ?? key
     }
 
     func lastRun() -> SaveSyncOutcome? {
         // Checked for presence rather than for a non-zero date: a run is only
         // absent when nothing ever wrote one, and "no run yet" must not be
         // confused with a run that found nothing to do.
-        guard userDefaults.object(forKey: Keys.lastRunDate) != nil else { return nil }
+        guard userDefaults.object(forKey: accountKey(Keys.lastRunDate)) != nil else { return nil }
         return SaveSyncOutcome(
-            date: Date(timeIntervalSince1970: userDefaults.double(forKey: Keys.lastRunDate)),
-            uploaded: userDefaults.integer(forKey: Keys.lastRunUploaded),
-            downloaded: userDefaults.integer(forKey: Keys.lastRunDownloaded),
-            conflicts: userDefaults.integer(forKey: Keys.lastRunConflicts),
-            failed: userDefaults.integer(forKey: Keys.lastRunFailed),
-            failureReason: userDefaults.string(forKey: Keys.lastRunFailureReason)
+            date: Date(timeIntervalSince1970: userDefaults.double(forKey: accountKey(Keys.lastRunDate))),
+            uploaded: userDefaults.integer(forKey: accountKey(Keys.lastRunUploaded)),
+            downloaded: userDefaults.integer(forKey: accountKey(Keys.lastRunDownloaded)),
+            conflicts: userDefaults.integer(forKey: accountKey(Keys.lastRunConflicts)),
+            failed: userDefaults.integer(forKey: accountKey(Keys.lastRunFailed)),
+            failureReason: userDefaults.string(forKey: accountKey(Keys.lastRunFailureReason))
         )
     }
 }
