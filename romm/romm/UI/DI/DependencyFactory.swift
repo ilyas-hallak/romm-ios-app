@@ -166,6 +166,7 @@ protocol PDependencyFactory {
     @MainActor func makeSaveSyncRunner() -> PSaveSyncRunner
     #if !APP_STORE
     @MainActor func makeLibretroEmulatorViewModel(rom: Rom, core: LibretroCore) -> LibretroEmulatorViewModel
+    @MainActor func makeGetWebPlayerStorageUseCase() -> PGetWebPlayerStorageUseCase
     #endif
 
     // Emulator Engine
@@ -902,6 +903,10 @@ class DefaultDependencyFactory: PDependencyFactory {
     }
 
     #if !APP_STORE
+    @MainActor func makeGetWebPlayerStorageUseCase() -> PGetWebPlayerStorageUseCase {
+        GetWebPlayerStorageUseCase(serverData: serverData, session: WebPlayerSession())
+    }
+
     @MainActor func makeLibretroEmulatorViewModel(rom: Rom, core: LibretroCore) -> LibretroEmulatorViewModel {
         LibretroEmulatorViewModel(
             rom: rom,

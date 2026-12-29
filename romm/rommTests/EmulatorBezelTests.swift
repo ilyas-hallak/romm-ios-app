@@ -41,6 +41,7 @@ struct EmulatorViewModelBezelTests {
     private func makeViewModel(bezel: Bool) -> EmulatorViewModel {
         EmulatorViewModel(
             rom: makeRom(),
+            getStorage: MockDependencyFactory().makeGetWebPlayerStorageUseCase(),
             bezelPreference: StubBezelPreference(isEnabled: bezel)
         )
     }
@@ -54,7 +55,10 @@ struct EmulatorViewModelBezelTests {
     /// the moment the session started.
     @Test func ignoresALaterChange() {
         let preference = StubBezelPreference(isEnabled: false)
-        let viewModel = EmulatorViewModel(rom: makeRom(), bezelPreference: preference)
+        let viewModel = EmulatorViewModel(
+            rom: makeRom(), getStorage: MockDependencyFactory().makeGetWebPlayerStorageUseCase(),
+            bezelPreference: preference
+        )
 
         preference.isEnabled = true
 

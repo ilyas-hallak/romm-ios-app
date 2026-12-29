@@ -101,6 +101,8 @@ nonisolated protocol PServerDataRepository: PServerDataScope {
     /// has not been asked about. `nil` stands for an account not seen yet.
     func needsLegacyAnswer(accountId: String?, serverId: String?) -> Bool
     func answerLegacyQuestion(isOwner: Bool)
+    /// Files whether the web player's old storage is the current account's.
+    func recordSharedWebStorage(isOwner: Bool)
     /// Names the user of an account that had none.
     func claim(accountId: String, userId: Int, name: String)
 

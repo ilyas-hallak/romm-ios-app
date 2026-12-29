@@ -629,6 +629,10 @@ class MockDependencyFactory: PDependencyFactory {
         )
     }
 
+    @MainActor func makeGetWebPlayerStorageUseCase() -> PGetWebPlayerStorageUseCase {
+        GetWebPlayerStorageUseCase(serverData: serverData, session: WebPlayerSession(dataStore: .nonPersistent()))
+    }
+
     @MainActor func makeLibretroEmulatorViewModel(rom: Rom, core: LibretroCore) -> LibretroEmulatorViewModel {
         LibretroEmulatorViewModel(
             rom: rom,
@@ -674,7 +678,7 @@ class MockDependencyFactory: PDependencyFactory {
         )
     }
     @MainActor func makeWebPlayerDataRepository() -> PWebPlayerDataRepository {
-        WebPlayerDataRepository(dataStore: .nonPersistent())
+        WebPlayerDataRepository(dataStores: { [] })
     }
     func makeDeleteLocalGameDataUseCase() -> PDeleteLocalGameDataUseCase {
         DeleteLocalGameDataUseCase(
