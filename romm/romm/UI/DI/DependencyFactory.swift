@@ -162,6 +162,9 @@ protocol PDependencyFactory {
     @MainActor func makeCloudSaveSyncService(romId: Int, emulator: String, batteryFileName: String, platformSlug: String?) -> CloudSaveSyncService
     #endif
     @MainActor func makeSaveSyncRunner() -> PSaveSyncRunner
+    @MainActor func makeExternalSaveUploader() -> PExternalSaveUploader
+    func makeWaitingExternalSaveStore() -> PWaitingExternalSaveStore
+    var externalSaveOwnerStore: PExternalSaveOwnerStore { get }
     #if !APP_STORE
     @MainActor func makeLibretroEmulatorViewModel(rom: Rom, core: LibretroCore) -> LibretroEmulatorViewModel
     #endif
@@ -717,17 +720,50 @@ class DefaultDependencyFactory: PDependencyFactory {
             uploadSaveUseCase: makeUploadSaveUseCase(),
             downloadSaveUseCase: makeDownloadSaveUseCase(),
             confirmSaveDownloadUseCase: makeConfirmSaveDownloadUseCase(),
-            listServerSavesUseCase: makeListServerSavesUseCase(),
             listServerStatesUseCase: makeListServerStatesUseCase(),
             uploadStateUseCase: makeUploadStateUseCase(),
             updateStateUseCase: makeUpdateStateUseCase(),
             downloadStateUseCase: makeDownloadStateUseCase(),
             stateSyncCoordinator: makeStateSyncCoordinator(saveStore: sync.saveStore),
             completeSyncSessionUseCase: makeCompleteSyncSessionUseCase(),
-            externalSaveFolderStore: externalSaveFolderStore,
+            externalSaveUploader: makeExternalSaveUploader(for: sync),
             recordRunUseCase: makeRecordSaveSyncRunUseCase(),
             getDownloadedROMUseCase: makeGetDownloadedROMUseCase(),
             serverData: sync.serverData
+        )
+    }
+
+    @MainActor func makeExternalSaveUploader() -> PExternalSaveUploader {
+        makeExternalSaveUploader(for: makeSyncAccess())
+    }
+
+    @MainActor private func makeExternalSaveUploader(
+        for sync: (serverData: PServerDataScope, saveStore: PSaveStore)
+    ) -> PExternalSaveUploader {
+        ExternalSaveUploader(
+            folders: externalSaveFolderStore,
+            owners: externalSaveOwnerStore,
+            waitingSaves: makeWaitingExternalSaveStore(for: sync),
+            saveStore: sync.saveStore,
+            listServerSaves: makeListServerSavesUseCase(),
+            uploadSave: makeUploadSaveUseCase(),
+            recordRun: makeRecordSaveSyncRunUseCase(),
+            syncDevice: syncDeviceRepository,
+            serverData: sync.serverData
+        )
+    }
+
+    lazy var externalSaveOwnerStore: PExternalSaveOwnerStore = UserDefaultsExternalSaveOwnerStore(serverData: serverData)
+
+    func makeWaitingExternalSaveStore() -> PWaitingExternalSaveStore {
+        makeWaitingExternalSaveStore(for: makeSyncAccess())
+    }
+
+    private func makeWaitingExternalSaveStore(
+        for sync: (serverData: PServerDataScope, saveStore: PSaveStore)
+    ) -> PWaitingExternalSaveStore {
+        WaitingExternalSaveRepository(
+            rootDirectory: SaveStorePaths.defaultRootDirectory(), saveStore: sync.saveStore, serverData: sync.serverData
         )
     }
 

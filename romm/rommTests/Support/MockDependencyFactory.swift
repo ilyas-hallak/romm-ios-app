@@ -580,6 +580,27 @@ class MockDependencyFactory: PDependencyFactory {
         )
     }
 
+    lazy var externalSaveOwnerStore: PExternalSaveOwnerStore = UserDefaultsExternalSaveOwnerStore(
+        userDefaults: UserDefaults(suiteName: "MockDependencyFactory.saveOwners")!, serverData: serverData
+    )
+
+    func makeWaitingExternalSaveStore() -> PWaitingExternalSaveStore {
+        WaitingExternalSaveRepository(
+            rootDirectory: shareRootDirectory, saveStore: LocalSaveStoreRepository(rootDirectory: shareRootDirectory),
+            serverData: SingleServerDataScope()
+        )
+    }
+
+    @MainActor func makeExternalSaveUploader() -> PExternalSaveUploader {
+        ExternalSaveUploader(
+            folders: externalSaveFolderStore, owners: externalSaveOwnerStore,
+            waitingSaves: makeWaitingExternalSaveStore(), saveStore: saveStore,
+            listServerSaves: makeListServerSavesUseCase(), uploadSave: makeUploadSaveUseCase(),
+            recordRun: makeRecordSaveSyncRunUseCase(), syncDevice: syncDeviceRepository,
+            serverData: SingleServerDataScope(), activity: ExternalSaveActivity()
+        )
+    }
+
     lazy var externalSaveFolderStore: PExternalSaveFolderStore = UserDefaultsExternalSaveFolderStore()
     lazy var externalEmulatorSetupStore: PExternalEmulatorSetupStore = UserDefaultsExternalEmulatorSetupStore()
 
@@ -731,13 +752,12 @@ class MockDependencyFactory: PDependencyFactory {
             uploadSaveUseCase: makeUploadSaveUseCase(),
             downloadSaveUseCase: makeDownloadSaveUseCase(),
             confirmSaveDownloadUseCase: makeConfirmSaveDownloadUseCase(),
-            listServerSavesUseCase: makeListServerSavesUseCase(),
             listServerStatesUseCase: makeListServerStatesUseCase(),
             uploadStateUseCase: makeUploadStateUseCase(),
             updateStateUseCase: makeUpdateStateUseCase(),
             downloadStateUseCase: makeDownloadStateUseCase(),
             completeSyncSessionUseCase: makeCompleteSyncSessionUseCase(),
-            externalSaveFolderStore: externalSaveFolderStore,
+            externalSaveUploader: makeExternalSaveUploader(),
             recordRunUseCase: makeRecordSaveSyncRunUseCase(),
             getDownloadedROMUseCase: makeGetDownloadedROMUseCase()
         )

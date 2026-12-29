@@ -36,6 +36,9 @@ struct SyncOverviewView: View {
                 unassignedSection
             }
             externalAppsSection
+            if !viewModel.waitingSaves.isEmpty {
+                waitingSection
+            }
             if viewModel.preview != nil {
                 syncNowSection
             }
@@ -58,7 +61,10 @@ struct SyncOverviewView: View {
                 await viewModel.load()
             }
         }
-        .onAppear { viewModel.refreshUnassignedGames() }
+        .onAppear {
+            viewModel.refreshUnassignedGames()
+            viewModel.refreshWaitingSaves()
+        }
     }
 
     // MARK: - This device
@@ -135,6 +141,26 @@ struct SyncOverviewView: View {
         }
     }
 
+    private var waitingSection: some View {
+        Section {
+            ForEach(viewModel.waitingSaves) { save in
+                sourceRow(
+                    icon: "clock.arrow.circlepath",
+                    title: viewModel.displayName(forRom: save.romId),
+                    subtitle: save.emulator.emulator.displayName,
+                    detail: save.modifiedAt.formatted(date: .abbreviated, time: .shortened),
+                    isWarning: false
+                )
+            }
+        } header: {
+            Text("Waiting for the Server")
+        } footer: {
+            Text("The server could not say which save is newer, so nothing was uploaded. "
+                + "A copy is kept on this device and sent once the server answers again, "
+                + "unless it has a newer save by then.")
+        }
+    }
+
     // MARK: - Sync Now
 
     private var syncNowSection: some View {
@@ -177,7 +203,12 @@ struct SyncOverviewView: View {
             // none, that inventory is all there is to say.
             let hasSaves = !scan.matched.isEmpty
             NavigationLink {
-                ExternalScanDetailView(scan: scan, romName: viewModel.displayName(forRom:))
+                ExternalScanDetailView(
+                    scan: scan,
+                    notOwn: viewModel.notOwnSaves[emulator] ?? [],
+                    romName: viewModel.displayName(forRom:),
+                    onClaim: { viewModel.claim($0, in: emulator) }
+                )
             } label: {
                 sourceRow(
                     icon: "gamecontroller",

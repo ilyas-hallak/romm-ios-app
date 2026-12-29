@@ -218,6 +218,8 @@ struct SaveSyncRunnerTests {
         let downloadState = FakeDownloadStateUseCase()
         let completeSession = FakeCompleteSyncSessionUseCase()
         let folderStore = FakeExternalSaveFolderStore()
+        let waitingRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("WaitingSaves-\(UUID().uuidString)", isDirectory: true)
         let recordRun = FakeRecordSaveSyncRunUseCase()
         let getDownloadedROM = FakeGetDownloadedROMUseCase()
     }
@@ -230,13 +232,27 @@ struct SaveSyncRunnerTests {
             uploadSaveUseCase: fakes.uploadSave,
             downloadSaveUseCase: fakes.downloadSave,
             confirmSaveDownloadUseCase: fakes.confirmDownload,
-            listServerSavesUseCase: fakes.listSaves,
             listServerStatesUseCase: fakes.listStates,
             uploadStateUseCase: fakes.uploadState,
             updateStateUseCase: fakes.updateState,
             downloadStateUseCase: fakes.downloadState,
             completeSyncSessionUseCase: fakes.completeSession,
-            externalSaveFolderStore: fakes.folderStore,
+            externalSaveUploader: ExternalSaveUploader(
+                folders: fakes.folderStore,
+                owners: AllOwnExternalSaves(),
+                waitingSaves: WaitingExternalSaveRepository(
+                    rootDirectory: fakes.waitingRoot,
+                    saveStore: LocalSaveStoreRepository(rootDirectory: fakes.waitingRoot),
+                    serverData: SingleServerDataScope()
+                ),
+                saveStore: store,
+                listServerSaves: fakes.listSaves,
+                uploadSave: fakes.uploadSave,
+                recordRun: fakes.recordRun,
+                syncDevice: NoSyncDevice(),
+                serverData: serverData,
+                activity: ExternalSaveActivity()
+            ),
             recordRunUseCase: fakes.recordRun,
             getDownloadedROMUseCase: fakes.getDownloadedROM,
             serverData: serverData
@@ -1258,9 +1274,8 @@ struct SaveSyncRunnerTests {
         #expect(fakes.uploadSave.calls.first?.emulator == ExternalEmulatorID.retroarch.rawValue)
         #expect(fakes.uploadSave.calls.first?.deviceId == "device-3")
         #expect(fakes.uploadSave.calls.first?.autocleanup == true)
-        // Same reason as the battery upload: this file already beat everything
-        // the server holds, so the guard would only refuse a decided upload.
-        #expect(fakes.uploadSave.calls.first?.overwrite == true)
+        // The server gets to refuse when its save has changed meanwhile.
+        #expect(fakes.uploadSave.calls.first?.overwrite == false)
         // The overview's row for this app reads its share of the run from here.
         #expect(report.externalApps[.retroarch] == SaveSyncReport.ExternalAppOutcome(uploaded: 1))
     }
@@ -1341,8 +1356,9 @@ struct SaveSyncRunnerTests {
 
     /// Several matched files can point at the same ROM (across one app's
     /// folder, or even different apps). The server save list for that ROM is
-    /// only fetched once per run, not once per matched file.
-    @Test func externalUploadsFetchTheServerSaveListOnlyOncePerRom() async throws {
+    /// only fetched once per run, and only the newest file goes up: sent last,
+    /// an older one would end up as the server's newest save.
+    @Test func onlyTheNewestExternalFileOfARomIsUploaded() async throws {
         let store = makeStore()
         let fakes = Fakes()
         let folder = FileManager.default.temporaryDirectory
@@ -1367,7 +1383,7 @@ struct SaveSyncRunnerTests {
                         romId: 40
                     ),
                     ExternalSaveFile(
-                        candidate: ExternalSaveCandidate(url: fileB, fileName: "b.srm", sizeBytes: 1, modifiedAt: staleServerTime.addingTimeInterval(3600)),
+                        candidate: ExternalSaveCandidate(url: fileB, fileName: "b.srm", sizeBytes: 1, modifiedAt: staleServerTime.addingTimeInterval(7200)),
                         romId: 40
                     )
                 ],
@@ -1379,7 +1395,8 @@ struct SaveSyncRunnerTests {
         let preview = SyncPreview(deviceId: "device-9", reportedSaveCount: 0, operations: [])
         let report = await makeRunner(store: store, fakes: fakes).run(preview: preview, externalScans: scans, stateRomIds: nil)
 
-        #expect(report.uploaded == 2)
+        #expect(report.uploaded == 1)
+        #expect(fakes.uploadSave.calls.map(\.fileName) == ["b.srm"])
         #expect(fakes.listSaves.requestedRomIds == [40])
     }
 

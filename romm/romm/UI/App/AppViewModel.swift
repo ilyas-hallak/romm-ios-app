@@ -196,6 +196,7 @@ class AppViewModel {
             return
         }
         await activateServerDataUseCase.confirmDevice()
+        await factory.makeExternalSaveUploader().retryWaiting()
         // Verify the server version right after launch, not only on foreground.
         await checkServerVersionOnForeground()
         if !isSwitch {
@@ -346,6 +347,9 @@ class AppViewModel {
             await settleAccount()
         }
         await checkServerVersionOnForeground()
+        if appState == .authenticated {
+            await factory.makeExternalSaveUploader().retryWaiting()
+        }
     }
 
     /// The server was out of reach at launch, so nothing has been synced yet.
