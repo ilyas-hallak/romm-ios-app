@@ -57,7 +57,8 @@ enum EmulatorLaunchError: LocalizedError {
         case .romNotAvailable:
             return "ROM file is not available. Please download it first or check your server connection."
         case .serverUnreachable:
-            return "Cannot reach ROMM server. Please check your connection."
+            return "Your RomM server can't be reached. This game runs in the web player, "
+                + "which needs a connection to the server."
         case .unknown(let message):
             return message
         }
@@ -73,21 +74,35 @@ final class LaunchEmulatorUseCase: PLaunchEmulatorUseCase {
     private let checkEmulatorSupport: PCheckEmulatorSupportUseCase
     private let enginePreference: PEmulatorEnginePreference
     private let platformSupport: PPlatformEngineSupport
+    private let apiClient: PRommAPIClient
     private let logger = Logger.emulator
 
     init(
         tokenProvider: PTokenProvider,
         checkEmulatorSupport: PCheckEmulatorSupportUseCase,
         enginePreference: PEmulatorEnginePreference,
-        platformSupport: PPlatformEngineSupport
+        platformSupport: PPlatformEngineSupport,
+        apiClient: PRommAPIClient
     ) {
         self.tokenProvider = tokenProvider
         self.checkEmulatorSupport = checkEmulatorSupport
         self.enginePreference = enginePreference
         self.platformSupport = platformSupport
+        self.apiClient = apiClient
     }
 
+    /// Does not fall back to a native core when the server is gone: progress
+    /// made there would compete with a newer save from the web player.
     func execute(rom: Rom) async -> EmulatorLaunchResult {
+        let result = chooseEngine(for: rom)
+        if case .success(.web) = result, await !apiClient.isServerReachable() {
+            logger.warning("[LaunchEmulator] FAIL: web player needs the server, which does not answer")
+            return .failure(.serverUnreachable)
+        }
+        return result
+    }
+
+    private func chooseEngine(for rom: Rom) -> EmulatorLaunchResult {
         logger.info("[LaunchEmulator] execute called for rom id=\(rom.id) name=\(rom.name) "
             + "platformSlug=\(rom.platformSlug ?? "nil")")
         guard tokenProvider.getServerURL() != nil else {
