@@ -41,6 +41,7 @@ final class GetLocalDataSummaryUseCase: PGetLocalDataSummaryUseCase {
             for romId in try store.listRomIds() {
                 let key = ServerDataKey(accountId: accountId, romId: romId)
                 let isOther = isFromOther(key)
+                summary.hasSaves = true
                 summary.hasSavesOfOthers = summary.hasSavesOfOthers || isOther
                 guard hasUnsyncedSaves(key, in: store) else { continue }
                 unsynced.insert(.known(path: key.path))
@@ -50,6 +51,7 @@ final class GetLocalDataSummaryUseCase: PGetLocalDataSummaryUseCase {
         for coreSave in try deviceSaves.coreSaves() {
             let isOther = !coreSave.games.isEmpty && coreSave.games.allSatisfy(isFromOther)
             summary.hasSavesOfOthers = summary.hasSavesOfOthers || isOther
+            summary.hasSaves = summary.hasSaves || coreSave.data.map { !BatterySaveBlank.isBlank($0) } ?? true
             guard !isCollected(coreSave) else { continue }
             let game = coreSave.games.first.map { Game.known(path: $0.path) } ?? .unknown(name: coreSave.name)
             unsynced.insert(game)

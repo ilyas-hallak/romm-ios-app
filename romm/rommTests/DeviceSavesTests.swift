@@ -60,7 +60,20 @@ struct DeviceSavesTests {
         try device.saves.confirmBattery(romId: 7, contentHash: SaveContentHash.of(mine))
         try device.addFile("LibretroSaves/\(account)-7-Game.srm", mine)
 
-        #expect(try device.localDataSummary() == LocalDataSummary())
+        #expect(try device.localDataSummary() == LocalDataSummary(hasSaves: true))
+    }
+
+    /// Deleting has to be offered for these even without a download.
+    @Test(arguments: ["Saves/7/battery.sav", "Saves/server_ab_user2/7/states/1.dltastate", "LibretroSaves/Old Game.srm",
+                      "Caches/UnzippedROMs/Game/Game.sav", "LibretroSaves/PSP/SAVEDATA/ULUS10041/DATA.BIN"])
+    func anySaveIsSomethingToDelete(path: String) throws {
+        let device = try TestDevice()
+        device.signIn(to: home)
+        #expect(try !device.localDataSummary().hasSaves)
+
+        try device.addFile(path, mine)
+
+        #expect(try device.localDataSummary().hasSaves)
     }
 
     @Test func aGameIsCountedOnceForAllItsFiles() throws {
