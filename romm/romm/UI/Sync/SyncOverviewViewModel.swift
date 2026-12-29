@@ -101,7 +101,19 @@ final class SyncOverviewViewModel {
     /// state work. A run that truly finds nothing to do is harmless, the
     /// report just says so.
     var canSyncNow: Bool {
-        preview != nil && !isSyncing
+        offersSyncNow && !isSyncing
+    }
+
+    /// Also without an answer from the server: other apps' saves are then kept
+    /// for later.
+    var offersSyncNow: Bool { preview != nil || isServerSilent }
+
+    private var isServerSilent: Bool {
+        guard case .failed(let error) = state else { return false }
+        switch error {
+        case .negotiationFailed, .serverVersionUnknown, .deviceRegistrationFailed: return true
+        case .notConnected, .serverTooOld, .notAssigned: return false
+        }
     }
 
     /// One line describing what the last run did, or nil before any run.
@@ -153,12 +165,17 @@ final class SyncOverviewViewModel {
     /// save another device wrote in the meantime. Negotiating right before the
     /// run narrows that window to the run itself.
     func syncNow() async {
-        guard preview != nil, !isSyncing else { return }
+        guard canSyncNow else { return }
         isSyncing = true
         defer { isSyncing = false }
 
-        // No plan, nothing to act on: the failure is already on screen.
-        guard let fresh = await negotiate() else { return }
+        // The failure is already on screen.
+        guard let fresh = await negotiate() else {
+            rescanExternalFolders()
+            lastSyncReport = isServerSilent ? syncRunner.holdExternalSaves(externalScans) : nil
+            refreshWaitingSaves()
+            return
+        }
 
         lastSyncReport = await syncRunner.run(preview: fresh, externalScans: externalScans, stateRomIds: nil)
         await load()

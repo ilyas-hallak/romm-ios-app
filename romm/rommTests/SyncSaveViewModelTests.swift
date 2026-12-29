@@ -31,6 +31,8 @@ private final class FakeSaveSyncRunner: PSaveSyncRunner, @unchecked Sendable {
         lastStateRomIds = stateRomIds
         return reportToReturn
     }
+
+    func holdExternalSaves(_ scans: [ExternalEmulatorID: ExternalSaveScan]) -> SaveSyncReport? { nil }
 }
 
 private final class FakeListServerSavesUseCase: PListServerSavesUseCase, @unchecked Sendable {

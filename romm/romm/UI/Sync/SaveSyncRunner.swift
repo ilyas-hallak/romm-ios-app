@@ -100,6 +100,10 @@ protocol PSaveSyncRunner {
         externalScans: [ExternalEmulatorID: ExternalSaveScan],
         stateRomIds: [Int]?
     ) async -> SaveSyncReport
+    /// For when the server gave no plan: keeps the external apps' saves, which
+    /// may be written over before it is back.
+    /// - Returns: `nil` when there was nothing to keep.
+    func holdExternalSaves(_ scans: [ExternalEmulatorID: ExternalSaveScan]) -> SaveSyncReport?
 }
 
 /// Executes an already-negotiated `SyncPreview`, plus the external emulator
@@ -215,16 +219,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
             }
         }
 
-        for (emulator, outcomes) in await externalSaveUploader.upload(
-            scans: externalScans, deviceId: preview.deviceId
-        ) {
-            var perApp = SaveSyncReport.ExternalAppOutcome()
-            for outcome in outcomes {
-                apply(outcome, to: &report)
-                apply(outcome, to: &perApp)
-            }
-            report.externalApps[emulator] = perApp
-        }
+        apply(await externalSaveUploader.upload(scans: externalScans, deviceId: preview.deviceId), to: &report)
 
         logger.info("Manual sync finished: uploaded=\(report.uploaded) "
             + "downloaded=\(report.downloaded) conflicts=\(report.skippedConflicts) "
@@ -233,14 +228,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         // What the account badge reads. Recorded here because this is the one
         // place a whole run ends with a real result, so the badge never has to
         // negotiate with the server just to have something to show.
-        recordRunUseCase.execute(SaveSyncOutcome(
-            date: Date(),
-            uploaded: report.uploaded,
-            downloaded: report.downloaded,
-            conflicts: report.skippedConflicts,
-            failed: report.failed + report.waiting,
-            failureReason: report.failed == 0 && report.waiting > 0 ? SaveSyncReport.waitingText(report.waiting) : nil
-        ))
+        record(report)
 
         // Purely the server's own bookkeeping (see CompleteSyncSessionUseCase),
         // and only meaningful when negotiate actually opened a session.
@@ -257,6 +245,36 @@ final class SaveSyncRunner: PSaveSyncRunner {
         }
 
         return report
+    }
+
+    func holdExternalSaves(_ scans: [ExternalEmulatorID: ExternalSaveScan]) -> SaveSyncReport? {
+        var report = SaveSyncReport()
+        apply(externalSaveUploader.hold(scans: scans), to: &report)
+        guard report.waiting + report.failed > 0 else { return nil }
+        record(report)
+        return report
+    }
+
+    private func apply(_ results: [ExternalEmulatorID: [ExternalSaveOutcome]], to report: inout SaveSyncReport) {
+        for (emulator, outcomes) in results {
+            var perApp = SaveSyncReport.ExternalAppOutcome()
+            for outcome in outcomes {
+                apply(outcome, to: &report)
+                apply(outcome, to: &perApp)
+            }
+            report.externalApps[emulator] = perApp
+        }
+    }
+
+    private func record(_ report: SaveSyncReport) {
+        recordRunUseCase.execute(SaveSyncOutcome(
+            date: Date(),
+            uploaded: report.uploaded,
+            downloaded: report.downloaded,
+            conflicts: report.skippedConflicts,
+            failed: report.failed + report.waiting,
+            failureReason: report.failed == 0 && report.waiting > 0 ? SaveSyncReport.waitingText(report.waiting) : nil
+        ))
     }
 
     // MARK: - Battery (this device)

@@ -28,13 +28,17 @@ private final class FakeSaveServer: PListServerSavesUseCase, PUploadSaveUseCase,
     var dropsUploads = false
     var refusesWithoutOverwrite = false
     var newest: [Int: Date] = [:]
+    var content = Data()
     /// Runs before an upload is judged, like another device getting in first.
     var beforeUpload: (() -> Void)?
     private(set) var uploads: [Upload] = []
 
     func execute(romId: Int) async throws -> [SaveSchema] {
         if isDown { throw URLError(.timedOut) }
-        return newest[romId].map { [schema(romId: romId, updatedAt: $0)] } ?? []
+        guard let date = newest[romId] else { return [] }
+        var save = schema(romId: romId, updatedAt: date)
+        save.contentHash = SaveContentHash.of(content)
+        return [save]
     }
 
     func execute(
@@ -130,6 +134,41 @@ struct ExternalSaveUploaderTests {
         let copy = try #require(waiting.all().first)
         #expect(copy.modifiedAt == played)
         #expect(try waiting.data(of: copy) == Data([1]))
+    }
+
+    @Test func withoutAPlanASaveIsKeptAndSentLater() async throws {
+        #expect(makeUploader().hold(scans: try scan(Data([1]), at: played))[.retroarch] == [.waiting])
+        // Asked again, before the app has written anything new.
+        #expect(makeUploader().hold(scans: try scan(Data([1]), at: played))[.retroarch] == [.waiting])
+        #expect(waiting.all().map(\.modifiedAt) == [played])
+        #expect(server.uploads.isEmpty)
+
+        await makeUploader().retryWaiting()
+        #expect(server.uploads == [.init(romId: 7, data: Data([1]), overwrite: false)])
+        #expect(waiting.all().isEmpty)
+    }
+
+    @Test func withoutAPlanAnotherAccountsSaveIsNotKept() async throws {
+        _ = try await upload(Data([1]), at: played)
+        device.signIn(to: home, as: 2)
+        #expect(makeUploader().hold(scans: try scan(Data([1]), at: played))[.retroarch] == [.notOwn])
+        #expect(waiting.all().isEmpty)
+    }
+
+    /// Backups are limited per game, repeats would push out the real ones.
+    @Test func aCopyTheServerAlreadyHasIsNotBackedUp() async throws {
+        server.newest[7] = played
+        server.content = Data([1])
+        _ = makeUploader().hold(scans: try scan(Data([1]), at: played))
+
+        await makeUploader().retryWaiting()
+
+        #expect(waiting.all().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: backupsFolder.path))
+    }
+
+    private var backupsFolder: URL {
+        SaveStorePaths.backupsDir(root: device.savesURL, key: device.serverData.key(for: 7))
     }
 
     @Test func aWaitingSaveIsSentOnceTheServerAnswers() async throws {

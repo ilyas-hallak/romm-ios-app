@@ -39,7 +39,7 @@ struct SyncOverviewView: View {
             if !viewModel.waitingSaves.isEmpty {
                 waitingSection
             }
-            if viewModel.preview != nil {
+            if viewModel.offersSyncNow {
                 syncNowSection
             }
         }

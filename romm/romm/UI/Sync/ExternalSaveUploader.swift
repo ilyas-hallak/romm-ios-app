@@ -20,6 +20,8 @@ protocol PExternalSaveUploader {
     func upload(
         scans: [ExternalEmulatorID: ExternalSaveScan], deviceId: String
     ) async -> [ExternalEmulatorID: [ExternalSaveOutcome]]
+    /// Keeps copies of what the scans found, for when there is not even a plan.
+    func hold(scans: [ExternalEmulatorID: ExternalSaveScan]) -> [ExternalEmulatorID: [ExternalSaveOutcome]]
     /// Sends only what is waiting, for when the server may be back.
     func retryWaiting() async
 }
@@ -42,6 +44,12 @@ final class ExternalSaveUploader: PExternalSaveUploader {
         let save: ExternalSaveCopy
         /// `nil` for a copy that has been waiting.
         let file: (url: URL, grant: ExternalSaveFolderGrant)?
+    }
+
+    private struct ServerSaves {
+        /// `distantPast` when the server has none.
+        var newest: Date
+        var hashes: Set<String> = []
     }
 
     private let logger = Logger.sync
@@ -83,6 +91,35 @@ final class ExternalSaveUploader: PExternalSaveUploader {
     func upload(
         scans: [ExternalEmulatorID: ExternalSaveScan], deviceId: String
     ) async -> [ExternalEmulatorID: [ExternalSaveOutcome]] {
+        var (candidates, outcomes) = collect(scans)
+        if !activity.isRunning {
+            for save in waitingSaves.all() where serverData.canSync(romId: save.romId) {
+                if let found = candidates[save.id], found.save.modifiedAt >= save.modifiedAt { continue }
+                candidates[save.id] = Candidate(save: save, file: nil)
+            }
+        }
+        for (emulator, results) in await send(Array(candidates.values), deviceId: deviceId) {
+            outcomes[emulator, default: []] += results
+        }
+        return outcomes
+    }
+
+    func hold(scans: [ExternalEmulatorID: ExternalSaveScan]) -> [ExternalEmulatorID: [ExternalSaveOutcome]] {
+        var (candidates, outcomes) = collect(scans)
+        for save in waitingSaves.all() {
+            guard let found = candidates[save.id], found.save.modifiedAt <= save.modifiedAt else { continue }
+            candidates[save.id] = Candidate(save: save, file: nil)
+        }
+        for candidate in candidates.values {
+            outcomes[candidate.save.emulator, default: []].append(keep(candidate))
+        }
+        return outcomes
+    }
+
+    /// The newest state of every save that is this account's.
+    private func collect(
+        _ scans: [ExternalEmulatorID: ExternalSaveScan]
+    ) -> (candidates: [String: Candidate], outcomes: [ExternalEmulatorID: [ExternalSaveOutcome]]) {
         var outcomes: [ExternalEmulatorID: [ExternalSaveOutcome]] = [:]
         var candidates: [String: Candidate] = [:]
         for (emulator, scan) in scans {
@@ -101,16 +138,7 @@ final class ExternalSaveUploader: PExternalSaveUploader {
                 candidates[save.id] = Candidate(save: save, file: (file.url, grant))
             }
         }
-        if !activity.isRunning {
-            for save in waitingSaves.all() where serverData.canSync(romId: save.romId) {
-                if let found = candidates[save.id], found.save.modifiedAt >= save.modifiedAt { continue }
-                candidates[save.id] = Candidate(save: save, file: nil)
-            }
-        }
-        for (emulator, results) in await send(Array(candidates.values), deviceId: deviceId) {
-            outcomes[emulator, default: []] += results
-        }
-        return outcomes
+        return (candidates, outcomes)
     }
 
     func retryWaiting() async {
@@ -140,13 +168,13 @@ final class ExternalSaveUploader: PExternalSaveUploader {
         defer { if isFirst { activity.isRunning = false } }
 
         var outcomes: [ExternalEmulatorID: [ExternalSaveOutcome]] = [:]
-        var newestOnServer: [Int: Date] = [:]
+        var onServer: [Int: ServerSaves] = [:]
         var unanswered: Set<Int> = []
         for candidate in candidates.sorted(by: { $0.save.modifiedAt > $1.save.modifiedAt }) {
             let romId = candidate.save.romId
-            if newestOnServer[romId] == nil, !unanswered.contains(romId) {
+            if onServer[romId] == nil, !unanswered.contains(romId) {
                 do {
-                    newestOnServer[romId] = try await newestServerSave(romId: romId)
+                    onServer[romId] = try await serverSaves(romId: romId)
                 } catch {
                     logger.warning("No answer about the saves of ROM \(romId): \(error.localizedDescription)")
                     unanswered.insert(romId)
@@ -154,35 +182,37 @@ final class ExternalSaveUploader: PExternalSaveUploader {
             }
             // Asking can take long enough to sign in elsewhere.
             guard serverData.canSync(romId: romId) else { continue }
-            let outcome = await send(candidate, newestOnServer: newestOnServer[romId], deviceId: deviceId)
-            if outcome == .uploaded { newestOnServer[romId] = .distantFuture }
+            let outcome = await send(candidate, onServer: onServer[romId], deviceId: deviceId)
+            if outcome == .uploaded { onServer[romId]?.newest = .distantFuture }
             outcomes[candidate.save.emulator, default: []].append(outcome)
         }
         return outcomes
     }
 
-    /// `distantPast` when the server has none.
-    private func newestServerSave(romId: Int) async throws -> Date {
-        try await listServerSaves.execute(romId: romId).map(\.updatedAt).max() ?? .distantPast
+    private func serverSaves(romId: Int) async throws -> ServerSaves {
+        let saves = try await listServerSaves.execute(romId: romId)
+        return ServerSaves(
+            newest: saves.map(\.updatedAt).max() ?? .distantPast, hashes: Set(saves.compactMap(\.contentHash))
+        )
     }
 
-    private func send(_ candidate: Candidate, newestOnServer: Date?, deviceId: String) async -> ExternalSaveOutcome {
+    private func send(_ candidate: Candidate, onServer: ServerSaves?, deviceId: String) async -> ExternalSaveOutcome {
         let save = candidate.save
-        if let newestOnServer, save.modifiedAt <= newestOnServer {
-            retireWaitingCopy(of: save)
+        if let onServer, save.modifiedAt <= onServer.newest {
+            retireWaitingCopy(of: save, hashesOnServer: onServer.hashes)
             return .notNewer
         }
         let name = "\(save.emulator.emulator.displayName): "
+        guard let onServer else { return keep(candidate) }
         let data: Data
         do {
             data = try read(candidate)
         } catch {
             return .failed(name + "could not read \(save.fileName) (\(error.localizedDescription))")
         }
-        guard let newestOnServer else { return keep(candidate, data: data) }
 
         do {
-            try await upload(save, data: data, newestOnServer: newestOnServer, deviceId: deviceId)
+            try await upload(save, data: data, newestOnServer: onServer.newest, deviceId: deviceId)
         } catch APIClientError.conflict {
             return .conflict
         } catch APIClientError.invalidResponse(let status, let message) where (400..<500).contains(status) {
@@ -202,7 +232,7 @@ final class ExternalSaveUploader: PExternalSaveUploader {
         do {
             try await upload(save, data: data, deviceId: deviceId, overwrite: false)
         } catch APIClientError.conflict(let message) {
-            let newest = try await newestServerSave(romId: save.romId)
+            let newest = try await serverSaves(romId: save.romId).newest
             guard newest == newestOnServer, serverData.canSync(romId: save.romId) else {
                 throw APIClientError.conflict(message)
             }
@@ -233,10 +263,10 @@ final class ExternalSaveUploader: PExternalSaveUploader {
     }
 
     /// The app may write over its file before the server is back.
-    private func keep(_ candidate: Candidate, data: Data) -> ExternalSaveOutcome {
+    private func keep(_ candidate: Candidate, data: Data? = nil) -> ExternalSaveOutcome {
         guard candidate.file != nil else { return .waiting }
         do {
-            try waitingSaves.add(candidate.save, data: data)
+            try waitingSaves.add(candidate.save, data: data ?? read(candidate))
             return .waiting
         } catch {
             return .failed("\(candidate.save.emulator.emulator.displayName): could not keep a copy of "
@@ -249,10 +279,13 @@ final class ExternalSaveUploader: PExternalSaveUploader {
     }
 
     /// The server has moved on, but the copy may be the only one of its state.
-    private func retireWaitingCopy(of save: ExternalSaveCopy) {
+    private func retireWaitingCopy(of save: ExternalSaveCopy, hashesOnServer: Set<String>) {
         guard let copy = waitingCopy(notNewerThan: save) else { return }
         do {
-            try saveStore.backupBattery(romId: copy.romId, data: try waitingSaves.data(of: copy), origin: .local)
+            let data = try waitingSaves.data(of: copy)
+            if !hashesOnServer.contains(SaveContentHash.of(data)) {
+                try saveStore.backupBattery(romId: copy.romId, data: data, origin: .local)
+            }
             try waitingSaves.remove(copy)
         } catch {
             logger.warning("Could not move a waiting save to the backups: \(error.localizedDescription)")

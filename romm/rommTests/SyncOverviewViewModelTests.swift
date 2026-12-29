@@ -75,6 +75,14 @@ private final class FakeSaveSyncRunner: PSaveSyncRunner {
         await gate?.wait()
         return reportToReturn
     }
+
+    var heldReport: SaveSyncReport?
+    private(set) var holdCount = 0
+
+    func holdExternalSaves(_ scans: [ExternalEmulatorID: ExternalSaveScan]) -> SaveSyncReport? {
+        holdCount += 1
+        return heldReport
+    }
 }
 
 /// Overrides the one factory method `SyncOverviewViewModel` needs beyond what
@@ -345,6 +353,30 @@ struct SyncOverviewViewModelTests {
             Issue.record("expected the screen to show the negotiate failure")
         }
         #expect(vm.isSyncing == false)
+        #expect(runner.holdCount == 0)
+    }
+
+    /// With the server off there is not even a plan, but other apps go on
+    /// writing over their saves.
+    @Test func syncNowKeepsOtherAppsSavesWhileTheServerIsOff() async throws {
+        let runner = FakeSaveSyncRunner()
+        runner.heldReport = SaveSyncReport(waiting: 1)
+        let factory = SyncTestFactory(
+            localROMRepository: FakeLocalROMs(),
+            previewResult: .failure(URLError(.cannotConnectToHost)),
+            saveSyncRunner: runner
+        )
+        let vm = SyncOverviewViewModel(showing: .idle, factory: factory)
+        await vm.load()
+        #expect(runner.holdCount == 0)
+        #expect(vm.canSyncNow)
+
+        await vm.syncNow()
+
+        #expect(runner.callCount == 0)
+        #expect(runner.holdCount == 1)
+        #expect(vm.lastSyncReport?.waiting == 1)
+        #expect(vm.canSyncNow)
     }
 
     // MARK: - External app rows
