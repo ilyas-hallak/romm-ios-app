@@ -22,6 +22,7 @@ struct ActivateServerDataUseCaseTests {
         let device = try TestDevice()
         device.userDefaults.set(deviceId, forKey: "sync.deviceId")
         device.signIn(to: oldURL)
+        if let deviceId { device.serverData.recordDevice(id: deviceId) }
         return (device, device.serverData.currentServerId)
     }
 
@@ -86,7 +87,7 @@ struct ActivateServerDataUseCaseTests {
     }
 }
 
-private final class DeviceClient: StubRommAPIClient, @unchecked Sendable {
+final class DeviceClient: StubRommAPIClient, @unchecked Sendable {
     private let knownDeviceId: String?
     private let error: Error?
 
@@ -102,10 +103,10 @@ private final class DeviceClient: StubRommAPIClient, @unchecked Sendable {
     }
 }
 
-private final class SignedInSetup: PSetupRepository {
+final class SignedInSetup: PSetupRepository {
     private let config: SetupConfiguration
 
-    init(url: String, alternative: String?) {
+    init(url: String, alternative: String? = nil) {
         var config = SetupConfiguration(
             serverURL: url, username: "demo", password: nil, token: "token", refreshToken: nil,
             setupDate: Date(), version: "1.0"

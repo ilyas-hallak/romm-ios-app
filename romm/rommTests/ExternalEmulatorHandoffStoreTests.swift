@@ -15,7 +15,7 @@ struct ExternalEmulatorHandoffStoreTests {
         defaults.set([3], forKey: "externalEmulator.handoff.retroarch")
         defaults.set([3], forKey: "externalEmulator.handoff.delta")
 
-        let store = UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults)
+        let store = UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults, serverData: SingleServerDataScope())
 
         #expect(!store.hasHandedOff(romId: 3, to: .retroarch))
         #expect(store.hasHandedOff(romId: 3, to: .delta))
@@ -23,9 +23,9 @@ struct ExternalEmulatorHandoffStoreTests {
 
     @Test func remembersTheHandoffIntroPerTarget() {
         let defaults = makeDefaults()
-        UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults).markHandoffIntroSeen(for: .retroarch)
+        UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults, serverData: SingleServerDataScope()).markHandoffIntroSeen(for: .retroarch)
 
-        let store = UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults)
+        let store = UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults, serverData: SingleServerDataScope())
         #expect(store.hasSeenHandoffIntro(for: .retroarch))
         #expect(!store.hasSeenHandoffIntro(for: .delta))
     }
@@ -44,9 +44,9 @@ struct ExternalEmulatorHandoffStoreTests {
 
     @Test func persistsAcrossInstances() {
         let defaults = makeDefaults()
-        UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults)
+        UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults, serverData: SingleServerDataScope())
             .markHandedOff(romId: 7, to: .retroarch)
-        let reopened = UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults)
+        let reopened = UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults, serverData: SingleServerDataScope())
         #expect(reopened.hasHandedOff(romId: 7, to: .retroarch))
     }
 
@@ -112,9 +112,9 @@ struct ExternalEmulatorHandoffStoreTests {
 
     @Test func cachedIdentifiersPersistAcrossInstances() {
         let defaults = makeDefaults()
-        UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults)
+        UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults, serverData: SingleServerDataScope())
             .cacheGameIdentifier("abc123", romId: 7, kind: .sha1OfROMData)
-        let reopened = UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults)
+        let reopened = UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults, serverData: SingleServerDataScope())
         #expect(reopened.cachedGameIdentifier(romId: 7, kind: .sha1OfROMData) == "abc123")
     }
 
@@ -124,7 +124,7 @@ struct ExternalEmulatorHandoffStoreTests {
         let defaults = makeDefaults()
         defaults.set([4, 5], forKey: "externalEmulator.handoff.delta")
 
-        let store = UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults)
+        let store = UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults, serverData: SingleServerDataScope())
 
         #expect(store.hasHandedOff(romId: 4, to: .delta))
         #expect(store.hasHandedOff(romId: 5, to: .delta))
@@ -146,9 +146,9 @@ struct ExternalEmulatorHandoffStoreTests {
 
     @Test func pasteboardCopyPersistsAcrossInstances() {
         let defaults = makeDefaults()
-        UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults)
+        UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults, serverData: SingleServerDataScope())
             .markCopiedToPasteboard(romId: 7, to: .manicEmu)
-        let reopened = UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults)
+        let reopened = UserDefaultsExternalEmulatorHandoffStore(userDefaults: defaults, serverData: SingleServerDataScope())
         #expect(reopened.hasCopiedToPasteboard(romId: 7, to: .manicEmu))
     }
 

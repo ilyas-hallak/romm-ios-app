@@ -41,9 +41,9 @@ final class TestDevice {
         try LocalSaveStoreRepository(rootDirectory: savesURL).writeBattery(romId: romId, data: data)
     }
 
-    func addLegacyROM(id: Int, name: String, fileName: String) throws {
+    func addLegacyROM(id: Int, name: String, fileName: String, platformSlug: String = "gba") throws {
         try LocalROMRepository(romsBaseURL: root.appendingPathComponent("ROMs"))
-            .saveDownloadedROM(rom(id: id, name: name, fileName: fileName, serverId: nil))
+            .saveDownloadedROM(rom(id: id, name: name, fileName: fileName, platformSlug: platformSlug, serverId: nil))
     }
 
     func addROM(id: Int, name: String, fileName: String) throws {
@@ -56,9 +56,26 @@ final class TestDevice {
         ).execute(includingDetached: includingDetached)
     }
 
-    private func rom(id: Int, name: String, fileName: String, serverId: String?) -> DownloadedROM {
+    /// What a sync that starts now works with.
+    func syncAccess() -> (scope: PServerDataScope, saves: LocalSaveStoreRepository) {
+        let scope = SyncServerScope(serverData)
+        return (scope, LocalSaveStoreRepository(rootDirectory: savesURL, serverData: scope))
+    }
+
+    func syncDevices(apiClient: PRommAPIClient) -> SyncDeviceRepository {
+        let heartbeat = FakeHeartbeatRepository()
+        heartbeat.cachedVersion = "5.0.0"
+        return SyncDeviceRepository(
+            apiClient: apiClient, userDefaults: userDefaults, heartbeat: heartbeat,
+            serverData: serverData
+        )
+    }
+
+    private func rom(
+        id: Int, name: String, fileName: String, platformSlug: String = "gba", serverId: String?
+    ) -> DownloadedROM {
         DownloadedROM(
-            id: id, name: name, platformName: "gba", platformSlug: "gba", downloadedAt: Date(), totalSizeBytes: 1,
+            id: id, name: name, platformName: "gba", platformSlug: platformSlug, downloadedAt: Date(), totalSizeBytes: 1,
             localDirectory: "gba/\(name)\(serverId.map { " \($0)" } ?? "")",
             files: [DownloadedROMFile(fileName: fileName, fileSizeBytes: 1)], urlCover: nil, serverId: serverId
         )

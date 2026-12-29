@@ -5,6 +5,7 @@ nonisolated protocol PServerDataFiles: Sendable {
     /// Every ROM id with data that carries no server.
     func legacyRomIds() throws -> Set<Int>
     func hasData(serverId: String, romId: Int) -> Bool
+    func hasSaves(serverId: String, romId: Int) -> Bool
 }
 
 nonisolated struct ServerDataFiles: PServerDataFiles {
@@ -29,10 +30,16 @@ nonisolated struct ServerDataFiles: PServerDataFiles {
     }
 
     func hasData(serverId: String, romId: Int) -> Bool {
+        hasSaves(serverId: serverId, romId: romId)
+            || ((try? romTags()) ?? []).contains { $0.serverId == serverId && $0.romId == romId }
+    }
+
+    func hasSaves(serverId: String, romId: Int) -> Bool {
         let key = ServerDataKey(serverId: serverId, romId: romId)
         let saves = documents.appendingPathComponent("Saves").appendingPathComponent(key.path)
         if FileManager.default.fileExists(atPath: saves.path) { return true }
-        return ((try? romTags()) ?? []).contains { $0.serverId == serverId && $0.romId == romId }
+        return ((try? contents(of: "LibretroSaves")) ?? [])
+            .contains { $0.lastPathComponent.hasPrefix(key.fileNamePrefix + "-") }
     }
 
     private func romTags() throws -> [Tag] {

@@ -418,6 +418,8 @@ final class SaveSyncRunner: PSaveSyncRunner {
                     existing = (try? await listServerSavesUseCase.execute(romId: file.romId)) ?? []
                     serverSavesByRomId[file.romId] = existing
                 }
+                // Listing them can take long enough to sign in elsewhere.
+                guard serverData.canSync(romId: file.romId) else { continue }
                 if let outcome = await runExternalUpload(file: file, emulator: emulator, grant: grant, existing: existing, deviceId: deviceId) {
                     appOutcomes.append(outcome)
                 }

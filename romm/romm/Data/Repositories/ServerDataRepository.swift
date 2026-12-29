@@ -69,6 +69,7 @@ nonisolated final class ServerDataRepository: PServerDataRepository, @unchecked 
             view.currentServerId = serverId
             switchDevice(to: serverId, from: previousId, in: &view.index)
             refreshLegacyEntries(in: &view.index)
+            setAsideLegacySavesWithNewerOnes(in: &view.index)
             Self.applyRejections(in: &view)
         }
     }
@@ -81,6 +82,19 @@ nonisolated final class ServerDataRepository: PServerDataRepository, @unchecked 
         write { view in
             guard let position = view.index.servers.firstIndex(where: { $0.id == view.currentServerId }) else { return }
             view.index.servers[position].deviceId = id
+            view.index.servers[position].isDeviceConfirmed = true
+        }
+    }
+
+    func dropDevice(id: String) {
+        write { view in
+            guard let position = view.index.servers.firstIndex(where: { $0.id == view.currentServerId }),
+                  view.index.servers[position].deviceId == id else { return }
+            view.index.servers[position].deviceId = nil
+            view.index.servers[position].isDeviceConfirmed = nil
+            if userDefaults.string(forKey: Self.deviceIdKey) == id {
+                userDefaults.removeObject(forKey: Self.deviceIdKey)
+            }
         }
     }
 
@@ -119,7 +133,9 @@ nonisolated final class ServerDataRepository: PServerDataRepository, @unchecked 
         let stored = userDefaults.string(forKey: Self.deviceIdKey)
         let isFromOtherServer = index.servers.contains { $0.id != serverId && $0.deviceId == stored }
         if let stored, serverId == previousId || !isFromOtherServer {
+            guard index.servers[position].deviceId != stored else { return }
             index.servers[position].deviceId = stored
+            index.servers[position].isDeviceConfirmed = nil
         } else {
             userDefaults.set(index.servers[position].deviceId, forKey: Self.deviceIdKey)
         }
@@ -134,6 +150,16 @@ nonisolated final class ServerDataRepository: PServerDataRepository, @unchecked 
         index.legacy = index.legacy.filter { onDisk.contains($0.key) }
         for romId in onDisk where index.legacy[romId] == nil {
             index.legacy[romId] = ServerDataIndex.LegacyEntry()
+        }
+    }
+
+    /// An older app version, installed again for a while, writes without a
+    /// server. Listed under the same id, its saves would hide the server's own.
+    private func setAsideLegacySavesWithNewerOnes(in index: inout ServerDataIndex) {
+        guard let serverId = index.currentServerId else { return }
+        for (romId, entry) in index.legacy
+        where entry.owner == nil && files.hasSaves(serverId: serverId, romId: romId) {
+            index.legacy[romId]?.rejectedBy.insert(serverId)
         }
     }
 
@@ -170,9 +196,13 @@ nonisolated final class ServerDataRepository: PServerDataRepository, @unchecked 
     private func write<T>(_ body: (inout ServerDataView) -> T) -> T {
         lock.withLock {
             loadIfNeeded()
-            let before = view.index
-            let result = body(&view)
-            if view.index != before { save() }
+            var changed = view
+            let result = body(&changed)
+            // Decided without knowing what is stored, so it must not stick.
+            guard isLoaded else { return result }
+            let needsSave = changed.index != view.index
+            view = changed
+            if needsSave { save() }
             return result
         }
     }
@@ -188,17 +218,29 @@ nonisolated final class ServerDataRepository: PServerDataRepository, @unchecked 
         guard let data = try? Data(contentsOf: fileURL) else { return }
         isLoaded = true
         do {
-            view.index = try JSONDecoder().decode(ServerDataIndex.self, from: data)
-            // A download can finish in the background before anyone signs in.
-            view.currentServerId = view.currentServerId ?? view.index.currentServerId
-            Self.applyRejections(in: &view)
+            use(try JSONDecoder().decode(ServerDataIndex.self, from: data))
         } catch {
-            Self.logger.error("The server data index is damaged, starting a new one: \(error)")
+            Self.logger.error("The server data index is damaged, going back to its copy: \(error)")
             let aside = fileURL.appendingPathExtension("damaged")
             try? FileManager.default.removeItem(at: aside)
             try? FileManager.default.moveItem(at: fileURL, to: aside)
+            guard let copy = try? Data(contentsOf: copyURL),
+                  let index = try? JSONDecoder().decode(ServerDataIndex.self, from: copy) else { return }
+            use(index)
+            save()
         }
     }
+
+    private func use(_ index: ServerDataIndex) {
+        view.index = index
+        // A download can finish in the background before anyone signs in.
+        view.currentServerId = index.currentServerId
+        Self.applyRejections(in: &view)
+    }
+
+    /// Without the index, a server that has moved could not be linked to its
+    /// folder any more, so there is a second copy.
+    private var copyURL: URL { fileURL.appendingPathExtension("copy") }
 
     private func save() {
         guard isLoaded else { return }
@@ -206,7 +248,9 @@ nonisolated final class ServerDataRepository: PServerDataRepository, @unchecked 
             try FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true
             )
-            try JSONEncoder().encode(view.index).write(to: fileURL, options: .atomic)
+            let data = try JSONEncoder().encode(view.index)
+            try data.write(to: fileURL, options: .atomic)
+            try data.write(to: copyURL, options: .atomic)
         } catch {
             Self.logger.error("Saving the server data index failed: \(error)")
         }

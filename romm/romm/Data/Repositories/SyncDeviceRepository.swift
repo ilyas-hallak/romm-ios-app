@@ -13,7 +13,7 @@ final class SyncDeviceRepository: PSyncDeviceRepository {
     private let apiClient: PRommAPIClient
     private let userDefaults: UserDefaults
     private let heartbeat: PHeartbeatRepository
-    private let onRegistered: @Sendable (String) -> Void
+    private let serverData: PServerDataRepository?
 
     /// The device + sync negotiate routers are available from RomM 4.9.0.
     private let minSyncVersion = "4.9.0"
@@ -28,12 +28,12 @@ final class SyncDeviceRepository: PSyncDeviceRepository {
         apiClient: PRommAPIClient,
         userDefaults: UserDefaults = .standard,
         heartbeat: PHeartbeatRepository,
-        onRegistered: @escaping @Sendable (String) -> Void = { _ in }
+        serverData: PServerDataRepository? = nil
     ) {
         self.apiClient = apiClient
         self.userDefaults = userDefaults
         self.heartbeat = heartbeat
-        self.onRegistered = onRegistered
+        self.serverData = serverData
     }
 
     func syncAPIAvailability() async -> SyncAPIAvailability {
@@ -74,7 +74,8 @@ final class SyncDeviceRepository: PSyncDeviceRepository {
         guard case .available = await syncAPIAvailability() else { return nil }
 
         if let inFlight { return await inFlight.value }
-        let task = Task<String?, Never> { [apiClient, userDefaults, deviceIdKey, onRegistered] in
+        let task = Task<String?, Never> { [apiClient, userDefaults, deviceIdKey, serverData] in
+            let serverId = serverData?.currentServerId
             let request = DeviceRegisterRequest(
                 name: await MainActor.run { UIDevice.current.name },
                 platform: "ios",
@@ -83,8 +84,10 @@ final class SyncDeviceRepository: PSyncDeviceRepository {
             )
             do {
                 let device = try await apiClient.registerDevice(request)
+                // The id is worth nothing on a server signed in to meanwhile.
+                guard serverData?.currentServerId == serverId else { return nil }
                 userDefaults.set(device.id, forKey: deviceIdKey)
-                onRegistered(device.id)
+                serverData?.recordDevice(id: device.id)
                 self.logger.info("Registered sync device id=\(device.id)")
                 return device.id
             } catch {

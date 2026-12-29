@@ -420,6 +420,11 @@ final class CloudSaveSyncService {
     /// place; nil means upload a fresh one. Shared by the negotiated push and
     /// its legacy fallback, which only differ in how they arrive at `serverId`.
     private func uploadBattery(data: Data, deviceId: String?, serverId: Int?) async {
+        // Getting here can take a request that ran into its timeout.
+        guard serverData.canSync(romId: config.romId) else {
+            logger.info("Battery push skipped: another server was signed in to")
+            return
+        }
         do {
             let result = try await writeBattery(data: data, deviceId: deviceId, serverId: serverId)
             recordBattery(result)

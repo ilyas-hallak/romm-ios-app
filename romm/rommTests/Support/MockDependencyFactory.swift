@@ -748,6 +748,7 @@ class MockDependencyFactory: PDependencyFactory {
 nonisolated struct NoServerDataFiles: PServerDataFiles {
     func legacyRomIds() throws -> Set<Int> { [] }
     func hasData(serverId: String, romId: Int) -> Bool { false }
+    func hasSaves(serverId: String, romId: Int) -> Bool { false }
 }
 
 struct IdleDownloads: PDownloadCancelling {

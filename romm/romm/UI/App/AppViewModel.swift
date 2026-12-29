@@ -189,6 +189,7 @@ class AppViewModel {
         }
         appState = .authenticated
         await loadCurrentUser()
+        await activateServerDataUseCase.confirmDevice()
         // Verify the server version right after launch, not only on foreground.
         await checkServerVersionOnForeground()
         if !isSwitch {
