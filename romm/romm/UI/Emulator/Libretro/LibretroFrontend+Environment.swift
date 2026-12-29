@@ -164,6 +164,12 @@ extension LibretroFrontend {
             print("[Libretro] rumble interface handed to core")
             return true
 
+        case LibretroABI.ENVIRONMENT_SET_DISK_CONTROL_INTERFACE:
+            // PlayStation only: other cores don't store the disc in their states.
+            guard activeCore == .pcsxRearmed, let data else { return false }
+            discControl = data.assumingMemoryBound(to: LibretroABI.DiskControl.self).pointee
+            return true
+
         case LibretroABI.ENVIRONMENT_GET_VARIABLE:
             // pcsx_rearmed default `pcsx_rearmed_memcard1 = "disabled"` means the core
             // never allocates the SAVE_RAM buffer -- so retro_get_memory_size(0) returns

@@ -83,6 +83,20 @@ struct TVPauseMenuNavigationTests {
         #expect(TVPauseMenuNavigation.moveGrid(from: from, by: command, rows: rows) == expected)
     }
 
+    @Test func twoTilesBelowTheGridShareItsWidth() {
+        let rows = TVQuickMenuTile.rows(extras: [.manual, .disc])
+        #expect(TVPauseMenuNavigation.moveGrid(from: .settings, by: .down, rows: rows) == .manual)
+        #expect(TVPauseMenuNavigation.moveGrid(from: .restart, by: .down, rows: rows) == .disc)
+        #expect(TVPauseMenuNavigation.moveGrid(from: .disc, by: .up, rows: rows) == .restart)
+        #expect(TVPauseMenuNavigation.moveGrid(from: .manual, by: .right, rows: rows) == .disc)
+    }
+
+    @Test func theDiscListEndsAtTheCloseButton() {
+        #expect(TVPauseMenuNavigation.moveDiscOverlay(from: .disc(1), by: .down, discs: [1, 3]) == .disc(3))
+        #expect(TVPauseMenuNavigation.moveDiscOverlay(from: .disc(3), by: .down, discs: [1, 3]) == .close)
+        #expect(TVPauseMenuNavigation.moveDiscOverlay(from: .close, by: .confirm, discs: [1, 3]) == nil)
+    }
+
     // MARK: - Save State / Load State overlay
 
     @Test(arguments: [

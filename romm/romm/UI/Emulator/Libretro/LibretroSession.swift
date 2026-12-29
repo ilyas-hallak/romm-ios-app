@@ -28,6 +28,12 @@ final class LibretroSession: NSObject {
     // overlapping the input-bridge files the controller combo lives in.
     var rewindController: LibretroRewindController?
 
+    private let discSource: PGameDiscSource?
+    private var discDrive: LibretroDiscDrive?
+    private var closeTrayTask: Task<Void, Never>?
+    /// Something the player should know about that did not come from a button.
+    var onNotice: ((String) -> Void)?
+
     // MARK: - Rumble
     // Shared between iOS and tvOS: a tvOS session always has a physical
     // controller, so the controller-haptics path in `RumbleOutput` is the one
@@ -169,6 +175,7 @@ final class LibretroSession: NSObject {
         picturePreference: PPicturePreference? = nil,
         rewindPreference: PRewindPreference? = nil,
         cloudSync: CloudSaveSyncService? = nil,
+        discSource: PGameDiscSource? = nil,
         enableControllerHotkeys: Bool = false
     ) {
         self.gameURL = gameURL
@@ -184,6 +191,7 @@ final class LibretroSession: NSObject {
         self.picturePreference = picturePreference
         self.rewindPreference = rewindPreference
         self.cloudSync = cloudSync
+        self.discSource = discSource
         self.enableControllerHotkeys = enableControllerHotkeys
         #if !os(tvOS)
         self.externalRenderTarget = nil
@@ -319,6 +327,9 @@ final class LibretroSession: NSObject {
                 try self.loadState(slot: slot)
             } catch {
                 print("[Libretro] resume from slot \(slot) failed: \(error.localizedDescription)")
+                if let error = error as? LibretroDiscError {
+                    self.onNotice?(error.localizedDescription)
+                }
             }
             if !self.isPauseRequested { self.frontend.resume() }
         }
@@ -456,6 +467,10 @@ final class LibretroSession: NSObject {
                 sramURL: sramURL,
                 portDevice: portDevice
             )
+
+            if core == .pcsxRearmed {
+                discDrive = LibretroDiscDrive(control: frontend, source: discSource)
+            }
 
             // Only after the core is up, so a failed load leaves no haptics
             // engine running and no hook dangling on the shared frontend. The
@@ -733,12 +748,11 @@ final class LibretroSession: NSObject {
 
     func loadState(slot: Int) throws {
         guard let data = try saveStates.readState(romId: romId, slot: slot) else { return }
-        if let snapshot = frontend.saveStateData() {
-            let thumb = viewController.videoView.snapshot()?.pngData()
+        let snapshot = frontend.saveStateData()
+        let thumb = viewController.videoView.snapshot()?.pngData()
+        try apply(state: data, fallback: snapshot)
+        if let snapshot {
             try saveStates.writeUndoLoadSnapshot(romId: romId, stateData: snapshot, thumbnailData: thumb)
-        }
-        guard frontend.loadStateData(data) else {
-            throw LibretroFrontend.FrontendError.symbolMissing("retro_unserialize")
         }
         pendingResumeSlot = nil
         switchPadToAnalogIfNeeded()
@@ -752,12 +766,56 @@ final class LibretroSession: NSObject {
 
     func undoLoad() throws {
         guard let data = try saveStates.readUndoLoadState(romId: romId) else { return }
-        guard frontend.loadStateData(data) else {
-            throw LibretroFrontend.FrontendError.symbolMissing("retro_unserialize")
-        }
+        try apply(state: data, fallback: frontend.saveStateData())
         pendingResumeSlot = nil
         switchPadToAnalogIfNeeded()
         try saveStates.clearUndoLoad(romId: romId)
+    }
+
+    /// Goes back to `fallback` when the state's disc is not on this device.
+    private func apply(state: Data, fallback: Data?) throws {
+        guard frontend.loadStateData(state) else {
+            throw LibretroFrontend.FrontendError.symbolMissing("retro_unserialize")
+        }
+        do {
+            try discDrive?.insertDiscOfLoadedState()
+        } catch {
+            if let fallback { _ = frontend.loadStateData(fallback) }
+            throw error
+        }
+    }
+
+    // MARK: - Discs
+
+    /// How long the tray stays open while the game runs. Games poll the lid and
+    /// miss a change that is too short.
+    private static let trayOpenSeconds = 1.0
+
+    var hasSeveralDiscs: Bool { discDrive?.hasSeveralDiscs == true }
+    var availableDiscs: [Int] { discDrive?.availableNumbers ?? [] }
+    var currentDisc: Int? { discDrive?.currentNumber }
+
+    /// Memory card and save states stay with the game that was started.
+    func changeDisc(to number: Int) throws {
+        guard let discDrive else { return }
+        closeTrayTask?.cancel()
+        try discDrive.change(to: number)
+        // Rewinding past the change would put the old disc back in.
+        rewindController?.discardHistory()
+        closeTrayTask = Task { [weak self] in
+            await self?.closeTrayAfterPlaying()
+        }
+    }
+
+    private func closeTrayAfterPlaying() async {
+        let step = 0.1
+        var played = 0.0
+        while played < Self.trayOpenSeconds {
+            try? await Task.sleep(for: .seconds(step))
+            guard !Task.isCancelled, !isStopped else { return }
+            if !isPauseRequested { played += step }
+        }
+        discDrive?.closeTray()
     }
 
     var supportsReset: Bool { frontend.supportsReset }

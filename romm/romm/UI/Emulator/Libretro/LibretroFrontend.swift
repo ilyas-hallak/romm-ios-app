@@ -37,6 +37,8 @@ final class LibretroFrontend {
     var ps1EnhancedResolution = false
     /// Option defaults the loaded core declared, see `Mupen64PlusCoreOptions`.
     var declaredOptionDefaults: [String: String] = [:]
+    /// `nil` for cores without a disc tray we use.
+    var discControl: LibretroABI.DiskControl?
     private var displayLink: DisplayLinkDriver?
     /// Carries leftover display time between ticks so a core whose rate differs
     /// from the screen's still runs at its own speed.
@@ -705,6 +707,7 @@ final class LibretroFrontend {
         analogSwitch = DualShockAnalogSwitch()
         declaredOptionDefaults = [:]
         activeCore = nil
+        discControl = nil
         retro_init = nil; retro_deinit = nil
         retro_get_system_info = nil; retro_get_system_av_info = nil
         retro_set_environment = nil; retro_set_video_refresh = nil

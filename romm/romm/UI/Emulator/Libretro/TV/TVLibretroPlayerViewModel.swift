@@ -16,6 +16,7 @@ final class TVLibretroPlayerViewModel {
     private(set) var hasManual = false
     var onMenuRequested: (() -> Void)?
     var onHotkeyFeedback: ((ControllerHotkeyFeedback) -> Void)?
+    var onNotice: ((String) -> Void)?
     var onRewindProgress: ((LibretroRewindController.RewindProgress?) -> Void)?
 
     private let romFileURL: URL
@@ -33,6 +34,7 @@ final class TVLibretroPlayerViewModel {
     private let rumblePreference: PRumblePreference?
     private let romName: String
     private let manualRepository: PManualFileRepository?
+    private let discSource: PGameDiscSource?
 
     init(playback: TVPlayback) {
         self.romFileURL = playback.romFileURL
@@ -51,6 +53,7 @@ final class TVLibretroPlayerViewModel {
         self.rumblePreference = playback.rumblePreference
         self.romName = playback.romName
         self.manualRepository = playback.manualRepository
+        self.discSource = playback.discSource
     }
 
     /// Asked once per game, so the pause menu knows before it opens.
@@ -85,10 +88,12 @@ final class TVLibretroPlayerViewModel {
             picturePreference: picturePreference,
             rewindPreference: rewindPreference,
             cloudSync: cloudSync,
+            discSource: discSource,
             enableControllerHotkeys: true
         )
         s.onMenuRequested = { [weak self] in self?.onMenuRequested?() }
         s.onHotkeyFeedback = { [weak self] feedback in self?.onHotkeyFeedback?(feedback) }
+        s.onNotice = { [weak self] text in self?.onNotice?(text) }
         s.onRewindProgress = { [weak self] progress in self?.onRewindProgress?(progress) }
         session = s
         s.start(resumeSlot: resumeSlot)

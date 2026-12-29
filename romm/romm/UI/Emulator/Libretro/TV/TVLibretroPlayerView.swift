@@ -45,7 +45,8 @@ struct TVLibretroPlayerView: View {
                 // A toggle, so the Menu button still closes the menu should
                 // the remote have moved focus back onto the game behind it.
                 viewModel.onMenuRequested = { showMenu.toggle() }
-                viewModel.onHotkeyFeedback = { showHotkeyToast(for: $0) }
+                viewModel.onHotkeyFeedback = { showToast($0.message, for: .milliseconds(1500)) }
+                viewModel.onNotice = { showToast($0, for: .seconds(6)) }
                 viewModel.onRewindProgress = { rewindProgress = $0 }
                 viewModel.bootstrap()
                 NotificationCenter.default.post(name: .tvLibretroSessionWillStart, object: nil)
@@ -156,6 +157,7 @@ struct TVLibretroPlayerView: View {
                     analogSticksPreference: analogSticksPreference,
                     makeManualReader: viewModel.hasManual ? { viewModel.makeManualReader() } : nil,
                     onResume: { showMenu = false },
+                    onDiscChanged: { showToast("Disc \($0) inserted", for: .seconds(3)) },
                     onQuit: {
                         isQuitting = true
                         showMenu = false
@@ -182,14 +184,14 @@ struct TVLibretroPlayerView: View {
         showMenu = true
     }
 
-    /// Shows the confirmation for a Select-held hotkey and dismisses it on its
+    /// Shows a short text, such as the confirmation for a hotkey, and dismisses it on its
     /// own after a moment, same as a toast. A new one replaces whatever is
     /// still showing instead of queuing behind it.
-    private func showHotkeyToast(for feedback: ControllerHotkeyFeedback) {
+    private func showToast(_ text: String, for duration: Duration) {
         hotkeyToastTask?.cancel()
-        hotkeyToast = feedback.message
+        hotkeyToast = text
         hotkeyToastTask = Task {
-            try? await Task.sleep(for: .milliseconds(1500))
+            try? await Task.sleep(for: duration)
             guard !Task.isCancelled else { return }
             hotkeyToast = nil
         }

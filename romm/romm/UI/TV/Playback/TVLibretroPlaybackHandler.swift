@@ -28,6 +28,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
     private let analogSticksPreference: PAnalogSticksPreference?
     private let rumblePreference: PRumblePreference?
     private let manualRepository: PManualFileRepository?
+    private let localROMRepository: PLocalROMRepository?
 
     init(
         getDownloadedROM: PGetDownloadedROMUseCase,
@@ -42,7 +43,8 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         rewindPreference: PRewindPreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
         rumblePreference: PRumblePreference? = nil,
-        manualRepository: PManualFileRepository? = nil
+        manualRepository: PManualFileRepository? = nil,
+        localROMRepository: PLocalROMRepository? = nil
     ) {
         self.getDownloadedROM = getDownloadedROM
         self.resolveROMFile = resolveROMFile
@@ -57,6 +59,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         self.analogSticksPreference = analogSticksPreference
         self.rumblePreference = rumblePreference
         self.manualRepository = manualRepository
+        self.localROMRepository = localROMRepository
     }
 
     func isDownloaded(rom: Rom) -> Bool {
@@ -64,10 +67,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         // game file from the cache while leaving `.metadata.json` behind, and
         // `GetDownloadedROMUseCase` only checks the metadata.
         guard let resolved = try? getDownloadedROM.execute(romId: rom.id) else { return false }
-        let romDirectory = resolved.baseURL.appendingPathComponent(resolved.rom.localDirectory, isDirectory: true)
-        return resolved.rom.files.contains { file in
-            FileManager.default.fileExists(atPath: romDirectory.appendingPathComponent(file.fileName).path)
-        }
+        return resolved.rom.hasFiles(in: resolved.baseURL)
     }
 
     func canPlay(rom: Rom) -> Bool {
@@ -124,7 +124,18 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
             rewindPreference: rewindPreference,
             analogSticksPreference: analogSticksPreference,
             rumblePreference: rumblePreference,
-            manualRepository: manualRepository
+            manualRepository: manualRepository,
+            discSource: discSource(started: resolved.rom, core: core)
+        )
+    }
+
+    private func discSource(started: DownloadedROM, core: LibretroCore) -> PGameDiscSource? {
+        guard core == .pcsxRearmed, let localROMRepository else { return nil }
+        return DownloadedGameDiscs(
+            started: started,
+            localROMRepository: localROMRepository,
+            resolveROMFile: resolveROMFile,
+            allowedExtensions: core.allowedExtensions
         )
     }
 }

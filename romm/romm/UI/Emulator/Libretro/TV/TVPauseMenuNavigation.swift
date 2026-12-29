@@ -4,7 +4,7 @@ import Foundation
 /// the entries that only some games have.
 enum TVQuickMenuTile: Hashable, CaseIterable {
     case resume, saveState, loadState, undo, fastForward, settings, restart, quit
-    case manual
+    case manual, disc
 
     /// Row-major layout: row 0 is Resume/Save State/Load State/Undo.
     static let grid: [[TVQuickMenuTile]] = [
@@ -28,6 +28,7 @@ enum TVQuickMenuTile: Hashable, CaseIterable {
         case .restart: "Restart"
         case .quit: "Quit"
         case .manual: "Manual"
+        case .disc: "Change Disc"
         }
     }
 
@@ -42,6 +43,7 @@ enum TVQuickMenuTile: Hashable, CaseIterable {
         case .restart: "arrow.clockwise"
         case .quit: "xmark.circle.fill"
         case .manual: "book.fill"
+        case .disc: "opticaldisc.fill"
         }
     }
 
@@ -72,10 +74,16 @@ enum TVConfirmOverlayItem: Hashable, CaseIterable {
     static let order: [TVConfirmOverlayItem] = [.cancel, .accept]
 }
 
+/// One row of the disc list, or the button below it.
+enum TVDiscOverlayItem: Hashable {
+    case disc(Int)
+    case close
+}
+
 /// The overlay the quick menu currently shows on top of its grid, or `nil`
 /// for the grid itself.
 enum TVQuickMenuOverlay: Equatable {
-    case saveState, loadState, settings, confirmRestart, confirmQuit, manual
+    case saveState, loadState, settings, confirmRestart, confirmQuit, manual, disc
 }
 
 /// Pure focus-movement logic for `TVPauseMenuView`'s grid and its overlays,
@@ -156,6 +164,14 @@ enum TVPauseMenuNavigation {
         by command: EmulatorMenuCommand
     ) -> TVConfirmOverlayItem? {
         moveLinear(items: TVConfirmOverlayItem.order, from: current, by: command, isAvailable: { _ in true })
+    }
+
+    static func moveDiscOverlay(
+        from current: TVDiscOverlayItem,
+        by command: EmulatorMenuCommand,
+        discs: [Int]
+    ) -> TVDiscOverlayItem? {
+        moveLinear(items: discs.map { .disc($0) } + [.close], from: current, by: command, isAvailable: { _ in true })
     }
 
     private static func moveLinear<Item: Hashable>(
