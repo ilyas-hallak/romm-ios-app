@@ -164,6 +164,9 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
             if saveStore.isBatteryUndecided(romId: romId) {
                 return [undecidedOperation(romId: romId, in: opsForRom)]
             }
+            if let conflict = BatteryConflict(in: opsForRom, romId: romId, saveStore: saveStore) {
+                return [settledOperation(conflict, romId: romId)]
+            }
 
             let download = qualifyingDownload(romId: romId, in: opsForRom)
 
@@ -193,10 +196,26 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
             serverFileName: newest?.fileName,
             slot: newest?.slot,
             emulator: newest?.emulator,
-            reason: String(localized: "This device's save was changed without the server. Choose which one to keep."),
+            reason: String(localized: "This device and the server have different saves. Choose which one to keep."),
             serverUpdatedAt: newest?.serverUpdatedAt,
             saveId: newest?.saveId,
             serverContentHash: newest?.serverContentHash
+        )
+    }
+
+    /// One the player does not have to be asked about is an ordinary download.
+    private func settledOperation(_ conflict: BatteryConflict, romId: Int) -> SyncPreviewOperation {
+        SyncPreviewOperation(
+            romId: romId,
+            direction: conflict.mayTakeServer ? .download : .conflict,
+            serverFileName: conflict.newest?.fileName,
+            slot: conflict.newest?.slot,
+            emulator: conflict.newest?.emulator,
+            reason: conflict.reason,
+            serverUpdatedAt: conflict.newest?.serverUpdatedAt,
+            saveId: conflict.newest?.saveId,
+            serverContentHash: conflict.newest?.serverContentHash,
+            replacesSyncedSave: conflict.mayTakeServer
         )
     }
 

@@ -29,20 +29,28 @@ struct CoreBatteryFile {
     /// Hands the stored save to the core before it starts. `adapt` turns the
     /// stored bytes into the layout this core expects.
     func stage(adapt: (Data) -> Data = { $0 }) -> StageOutcome {
+        if let adopted = adoptNewerCoreFile(adapt: adapt) { return .adoptedCoreFile(adopted) }
         guard let stored = try? saveStates.readBattery(romId: romId) else { return .nothingStored }
         let forCore = adapt(stored)
         let coreData = try? Data(contentsOf: url)
         if coreData == forCore { return .staged }
-        if let coreData, isCoreFileNewer, wasDecidedAgainst {
-            // Never collected, so the choice has not set this one aside yet.
+        if let coreData, !BatterySaveBlank.isBlank(coreData) {
+            // The store may never have seen this one.
             guard (try? saveStates.backupBattery(romId: romId, data: coreData)) != nil else { return .staged }
-        } else if let coreData, isCoreFileNewer {
-            try? saveStates.writeBattery(romId: romId, data: coreData)
-            return .adoptedCoreFile(coreData)
         }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? forCore.write(to: url, options: .atomic)
         return .staged
+    }
+
+    /// Takes the core's file into the store when it is ahead. Done before a
+    /// sync too, which could otherwise mistake the stored save for the latest.
+    func adoptNewerCoreFile(adapt: (Data) -> Data = { $0 }) -> Data? {
+        guard isCoreFileNewer, !wasDecidedAgainst,
+              let stored = try? saveStates.readBattery(romId: romId),
+              let coreData = try? Data(contentsOf: url), coreData != adapt(stored) else { return nil }
+        try? saveStates.writeBattery(romId: romId, data: coreData)
+        return coreData
     }
 
     /// Copies what the core last wrote into the store, or returns `nil` when

@@ -1,7 +1,8 @@
 import Foundation
 
 /// Applies one battery save download: fetch it, trim its GBA RTC footer,
-/// write it into place when the caller's own freshness rules allow it, then
+/// write it into place when the caller's own freshness rules allow it, with
+/// the save it replaces set aside first, then
 /// confirm the download with the server regardless, so a declined write
 /// still stops the server replanning it.
 ///
@@ -53,6 +54,7 @@ final class BatteryDownloadChain {
         let trimmed = GBABatteryFooter.trimmingRTCFooter(from: data, platformSlug: platformSlug)
         let wrote = shouldWrite(trimmed)
         if wrote {
+            try setLocalAside(romId: romId, for: trimmed)
             try saveStore.writeBattery(romId: romId, data: trimmed)
             // Preserve server mtime so subsequent local-vs-server compares are
             // not skewed by device clock drift after the write-to-disk timestamp.
@@ -63,6 +65,12 @@ final class BatteryDownloadChain {
         }
         await confirmDownload(saveId: saveId, deviceId: deviceId)
         return Result(data: trimmed, wrote: wrote)
+    }
+
+    private func setLocalAside(romId: Int, for replacement: Data) throws {
+        guard let local = try saveStore.readBattery(romId: romId), local != replacement,
+              !BatterySaveBlank.isBlank(local) else { return }
+        try saveStore.backupBattery(romId: romId, data: local, origin: .local)
     }
 
     private func confirmDownload(saveId: Int, deviceId: String?) async {

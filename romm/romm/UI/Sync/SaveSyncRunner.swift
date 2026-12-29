@@ -322,7 +322,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         // A null slot is archival (pre-slot servers, or rows negotiate already
         // excludes from pairing), never a candidate. Any other slot (battery,
         // autosave, a web upload's default, ...) is fair game: see issue #208.
-        guard op.slot != nil else {
+        guard op.slot != nil || op.replacesSyncedSave else {
             return .skipped
         }
 
@@ -344,9 +344,11 @@ final class SaveSyncRunner: PSaveSyncRunner {
         // local battery never blocks the download regardless of timestamps.
         let localMTime = saveStore.batteryModifiedAt(romId: op.romId)
         let localIsBlank = BatteryLocalBattery.isBlankOrMissing(in: saveStore, romId: op.romId)
-        guard BatteryDownloadDecision.shouldApply(
+        if op.replacesSyncedSave {
+            guard localIsBlank || saveStore.isBatteryOnServer(romId: op.romId) else { return .conflict }
+        } else if !BatteryDownloadDecision.shouldApply(
             candidateUpdatedAt: op.serverUpdatedAt, localModifiedAt: localMTime, localIsBlank: localIsBlank
-        ) else {
+        ) {
             return .skipped
         }
 
@@ -361,6 +363,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
                 // it keeps replanning the same download forever.
                 BatteryDownloadDecision.mayReplaceLocal(downloaded: trimmed, localIsBlank: localIsBlank)
             }
+            if result.wrote, op.replacesSyncedSave { try saveStore.markBatteryChosen(romId: op.romId) }
             return result.wrote ? .downloaded : .skipped
         } catch {
             return .failed("ROM \(op.romId): battery download failed (\(error.localizedDescription))")

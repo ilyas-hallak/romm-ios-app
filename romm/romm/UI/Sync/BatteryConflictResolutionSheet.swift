@@ -132,7 +132,8 @@ struct BatteryConflictResolutionSheet: View {
             decideLaterButton
         } footer: {
             if hasServerSave {
-                Text("The version you don't keep is backed up on this device first, so nothing is lost.")
+                Text("The version you don't keep is backed up on this device first, so nothing is lost."
+                    + (onDecideLater == nil ? "" : " If you decide later, this game's save is not synced until you do."))
             }
         }
     }

@@ -113,9 +113,22 @@ final class LocalSaveStoreRepository: PSaveStore {
         try serverData.checkSignIn()
         let dir = SaveStorePaths.backupsDir(root: rootDirectory, key: serverData.key(for: romId))
         try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
-        let name = BatteryBackupNaming.fileName(at: Date(), origin: origin)
-        try data.write(to: dir.appendingPathComponent(name), options: .atomic)
+        // Kept once, under its newest date, so repeats cannot crowd out the rest.
+        let same = try listBatteryBackups(romId: romId).map { dir.appendingPathComponent($0.fileName) }
+            .filter { (try? Data(contentsOf: $0)) == data }
+        try data.write(to: unusedBackupURL(in: dir, origin: origin), options: .atomic)
+        same.forEach(removeIfExists)
         try pruneBackups(romId: romId)
+    }
+
+    /// Two backups in the same millisecond would share a name.
+    private func unusedBackupURL(in dir: URL, origin: BatteryBackupOrigin) -> URL {
+        var date = Date()
+        while true {
+            let url = dir.appendingPathComponent(BatteryBackupNaming.fileName(at: date, origin: origin))
+            guard fileManager.fileExists(atPath: url.path) else { return url }
+            date += 0.001
+        }
     }
 
     func listBatteryBackups(romId: Int) throws -> [BatteryBackup] {

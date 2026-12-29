@@ -379,9 +379,6 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     func start(resumeSlot: Int? = nil) {
         Task { [weak self] in
             guard let self else { return }
-            await self.cloudSync?.pullBeforeLaunch()
-            // The player may have quit while the pull was still running.
-            guard self.phase == .launching else { return }
             do {
                 try self.coreSaveOwnership.takeOver()
             } catch {
@@ -390,7 +387,11 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
                     + error.localizedDescription)
                 return
             }
-            self.loadBatteryIfAvailable()
+            let adopted = self.batteryFile.adoptNewerCoreFile(adapt: self.adaptBatteryForCore)
+            await self.cloudSync?.pullBeforeLaunch()
+            // The player may have quit while the pull was still running.
+            guard self.phase == .launching else { return }
+            self.loadBatteryIfAvailable(adopted: adopted)
             // First: DeltaCore picks its output volume as the core comes up, and
             // would mute itself if another app still held the audio by then.
             EmulatorAudioSession.activate()
@@ -861,8 +862,10 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         )
     }
 
-    private func loadBatteryIfAvailable() {
-        guard case .adoptedCoreFile(let data) = batteryFile.stage(adapt: adaptBatteryForCore) else { return }
+    private func loadBatteryIfAvailable(adopted: Data?) {
+        _ = batteryFile.stage(adapt: adaptBatteryForCore)
+        // Unless the pull has replaced it.
+        guard let data = adopted, (try? saveStates.readBattery(romId: romId)) == data else { return }
         logger.info("Kept the core's newer battery save over the stored one")
         offlinePlay?.recordProgress(romId: romId)
         cloudSync?.pushBattery(data: data)

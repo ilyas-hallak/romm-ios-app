@@ -27,6 +27,11 @@ enum LaunchDecision: Identifiable {
         }
     }
 
+    var runsOnThisDevice: Bool {
+        if case .web = self { return false }
+        return true
+    }
+
     /// EmulatorJS runs on the server, out of the app's reach, so a ROM booting
     /// there can neither be resumed nor snapshotted. Offline play leaves them
     /// out, since the web player could not load a state made here.

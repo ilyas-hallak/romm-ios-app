@@ -81,6 +81,7 @@ struct PlatformROMsListView: View {
                     isDisabled: launchingRomId != nil && launchingRomId != rom.id,
                     hasSaveGame: hasSaveGame(romId: rom.id),
                     hasSaveState: hasSaveState(romId: rom.id),
+                    hasOpenConflict: saveStore.isBatteryUndecided(romId: rom.id),
                     lastSync: viewModel.lastSync(romId: rom.id),
                     onPlay: {
                         guard canPlay(rom.platformSlug), launchingRomId == nil else { return }

@@ -61,6 +61,9 @@ struct SyncPreviewOperation: Identifiable, Equatable {
     /// The server's content hash for this save, already known from the plan so
     /// a download never has to be refetched just to compare it.
     var serverContentHash: String? = nil
+    /// A download that settles a conflict: the save here was already synced, so
+    /// the server's takes its place whatever the dates say.
+    var replacesSyncedSave = false
 
     static func == (lhs: SyncPreviewOperation, rhs: SyncPreviewOperation) -> Bool {
         lhs.id == rhs.id

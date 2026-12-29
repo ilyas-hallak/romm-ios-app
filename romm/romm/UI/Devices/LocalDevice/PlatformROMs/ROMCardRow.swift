@@ -8,6 +8,7 @@ struct ROMCardRow: View {
     let isDisabled: Bool
     let hasSaveGame: Bool
     let hasSaveState: Bool
+    let hasOpenConflict: Bool
     let lastSync: SyncMetadata?
     let onPlay: () -> Void
     let onSync: () -> Void
@@ -61,6 +62,9 @@ struct ROMCardRow: View {
                             }
                             if hasSaveState {
                                 SaveBadge(icon: "bookmark.fill", title: "Save state", tint: .purple)
+                            }
+                            if hasOpenConflict {
+                                SaveBadge(icon: "exclamationmark.triangle.fill", title: "Conflict", tint: .orange)
                             }
                         }
                     }

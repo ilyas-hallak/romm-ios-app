@@ -131,11 +131,13 @@ final class CloudSaveSyncService {
         }
         if saveStore.isBatteryUndecided(romId: config.romId) {
             logger.info("Battery of ROM \(config.romId) is still undecided, starting without pulling it")
+            recordPushRun(conflicts: 1)
         } else if await !tryNegotiatedPull() {
             await pullBattery()
         }
         await pullStates()
         await learnBatteryUpdatedAt()
+        guard !saveStore.isBatteryUndecided(romId: config.romId) else { return }
         recordSyncUseCase.execute(romId: config.romId, trigger: .automatic)
     }
 
@@ -189,6 +191,10 @@ final class CloudSaveSyncService {
             // winning candidate across every non-null, non-state slot of this
             // ROM is the one applied to the local battery; only `serverBatteryId`
             // learning above stays restricted to this device's own slot.
+            if let conflict = BatteryConflict(in: response.operations, romId: config.romId, saveStore: saveStore) {
+                await settle(conflict)
+                return true
+            }
             let downloadCandidates = response.operations.filter {
                 $0.action == .download && $0.romId == config.romId && $0.slot != nil
                     && $0.fileName?.hasSuffix(".state") != true
@@ -307,6 +313,39 @@ final class CloudSaveSyncService {
         }
     }
 
+    /// Takes the server's save when that loses nothing. Otherwise the local one
+    /// is played and held back until the player has chosen. `OfflineSaveGate`
+    /// asks before the start, so this is only left with what it could not see.
+    private func settle(_ conflict: BatteryConflict) async {
+        guard conflict.mayTakeServer, let newest = conflict.newest, let saveId = newest.saveId else {
+            holdBack(conflict)
+            return
+        }
+        let localIsBlank = BatteryLocalBattery.isBlankOrMissing(in: saveStore, romId: config.romId)
+        do {
+            let result = try await batteryDownloadChain.apply(
+                romId: config.romId, saveId: saveId, deviceId: await syncDevice.deviceId(),
+                serverUpdatedAt: newest.serverUpdatedAt, platformSlug: config.platformSlug
+            ) { BatteryDownloadDecision.mayReplaceLocal(downloaded: $0, localIsBlank: localIsBlank) }
+            // The core's file can carry a newer date than the server's save.
+            if result.wrote { try saveStore.markBatteryChosen(romId: config.romId) }
+            logger.info("Conflict settled: \(result.wrote ? "took the server's save" : "server save is blank, kept the local one")")
+        } catch {
+            logger.error("Conflict could not be settled (id=\(saveId)): \(error.localizedDescription)")
+            holdBack(conflict)
+        }
+    }
+
+    private func holdBack(_ conflict: BatteryConflict) {
+        logger.warning("Battery conflict left to the player (\(conflict.reason ?? "-"))")
+        do {
+            try saveStore.setBatteryUndecided(romId: config.romId, true)
+        } catch {
+            logger.error("Battery conflict could not be marked: \(error.localizedDescription)")
+        }
+        recordPushRun(conflicts: 1)
+    }
+
     private func pullBattery() async {
         do {
             let saves = try await listSavesUseCase.execute(romId: config.romId)
@@ -375,6 +414,7 @@ final class CloudSaveSyncService {
         }
         guard !saveStore.isBatteryUndecided(romId: config.romId) else {
             logger.info("Battery push skipped: the player still has to decide which save to keep")
+            recordPushRun(conflicts: 1)
             return
         }
         guard let deviceId = await syncDevice.deviceId() else {
@@ -397,6 +437,11 @@ final class CloudSaveSyncService {
             logger.info("Battery push: negotiate named no verdict for this ROM")
             return
         }
+        if let conflict = BatteryConflict(in: response.operations, romId: config.romId, saveStore: saveStore),
+           !conflict.mayTakeServer {
+            holdBack(conflict)
+            return
+        }
         await applyBatteryPush(operation, data: data, deviceId: deviceId)
     }
 
@@ -409,8 +454,7 @@ final class CloudSaveSyncService {
         case .upload:
             await uploadBattery(data: data, deviceId: deviceId, serverId: operation.saveId)
         case .conflict:
-            // A user-facing force option is a later step; for now the row is
-            // left alone rather than risking an overwrite of someone else's save.
+            // Nothing new here, the next start takes the server's save.
             logger.warning("Battery push skipped: negotiate reported a conflict (\(operation.reason ?? "-"))")
             recordPushRun(conflicts: 1)
         case .download:

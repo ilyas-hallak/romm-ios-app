@@ -245,6 +245,27 @@ struct SaveSyncRunnerTests {
         )
     }
 
+    /// The save can have changed since the plan was made.
+    @Test(arguments: [true, false])
+    func aSettledConflictReplacesOnlyASyncedSave(isStillSynced: Bool) async throws {
+        let store = makeStore(), local = Data([0x01]), server = Data([0x02])
+        try store.writeBattery(romId: 1, data: local)
+        if isStillSynced { try store.confirmBattery(romId: 1, contentHash: SaveContentHash.of(local)) }
+        let fakes = Fakes()
+        fakes.downloadSave.dataForId[5] = server
+        var settled = downloadOp(romId: 1, serverUpdatedAt: Date(timeIntervalSinceNow: -3_600), saveId: 5)
+        settled.replacesSyncedSave = true
+
+        let report = await makeRunner(store: store, fakes: fakes).run(
+            preview: SyncPreview(deviceId: "d1", reportedSaveCount: 1, operations: [settled]), externalScans: [:], stateRomIds: []
+        )
+
+        #expect(try store.readBattery(romId: 1) == (isStillSynced ? server : local))
+        #expect(report.downloaded == (isStillSynced ? 1 : 0))
+        #expect(report.skippedConflicts == (isStillSynced ? 0 : 1))
+        #expect(try store.listBatteryBackups(romId: 1).count == (isStillSynced ? 1 : 0))
+    }
+
     /// The plan can be older than the offline session (#185).
     @Test func anUndecidedBatteryIsLeftAlone() async throws {
         let store = makeStore()

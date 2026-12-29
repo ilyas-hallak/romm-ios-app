@@ -3,8 +3,8 @@ import Observation
 import SwiftUI
 
 /// Asks the player what has to be settled before a game starts: whether to play
-/// a web player game on this device while the server is gone, and afterwards
-/// which of the two saves to keep.
+/// a web player game on this device while the server is gone, and which save to
+/// keep when this device and the server have different ones.
 @Observable
 @MainActor
 final class OfflineSaveGate {
@@ -21,21 +21,50 @@ final class OfflineSaveGate {
         }
     }
 
+    private struct OpenConflict {
+        /// `nil` stands for the newest save the server has.
+        let saveId: Int?
+    }
+
+    typealias MakeConflict = (_ romId: Int, _ saveId: Int?, _ onResolved: @escaping () async -> Void) -> BatteryConflictViewModel
+
     var offlineQuestion: OfflineQuestion?
     var conflict: BatteryConflictViewModel?
 
     private let saveStore: PSaveStore
     private let serverData: PServerDataScope
+    private let syncSettings: PCloudSaveSyncSettings
+    private let previewSync: (_ romId: Int) async throws -> SyncPreview
     private let isServerReachable: () async -> Bool
-    private let makeConflict: (_ romId: Int, _ onResolved: @escaping () async -> Void) -> BatteryConflictViewModel
+    private let makeConflict: MakeConflict
     private var answer: CheckedContinuation<Bool, Never>?
     private var maySheetStart = false
 
-    init(factory: PDependencyFactory) {
-        saveStore = factory.saveStore
-        serverData = factory.serverData
-        isServerReachable = { [apiClient = factory.apiClient] in await apiClient.isServerReachable() }
-        makeConflict = { factory.makeBatteryConflictViewModel(romId: $0, saveId: nil, onResolved: $1) }
+    init(
+        saveStore: PSaveStore,
+        serverData: PServerDataScope,
+        syncSettings: PCloudSaveSyncSettings,
+        previewSync: @escaping (_ romId: Int) async throws -> SyncPreview,
+        isServerReachable: @escaping () async -> Bool,
+        makeConflict: @escaping MakeConflict
+    ) {
+        self.saveStore = saveStore
+        self.serverData = serverData
+        self.syncSettings = syncSettings
+        self.previewSync = previewSync
+        self.isServerReachable = isServerReachable
+        self.makeConflict = makeConflict
+    }
+
+    convenience init(factory: PDependencyFactory) {
+        self.init(
+            saveStore: factory.saveStore,
+            serverData: factory.serverData,
+            syncSettings: CloudSaveSyncSettings.shared,
+            previewSync: { try await factory.makeSyncPreviewUseCase().execute(romIds: [$0]) },
+            isServerReachable: { [apiClient = factory.apiClient] in await apiClient.isServerReachable() },
+            makeConflict: { factory.makeBatteryConflictViewModel(romId: $0, saveId: $1, onResolved: $2) }
+        )
     }
 
     /// False when the player backed out.
@@ -50,18 +79,36 @@ final class OfflineSaveGate {
             return true
         }
         #endif
-        guard saveStore.isBatteryUndecided(romId: romId), serverData.canSync(romId: romId),
-              await isServerReachable() else { return true }
+        guard let open = await openConflict(decision, romId: romId) else { return true }
         maySheetStart = false
-        conflict = makeConflict(romId) { [weak self] in self?.maySheetStart = true }
+        conflict = makeConflict(romId, open.saveId) { [weak self] in self?.maySheetStart = true }
         return await waitForAnswer()
     }
 
     func answerOffline(_ playsOffline: Bool) { finish(playsOffline) }
 
+    /// Only a game on this device plays on with the local save, the web player
+    /// has the server's.
+    private func openConflict(_ decision: LaunchDecision, romId: Int) async -> OpenConflict? {
+        let isUndecided = saveStore.isBatteryUndecided(romId: romId)
+        guard isUndecided || (decision.runsOnThisDevice && syncSettings.isEnabled),
+              serverData.canSync(romId: romId), await isServerReachable() else { return nil }
+        if isUndecided { return OpenConflict(saveId: nil) }
+        // A server that cannot tell leaves it to the sync at the start.
+        guard let preview = try? await previewSync(romId) else { return nil }
+        return preview.conflicts.first.map { OpenConflict(saveId: $0.saveId) }
+    }
+
     func decideLater() {
+        guard let conflict else { return }
+        do {
+            try saveStore.setBatteryUndecided(romId: conflict.romId, true)
+        } catch {
+            conflict.errorMessage = error.localizedDescription
+            return
+        }
         maySheetStart = true
-        conflict = nil
+        self.conflict = nil
     }
 
     func conflictSheetClosed() { finish(maySheetStart) }

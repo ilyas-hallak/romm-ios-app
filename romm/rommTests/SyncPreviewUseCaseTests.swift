@@ -121,6 +121,26 @@ struct SyncPreviewUseCaseTests {
         return try! JSONDecoder().decode(SyncOperationSchema.self, from: data)
     }
 
+    /// "Sync Now" follows the same rule as a game start.
+    @Test(arguments: [true, false])
+    func aConflictOverASyncedSaveIsADownload(isSynced: Bool) async throws {
+        let store = makeStore(), local = Data([1])
+        try store.writeBattery(romId: 1, data: local)
+        if isSynced { try store.confirmBattery(romId: 1, contentHash: SaveContentHash.of(local)) }
+        let client = FakeNegotiateClient()
+        client.operations = [
+            operation(.conflict, reason: "Both sides changed since last sync", saveId: 4,
+                      serverUpdatedAt: Date(timeIntervalSince1970: 100)),
+            operation(.download, fileName: "auto.srm", slot: "autosave", saveId: 5, serverUpdatedAt: .distantFuture)
+        ]
+
+        let preview = try await makeUseCase(store: store, client: client).execute(romIds: [1])
+
+        #expect(preview.operations.map(\.direction) == [isSynced ? .download : .conflict])
+        #expect(preview.operations.map(\.replacesSyncedSave) == [isSynced])
+        #expect(preview.operations.map(\.saveId) == [5])
+    }
+
     @Test(arguments: [SyncAction.upload, .download, .noOp, .conflict])
     func anUndecidedBatteryIsAConflictWhateverTheServerPlans(action: SyncAction) async throws {
         let store = makeStore()
