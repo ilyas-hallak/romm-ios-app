@@ -245,6 +245,27 @@ struct SaveSyncRunnerTests {
         )
     }
 
+    /// The plan can be older than the offline session (#185).
+    @Test func anUndecidedBatteryIsLeftAlone() async throws {
+        let store = makeStore()
+        for romId in [1, 2] {
+            try store.writeBattery(romId: romId, data: Data([0x01]))
+            try store.setBatteryUndecided(romId: romId, true)
+        }
+        try store.setBatteryModifiedAt(romId: 2, date: .distantPast)
+        let fakes = Fakes()
+        fakes.downloadSave.dataForId[5] = Data([0x02])
+        let preview = SyncPreview(deviceId: "device-1", reportedSaveCount: 2, operations: [
+            uploadOp(romId: 1, serverUpdatedAt: nil), downloadOp(romId: 2, serverUpdatedAt: Date(), saveId: 5)
+        ])
+
+        let report = await makeRunner(store: store, fakes: fakes).run(preview: preview, externalScans: [:], stateRomIds: [])
+
+        #expect(report.uploaded == 0 && report.downloaded == 0)
+        #expect(fakes.uploadSave.calls.isEmpty)
+        #expect(try store.readBattery(romId: 2) == Data([0x01]))
+    }
+
     // MARK: - Signing in elsewhere during a run (#227)
 
     /// Ids of the first server mean other games on the second one, so nothing

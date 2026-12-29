@@ -50,7 +50,8 @@ struct LaunchEmulatorUseCaseTests {
             checkEmulatorSupport: StubCheckSupport(),
             enginePreference: StubPreference(.web),
             platformSupport: StubSupport(),
-            apiClient: StubRommAPIClient()
+            apiClient: StubRommAPIClient(),
+            localROMRepository: DownloadedROMs(ids: [])
         )
         let result = await useCase.execute(rom: makeRom())
         if case .failure(.noServerConfigured) = result {} else { Issue.record("expected .noServerConfigured") }
@@ -63,7 +64,8 @@ struct LaunchEmulatorUseCaseTests {
             checkEmulatorSupport: StubCheckSupport(),
             enginePreference: StubPreference(.web),
             platformSupport: support,
-            apiClient: StubRommAPIClient()
+            apiClient: StubRommAPIClient(),
+            localROMRepository: DownloadedROMs(ids: [])
         )
         let result = await useCase.execute(rom: makeRom())
         if case .success(let decision) = result, case .web = decision {} else {
@@ -78,7 +80,8 @@ struct LaunchEmulatorUseCaseTests {
             checkEmulatorSupport: StubCheckSupport(),
             enginePreference: StubPreference(.native),
             platformSupport: support,
-            apiClient: StubRommAPIClient()
+            apiClient: StubRommAPIClient(),
+            localROMRepository: DownloadedROMs(ids: [])
         )
         let result = await useCase.execute(rom: makeRom(slug: "gba"))
         if case .success(let decision) = result,
@@ -96,7 +99,8 @@ struct LaunchEmulatorUseCaseTests {
             checkEmulatorSupport: StubCheckSupport(),
             enginePreference: StubPreference(.native),
             platformSupport: support,
-            apiClient: StubRommAPIClient()
+            apiClient: StubRommAPIClient(),
+            localROMRepository: DownloadedROMs(ids: [])
         )
         let result = await useCase.execute(rom: makeRom(slug: "psx"))
         if case .success(let decision) = result, case .web = decision {} else {
@@ -118,7 +122,31 @@ struct LaunchEmulatorUseCaseTests {
         if case .success(.native) = result {} else { Issue.record("expected .native decision") }
     }
 
-    private func makeOfflineUseCase(preference: StubPreference) -> LaunchEmulatorUseCase {
+    /// Only systems whose saves were checked in both directions, see
+    /// `PlatformSlugToGameType.mapForOfflinePlay`.
+    @Test(arguments: [("gb", DeltaGameType.gbc), ("gbc", .gbc), ("gba", .gba), ("nes", .nes), ("famicom", .nes), ("snes", .snes)])
+    func aDownloadedWebGameRunsOnThisDeviceWithoutTheServer(slug: String, gameType: DeltaGameType) async {
+        let preference = StubPreference(.web)
+        let rom = makeRom(slug: slug)
+        let result = await makeOfflineUseCase(preference: preference, downloaded: [rom.id]).execute(rom: rom)
+
+        guard case .success(let decision) = result, case .offline(_, gameType) = decision else {
+            Issue.record("expected .offline, got \(result)")
+            return
+        }
+        #expect(!decision.supportsSaveStates)
+        #expect(preference.current == .web)
+    }
+
+    @Test(arguments: ["nds", "n64", "psx", "genesis", "fds", "sgb", "saturn"])
+    func otherSystemsStillNeedTheServer(slug: String) async {
+        let rom = makeRom(slug: slug)
+        let result = await makeOfflineUseCase(preference: StubPreference(.web), downloaded: [rom.id]).execute(rom: rom)
+
+        if case .failure(.serverUnreachable) = result {} else { Issue.record("expected .serverUnreachable, got \(result)") }
+    }
+
+    private func makeOfflineUseCase(preference: StubPreference, downloaded: [Int] = []) -> LaunchEmulatorUseCase {
         let support = StubSupport(); support.engines = [.web, .native]
         let client = StubRommAPIClient()
         client.isReachable = false
@@ -127,7 +155,27 @@ struct LaunchEmulatorUseCaseTests {
             checkEmulatorSupport: StubCheckSupport(),
             enginePreference: preference,
             platformSupport: support,
-            apiClient: client
+            apiClient: client,
+            localROMRepository: DownloadedROMs(ids: downloaded)
         )
     }
+}
+
+private struct DownloadedROMs: PLocalROMRepository {
+    let ids: [Int]
+    let romsBaseURL = FileManager.default.temporaryDirectory
+
+    func getDownloadedROM(byId id: Int) throws -> DownloadedROM? {
+        guard ids.contains(id) else { return nil }
+        return DownloadedROM(
+            id: id, name: "Game", platformName: "gba", platformSlug: "gba", downloadedAt: Date(), totalSizeBytes: 1,
+            localDirectory: "gba/Game", files: [], urlCover: nil
+        )
+    }
+    func getAllDownloadedROMs() throws -> [DownloadedROM] { [] }
+    func getDownloadedROMsByPlatform() throws -> [String: [DownloadedROM]] { [:] }
+    func saveDownloadedROM(_ rom: DownloadedROM) throws {}
+    func deleteDownloadedROM(_ rom: DownloadedROM) throws {}
+    func getDownloadedROMsCount() throws -> Int { ids.count }
+    func getTotalDownloadedSize() throws -> Int64 { 0 }
 }

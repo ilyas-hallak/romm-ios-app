@@ -233,6 +233,8 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     private let saveStates: PEmulatorSaveStatesUseCase
     private let romId: Int
     private let cloudSync: CloudSaveSyncService?
+    private let offlinePlay: POfflinePlayUseCase?
+    var offersSaveStates: Bool { offlinePlay == nil }
     private let logger = Logger.ui
     let screenPositionPreference: PEmulatorScreenPositionPreference
     private let faceButtonPreference: PGamepadFaceButtonPreference?
@@ -293,12 +295,13 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         viewController.emulatorCore
     }
 
-    init(gameURL: URL, gameType: GameType, romId: Int, saveStates: PEmulatorSaveStatesUseCase, screenPositionPreference: PEmulatorScreenPositionPreference, controllerSkinURL: URL? = nil, faceButtonPreference: PGamepadFaceButtonPreference? = nil, menuShortcutPreference: PEmulatorMenuShortcutPreference? = nil, cloudSync: CloudSaveSyncService? = nil) {
+    init(gameURL: URL, gameType: GameType, romId: Int, saveStates: PEmulatorSaveStatesUseCase, screenPositionPreference: PEmulatorScreenPositionPreference, controllerSkinURL: URL? = nil, faceButtonPreference: PGamepadFaceButtonPreference? = nil, menuShortcutPreference: PEmulatorMenuShortcutPreference? = nil, cloudSync: CloudSaveSyncService? = nil, offlinePlay: POfflinePlayUseCase? = nil) {
         self.gameURL = gameURL
         self.gameType = gameType
         self.romId = romId
         self.saveStates = saveStates
         self.cloudSync = cloudSync
+        self.offlinePlay = offlinePlay
         self.screenPositionPreference = screenPositionPreference
         self.faceButtonPreference = faceButtonPreference
         self.menuInput = NativeMenuInput(
@@ -467,8 +470,8 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
             viewController.pauseEmulation()
             core.stop()
         }, then: {
-            guard pushesBattery else { return }
-            self.pushBatteryAfterStop()
+            if pushesBattery { self.pushBatteryAfterStop() }
+            self.offlinePlay?.end(romId: self.romId)
         })
     }
 
@@ -861,6 +864,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     private func loadBatteryIfAvailable() {
         guard case .adoptedCoreFile(let data) = batteryFile.stage(adapt: adaptBatteryForCore) else { return }
         logger.info("Kept the core's newer battery save over the stored one")
+        offlinePlay?.recordProgress(romId: romId)
         cloudSync?.pushBattery(data: data)
     }
 
@@ -907,6 +911,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     /// earlier, offline for example, gets retried.
     private func pushBatteryAfterStop() {
         guard let battery = batteryFile.collect() else { return }
+        offlinePlay?.recordProgress(romId: romId)
         cloudSync?.pushBattery(data: battery.data)
     }
 
@@ -916,6 +921,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         guard let core = emulatorCore, core.state != .stopped else { return }
         core.save()
         guard let battery = batteryFile.collect(), battery.isNew else { return }
+        offlinePlay?.recordProgress(romId: romId)
         cloudSync?.pushBattery(data: battery.data)
     }
 }

@@ -50,6 +50,7 @@ final class SyncSaveViewModel {
     private let syncDevice: PSyncDeviceRepository
     private let recordSyncUseCase: PRecordSyncUseCase
     private let getLastSyncUseCase: PGetLastSyncUseCase
+    private let restoreBackupUseCase: PRestoreBatteryBackupUseCase
 
     init(
         rom: DownloadedROM,
@@ -61,7 +62,8 @@ final class SyncSaveViewModel {
         saveStore: PSaveStore,
         syncDevice: PSyncDeviceRepository,
         recordSyncUseCase: PRecordSyncUseCase,
-        getLastSyncUseCase: PGetLastSyncUseCase
+        getLastSyncUseCase: PGetLastSyncUseCase,
+        restoreBackupUseCase: PRestoreBatteryBackupUseCase
     ) {
         self.rom = rom
         self.previewUseCase = previewUseCase
@@ -73,6 +75,7 @@ final class SyncSaveViewModel {
         self.syncDevice = syncDevice
         self.recordSyncUseCase = recordSyncUseCase
         self.getLastSyncUseCase = getLastSyncUseCase
+        self.restoreBackupUseCase = restoreBackupUseCase
     }
 
     var preview: SyncPreview? {
@@ -112,7 +115,27 @@ final class SyncSaveViewModel {
     /// `.conflict`, so the UI can open the resolution sheet for it.
     var conflictSaveId: Int? {
         guard batteryStatus == .conflict else { return nil }
-        return preview?.operations.first?.saveId
+        return preview?.conflicts.first?.saveId
+    }
+
+    var conflictReason: String? { preview?.conflicts.first?.reason }
+
+    // MARK: - Backups
+
+    private(set) var backups: [BatteryBackup] = []
+
+    func loadBackups() {
+        backups = (try? saveStore.listBatteryBackups(romId: rom.id)) ?? []
+    }
+
+    func restore(_ backup: BatteryBackup) async {
+        do {
+            try restoreBackupUseCase.execute(romId: rom.id, backup: backup)
+        } catch {
+            errorMessage = String(localized: "Could not restore the backup: \(error.localizedDescription)")
+            return
+        }
+        await load()
     }
 
     // MARK: - Load
@@ -120,6 +143,7 @@ final class SyncSaveViewModel {
     func load() async {
         state = .loading
         errorMessage = nil
+        loadBackups()
         _ = await negotiate()
         if case .failed(.notAssigned) = state { return }
         statesStatus = await stateSyncCoordinator.statusSummary(romId: rom.id)

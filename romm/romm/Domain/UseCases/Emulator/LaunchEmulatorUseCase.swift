@@ -11,6 +11,8 @@ enum LaunchDecision: Identifiable {
     case web(rom: Rom)
     #if !APP_STORE
     case native(rom: Rom, gameType: DeltaGameType)
+    /// A web player game that runs on this device because the server is gone.
+    case offline(rom: Rom, gameType: DeltaGameType)
     case libretro(rom: Rom, core: LibretroCore)
     #endif
 
@@ -19,18 +21,21 @@ enum LaunchDecision: Identifiable {
         case .web(let rom): return "web-\(rom.id)"
         #if !APP_STORE
         case .native(let rom, _): return "native-\(rom.id)"
+        case .offline(let rom, _): return "offline-\(rom.id)"
         case .libretro(let rom, _): return "libretro-\(rom.id)"
         #endif
         }
     }
 
     /// EmulatorJS runs on the server, out of the app's reach, so a ROM booting
-    /// there can neither be resumed nor snapshotted.
+    /// there can neither be resumed nor snapshotted. Offline play leaves them
+    /// out, since the web player could not load a state made here.
     var supportsSaveStates: Bool {
         switch self {
         case .web: return false
         #if !APP_STORE
         case .native, .libretro: return true
+        case .offline: return false
         #endif
         }
     }
@@ -75,6 +80,7 @@ final class LaunchEmulatorUseCase: PLaunchEmulatorUseCase {
     private let enginePreference: PEmulatorEnginePreference
     private let platformSupport: PPlatformEngineSupport
     private let apiClient: PRommAPIClient
+    private let localROMRepository: PLocalROMRepository
     private let logger = Logger.emulator
 
     init(
@@ -82,25 +88,40 @@ final class LaunchEmulatorUseCase: PLaunchEmulatorUseCase {
         checkEmulatorSupport: PCheckEmulatorSupportUseCase,
         enginePreference: PEmulatorEnginePreference,
         platformSupport: PPlatformEngineSupport,
-        apiClient: PRommAPIClient
+        apiClient: PRommAPIClient,
+        localROMRepository: PLocalROMRepository
     ) {
         self.tokenProvider = tokenProvider
         self.checkEmulatorSupport = checkEmulatorSupport
         self.enginePreference = enginePreference
         self.platformSupport = platformSupport
         self.apiClient = apiClient
+        self.localROMRepository = localROMRepository
     }
 
-    /// Does not fall back to a native core when the server is gone: progress
-    /// made there would compete with a newer save from the web player.
+    /// Falls back to a native core when the server is gone, but only where the
+    /// save works in both. The setting stays as it is.
     func execute(rom: Rom) async -> EmulatorLaunchResult {
         let result = chooseEngine(for: rom)
         if case .success(.web) = result, await !apiClient.isServerReachable() {
+            #if !APP_STORE
+            if let gameType = offlineGameType(for: rom) {
+                logger.info("[LaunchEmulator] server does not answer, playing on this device")
+                return .success(.offline(rom: rom, gameType: gameType))
+            }
+            #endif
             logger.warning("[LaunchEmulator] FAIL: web player needs the server, which does not answer")
             return .failure(.serverUnreachable)
         }
         return result
     }
+
+    #if !APP_STORE
+    private func offlineGameType(for rom: Rom) -> DeltaGameType? {
+        guard (try? localROMRepository.getDownloadedROM(byId: rom.id)) != nil else { return nil }
+        return rom.platformSlug.flatMap(PlatformSlugToGameType.mapForOfflinePlay)
+    }
+    #endif
 
     private func chooseEngine(for rom: Rom) -> EmulatorLaunchResult {
         logger.info("[LaunchEmulator] execute called for rom id=\(rom.id) name=\(rom.name) "

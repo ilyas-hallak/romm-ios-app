@@ -293,6 +293,7 @@ struct RomDetailView: View {
                 viewModel.refreshDownloadState(romId: selectedRom.id)
                 viewModel.refreshPlayTarget()
             }
+            .offlineSaveGate(viewModel.offlineSaveGate, romName: selectedRom.name)
             .toast(
                 isPresented: $viewModel.showAddedToast,
                 message: "Added to downloads",

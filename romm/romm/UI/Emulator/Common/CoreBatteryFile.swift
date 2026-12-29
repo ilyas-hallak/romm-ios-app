@@ -33,7 +33,10 @@ struct CoreBatteryFile {
         let forCore = adapt(stored)
         let coreData = try? Data(contentsOf: url)
         if coreData == forCore { return .staged }
-        if let coreData, isCoreFileNewer {
+        if let coreData, isCoreFileNewer, wasDecidedAgainst {
+            // Never collected, so the choice has not set this one aside yet.
+            guard (try? saveStates.backupBattery(romId: romId, data: coreData)) != nil else { return .staged }
+        } else if let coreData, isCoreFileNewer {
             try? saveStates.writeBattery(romId: romId, data: coreData)
             return .adoptedCoreFile(coreData)
         }
@@ -53,10 +56,20 @@ struct CoreBatteryFile {
         return Collected(data: data, isNew: isNew)
     }
 
+    /// The player chose the server's save after the core wrote this one.
+    private var wasDecidedAgainst: Bool {
+        guard let chosenAt = saveStates.batteryChosenAt(romId: romId), let coreDate else { return false }
+        return coreDate <= chosenAt
+    }
+
+    private var coreDate: Date? {
+        // Not `resourceValues`, a URL keeps those from an earlier call.
+        try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+    }
+
     /// An unknown timestamp on either side keeps the store in charge, as it
     /// always was.
     private var isCoreFileNewer: Bool {
-        let coreDate = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         guard let coreDate, let storeDate = saveStates.batteryModifiedAt(romId: romId) else { return false }
         return coreDate > storeDate
     }

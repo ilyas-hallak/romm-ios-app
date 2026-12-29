@@ -261,6 +261,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
     /// the existing row handed back, see the sync API spec), so this never
     /// checks content hashes before uploading.
     private func runBatteryUpload(_ op: SyncPreviewOperation, deviceId: String, sessionId: String?) async -> StepOutcome {
+        guard !saveStore.isBatteryUndecided(romId: op.romId) else { return .skipped }
         guard let data = try? saveStore.readBattery(romId: op.romId), !data.isEmpty,
               !BatterySaveBlank.isBlank(data) else {
             return .skipped
@@ -313,6 +314,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
     /// server save: two saves of the same ROM can share a name, and the id
     /// is the only thing that unambiguously names one row.
     private func runBatteryDownload(_ op: SyncPreviewOperation, deviceId: String) async -> StepOutcome {
+        guard !saveStore.isBatteryUndecided(romId: op.romId) else { return .skipped }
         guard let saveId = op.saveId else {
             return .skipped
         }

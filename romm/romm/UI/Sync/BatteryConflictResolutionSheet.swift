@@ -6,6 +6,8 @@ import SwiftUI
 struct BatteryConflictResolutionSheet: View {
     @State var viewModel: BatteryConflictViewModel
     let romName: String
+    /// Set when a game is about to start: starts it with nothing decided.
+    var onDecideLater: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
 
@@ -17,10 +19,18 @@ struct BatteryConflictResolutionSheet: View {
                     loadingSection
                 case .failed(let message):
                     failureSection(message)
+                    if onDecideLater != nil { Section { decideLaterButton } }
                 case .ready(let local, let server):
                     sideSection(title: String(localized: "This Device"), icon: "iphone", side: local)
-                    sideSection(title: String(localized: "Server"), icon: "cloud", side: server)
-                    actionsSection
+                    if let server {
+                        sideSection(title: String(localized: "Server"), icon: "cloud", side: server)
+                    } else {
+                        Section("Server") {
+                            Text("No save on the server yet")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    actionsSection(hasServerSave: server != nil)
                 }
             }
             .navigationTitle(romName)
@@ -95,7 +105,7 @@ struct BatteryConflictResolutionSheet: View {
         }
     }
 
-    private var actionsSection: some View {
+    private func actionsSection(hasServerSave: Bool) -> some View {
         Section {
             Button {
                 Task {
@@ -103,22 +113,42 @@ struct BatteryConflictResolutionSheet: View {
                     dismissIfResolved()
                 }
             } label: {
-                resolveLabel("Keep This Device")
+                resolveLabel(hasServerSave ? "Keep This Device" : "Upload to Server")
             }
             .disabled(viewModel.isResolving)
 
-            Button {
-                Task {
-                    await viewModel.keepServer()
-                    dismissIfResolved()
+            if hasServerSave {
+                Button {
+                    Task {
+                        await viewModel.keepServer()
+                        dismissIfResolved()
+                    }
+                } label: {
+                    resolveLabel("Keep Server")
                 }
-            } label: {
-                resolveLabel("Keep Server")
+                .disabled(viewModel.isResolving)
             }
-            .disabled(viewModel.isResolving)
+
+            decideLaterButton
         } footer: {
-            Text("The version you don't keep is backed up on this device first, so nothing is lost.")
+            if hasServerSave {
+                Text("The version you don't keep is backed up on this device first, so nothing is lost.")
+            }
         }
+    }
+
+    @ViewBuilder
+    private var decideLaterButton: some View {
+        if let onDecideLater {
+            Button(action: onDecideLater) { centeredLabel("Decide Later and Play") }
+                .disabled(viewModel.isResolving)
+        }
+    }
+
+    private func centeredLabel(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .frame(maxWidth: .infinity)
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
 
     private func resolveLabel(_ title: LocalizedStringKey) -> some View {
@@ -130,6 +160,7 @@ struct BatteryConflictResolutionSheet: View {
             Text(title)
             Spacer()
         }
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
 
     private func dismissIfResolved() {

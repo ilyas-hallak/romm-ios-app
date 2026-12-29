@@ -161,6 +161,10 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
         let byRomId = Dictionary(grouping: eligible, by: { $0.romId! })
 
         return byRomId.flatMap { romId, opsForRom -> [SyncPreviewOperation] in
+            if saveStore.isBatteryUndecided(romId: romId) {
+                return [undecidedOperation(romId: romId, in: opsForRom)]
+            }
+
             let download = qualifyingDownload(romId: romId, in: opsForRom)
 
             // A download that qualifies above is, by definition, newer than
@@ -177,6 +181,23 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
                 .filter { $0.slot == nil || $0.slot == SaveSlot.battery }
                 .compactMap(Self.previewOperation)
         }
+    }
+
+    /// Whatever the server planned, the player decides about this one.
+    private func undecidedOperation(romId: Int, in opsForRom: [SyncOperationSchema]) -> SyncPreviewOperation {
+        let newest = opsForRom.filter { $0.saveId != nil }
+            .max { ($0.serverUpdatedAt ?? .distantPast) < ($1.serverUpdatedAt ?? .distantPast) }
+        return SyncPreviewOperation(
+            romId: romId,
+            direction: .conflict,
+            serverFileName: newest?.fileName,
+            slot: newest?.slot,
+            emulator: newest?.emulator,
+            reason: String(localized: "This device's save was changed without the server. Choose which one to keep."),
+            serverUpdatedAt: newest?.serverUpdatedAt,
+            saveId: newest?.saveId,
+            serverContentHash: newest?.serverContentHash
+        )
     }
 
     /// The newest download candidate for this ROM that would actually be

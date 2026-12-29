@@ -514,9 +514,11 @@ class MockDependencyFactory: PDependencyFactory {
             checkEmulatorSupport: makeCheckEmulatorSupportUseCase(),
             enginePreference: enginePreference,
             platformSupport: makePlatformEngineSupport(),
-            apiClient: apiClient
+            apiClient: apiClient,
+            localROMRepository: localROMRepository
         )
     }
+    func makeOfflinePlayUseCase() -> POfflinePlayUseCase { OfflinePlayUseCase(saveStore: saveStore) }
 
     let serverData: PServerDataRepository = ServerDataRepository(
         fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json"),
@@ -693,7 +695,8 @@ class MockDependencyFactory: PDependencyFactory {
             saveStore: saveStore,
             syncDevice: syncDeviceRepository,
             recordSyncUseCase: makeRecordSyncUseCase(),
-            getLastSyncUseCase: makeGetLastSyncUseCase()
+            getLastSyncUseCase: makeGetLastSyncUseCase(),
+            restoreBackupUseCase: RestoreBatteryBackupUseCase(saveStore: saveStore)
         )
     }
 
@@ -708,7 +711,7 @@ class MockDependencyFactory: PDependencyFactory {
         )
     }
 
-    @MainActor func makeBatteryConflictViewModel(romId: Int, saveId: Int, onResolved: @escaping () async -> Void) -> BatteryConflictViewModel {
+    @MainActor func makeBatteryConflictViewModel(romId: Int, saveId: Int?, onResolved: @escaping () async -> Void) -> BatteryConflictViewModel {
         BatteryConflictViewModel(
             romId: romId,
             saveId: saveId,

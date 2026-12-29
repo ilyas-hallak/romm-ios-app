@@ -45,6 +45,8 @@ struct PlatformROMsListView: View {
     /// uses, so Play lands in the app the user picked from here as well.
     @State private var externalPlay: ExternalPlayCoordinator
     @State private var launchError: String?
+    @State private var offlineSaveGate: OfflineSaveGate
+    @State private var launchingRomName = ""
     private let factory: PDependencyFactory
     private let launchUseCase: PLaunchEmulatorUseCase
     private let updateLastPlayedUseCase: PUpdateLastPlayedUseCase
@@ -57,6 +59,7 @@ struct PlatformROMsListView: View {
         self.onDelete = onDelete
         self.factory = factory
         self.launchUseCase = factory.makeLaunchEmulatorUseCase()
+        self._offlineSaveGate = State(initialValue: OfflineSaveGate(factory: factory))
         self.updateLastPlayedUseCase = factory.makeUpdateLastPlayedUseCase()
         self.recordLocalLastPlayedUseCase = factory.makeRecordLocalLastPlayedUseCase()
         self.saveStore = factory.saveStore
@@ -179,6 +182,7 @@ struct PlatformROMsListView: View {
         // would still route to the previous target.
         .onAppear { externalPlay.refreshPlayTarget() }
         .externalPlayHandoff(externalPlay)
+        .offlineSaveGate(offlineSaveGate, romName: launchingRomName)
     }
 
     /// The sort applies across every platform, chosen here since this is
@@ -227,6 +231,12 @@ struct PlatformROMsListView: View {
         case .failure(let error):
             launchingRomId = nil
             launchError = error.localizedDescription
+            return
+        }
+
+        launchingRomName = rom.title(among: roms)
+        guard await offlineSaveGate.mayStart(decision, romId: rom.id) else {
+            launchingRomId = nil
             return
         }
 

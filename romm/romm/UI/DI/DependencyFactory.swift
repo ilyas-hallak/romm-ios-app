@@ -141,6 +141,7 @@ protocol PDependencyFactory {
     // Emulator Use Cases
     func makeCheckEmulatorSupportUseCase() -> PCheckEmulatorSupportUseCase
     func makeLaunchEmulatorUseCase() -> PLaunchEmulatorUseCase
+    func makeOfflinePlayUseCase() -> POfflinePlayUseCase
     func makeGetDownloadedROMUseCase() -> PGetDownloadedROMUseCase
     #if !APP_STORE
     func makeResolveROMFileUseCase() -> PResolveROMFileUseCase
@@ -203,7 +204,7 @@ protocol PDependencyFactory {
 
     // Battery conflict resolution
     @MainActor func makeBatteryConflictResolver() -> PBatteryConflictResolver
-    @MainActor func makeBatteryConflictViewModel(romId: Int, saveId: Int, onResolved: @escaping () async -> Void) -> BatteryConflictViewModel
+    @MainActor func makeBatteryConflictViewModel(romId: Int, saveId: Int?, onResolved: @escaping () async -> Void) -> BatteryConflictViewModel
 }
 
 class DefaultDependencyFactory: PDependencyFactory {
@@ -590,13 +591,16 @@ class DefaultDependencyFactory: PDependencyFactory {
         PlatformEngineSupport()
     }
 
+    func makeOfflinePlayUseCase() -> POfflinePlayUseCase { OfflinePlayUseCase(saveStore: saveStore) }
+
     func makeLaunchEmulatorUseCase() -> PLaunchEmulatorUseCase {
         LaunchEmulatorUseCase(
             tokenProvider: tokenProvider,
             checkEmulatorSupport: makeCheckEmulatorSupportUseCase(),
             enginePreference: enginePreference,
             platformSupport: makePlatformEngineSupport(),
-            apiClient: apiClient
+            apiClient: apiClient,
+            localROMRepository: localROMRepository
         )
     }
 
@@ -863,7 +867,8 @@ class DefaultDependencyFactory: PDependencyFactory {
             saveStore: saveStore,
             syncDevice: syncDeviceRepository,
             recordSyncUseCase: makeRecordSyncUseCase(),
-            getLastSyncUseCase: makeGetLastSyncUseCase()
+            getLastSyncUseCase: makeGetLastSyncUseCase(),
+            restoreBackupUseCase: RestoreBatteryBackupUseCase(saveStore: saveStore)
         )
     }
 
@@ -882,7 +887,7 @@ class DefaultDependencyFactory: PDependencyFactory {
         )
     }
 
-    @MainActor func makeBatteryConflictViewModel(romId: Int, saveId: Int, onResolved: @escaping () async -> Void) -> BatteryConflictViewModel {
+    @MainActor func makeBatteryConflictViewModel(romId: Int, saveId: Int?, onResolved: @escaping () async -> Void) -> BatteryConflictViewModel {
         BatteryConflictViewModel(
             romId: romId,
             saveId: saveId,

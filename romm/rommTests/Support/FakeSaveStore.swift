@@ -18,6 +18,13 @@ final class FakeSaveStore: PSaveStore, @unchecked Sendable {
     func confirmBattery(romId: Int, contentHash: String) throws {}
     func backupBattery(romId: Int, data: Data, origin: BatteryBackupOrigin) throws {}
 
+    func listBatteryBackups(romId: Int) throws -> [BatteryBackup] { [] }
+    func readBatteryBackup(romId: Int, fileName: String) throws -> Data { throw URLError(.fileDoesNotExist) }
+    func isBatteryUndecided(romId: Int) -> Bool { false }
+    func setBatteryUndecided(romId: Int, _ isUndecided: Bool) throws {}
+    func batteryChosenAt(romId: Int) -> Date? { nil }
+    func markBatteryChosen(romId: Int) throws {}
+
     func listStates(romId: Int) throws -> [SaveStateEntry] { [] }
     func readState(romId: Int, slot: Int) throws -> Data? { nil }
     func writeState(romId: Int, slot: Int, data: Data) throws {}

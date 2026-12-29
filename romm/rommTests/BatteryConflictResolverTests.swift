@@ -383,6 +383,12 @@ private final class FailingBackupSaveStore: PSaveStore {
 
     func confirmedBatteryHash(romId: Int) throws -> String? { try wrapping.confirmedBatteryHash(romId: romId) }
     func confirmBattery(romId: Int, contentHash: String) throws { try wrapping.confirmBattery(romId: romId, contentHash: contentHash) }
+    func listBatteryBackups(romId: Int) throws -> [BatteryBackup] { try wrapping.listBatteryBackups(romId: romId) }
+    func readBatteryBackup(romId: Int, fileName: String) throws -> Data { try wrapping.readBatteryBackup(romId: romId, fileName: fileName) }
+    func isBatteryUndecided(romId: Int) -> Bool { wrapping.isBatteryUndecided(romId: romId) }
+    func setBatteryUndecided(romId: Int, _ isUndecided: Bool) throws { try wrapping.setBatteryUndecided(romId: romId, isUndecided) }
+    func batteryChosenAt(romId: Int) -> Date? { wrapping.batteryChosenAt(romId: romId) }
+    func markBatteryChosen(romId: Int) throws { try wrapping.markBatteryChosen(romId: romId) }
     func listRomIds() throws -> [Int] { try wrapping.listRomIds() }
     func listStates(romId: Int) throws -> [SaveStateEntry] { try wrapping.listStates(romId: romId) }
     func readState(romId: Int, slot: Int) throws -> Data? { try wrapping.readState(romId: romId, slot: slot) }

@@ -12,4 +12,14 @@ enum PlatformSlugToGameType {
         if s == "nds" || s == "ds" || s == "dsi" || s.contains("nintendo ds") || s.contains("nintendo-ds") { return .ds }
         return nil
     }
+
+    /// Systems whose battery saves the web player's cores and ours can read
+    /// from each other, checked with the real cores in both directions. The
+    /// rest may start empty or corrupt a save: DS saves from here do not load
+    /// in the web player's DeSmuME, and disk system saves were not checked.
+    static func mapForOfflinePlay(_ slug: String) -> DeltaGameType? {
+        let slug = slug.lowercased()
+        guard ["gb", "gbc", "gba", "nes", "famicom", "snes"].contains(slug) else { return nil }
+        return map(slug)
+    }
 }

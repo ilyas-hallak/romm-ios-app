@@ -79,6 +79,34 @@ final class LocalSaveStoreRepository: PSaveStore {
         guard fileManager.fileExists(atPath: SaveStorePaths.batteryURL(root: rootDirectory, key: key).path) else { return }
         let url = SaveStorePaths.confirmedBatteryURL(root: rootDirectory, key: key)
         try Data(contentHash.utf8).write(to: url, options: .atomic)
+        // Both sides hold the same save now, nothing is left to decide.
+        if isBatteryOnServer(romId: romId) { try setBatteryUndecided(romId: romId, false) }
+    }
+
+    func isBatteryUndecided(romId: Int) -> Bool {
+        fileManager.fileExists(
+            atPath: SaveStorePaths.undecidedBatteryURL(root: rootDirectory, key: serverData.key(for: romId)).path
+        )
+    }
+
+    func setBatteryUndecided(romId: Int, _ isUndecided: Bool) throws {
+        try serverData.checkSignIn()
+        let url = SaveStorePaths.undecidedBatteryURL(root: rootDirectory, key: serverData.key(for: romId))
+        guard isUndecided else { return removeIfExists(url) }
+        try ensureDir(romId: romId)
+        try Data().write(to: url)
+    }
+
+    func batteryChosenAt(romId: Int) -> Date? {
+        let url = SaveStorePaths.chosenBatteryURL(root: rootDirectory, key: serverData.key(for: romId))
+        return try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    }
+
+    func markBatteryChosen(romId: Int) throws {
+        try serverData.checkSignIn()
+        try ensureDir(romId: romId)
+        let url = SaveStorePaths.chosenBatteryURL(root: rootDirectory, key: serverData.key(for: romId))
+        try Data().write(to: url, options: .atomic)
     }
 
     func backupBattery(romId: Int, data: Data, origin: BatteryBackupOrigin) throws {
@@ -88,6 +116,25 @@ final class LocalSaveStoreRepository: PSaveStore {
         let name = BatteryBackupNaming.fileName(at: Date(), origin: origin)
         try data.write(to: dir.appendingPathComponent(name), options: .atomic)
         try pruneBackups(romId: romId)
+    }
+
+    func listBatteryBackups(romId: Int) throws -> [BatteryBackup] {
+        let dir = SaveStorePaths.backupsDir(root: rootDirectory, key: serverData.key(for: romId))
+        guard fileManager.fileExists(atPath: dir.path) else { return [] }
+        return try fileManager.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey])
+            .compactMap { url in
+                BatteryBackupNaming.backup(
+                    fileName: url.lastPathComponent,
+                    sizeBytes: (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                )
+            }
+            .sorted { $0.date > $1.date }
+    }
+
+    func readBatteryBackup(romId: Int, fileName: String) throws -> Data {
+        try serverData.checkSignIn()
+        let dir = SaveStorePaths.backupsDir(root: rootDirectory, key: serverData.key(for: romId))
+        return try Data(contentsOf: dir.appendingPathComponent(fileName))
     }
 
     private func pruneBackups(romId: Int) throws {

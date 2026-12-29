@@ -40,6 +40,7 @@ class RomDetailViewModel {
     var canPlayEmulator: Bool = false
     var showingEmulatorFeatureHint: Bool = false
     var launchDecision: LaunchDecision? = nil
+    let offlineSaveGate: OfflineSaveGate
     var isLaunchingEmulator: Bool = false
 
     // Local download (playing happens in the Downloads tab)
@@ -112,6 +113,7 @@ class RomDetailViewModel {
         self.getCollectionsUseCase = factory.makeGetCollectionsUseCase()
         self.platformEngineSupport = factory.makePlatformEngineSupport()
         self.launchEmulatorUseCase = factory.makeLaunchEmulatorUseCase()
+        self.offlineSaveGate = OfflineSaveGate(factory: factory)
         self.updateLastPlayedUseCase = factory.makeUpdateLastPlayedUseCase()
         self.recordLocalLastPlayedUseCase = factory.makeRecordLocalLastPlayedUseCase()
         self.getDownloadedROMUseCase = factory.makeGetDownloadedROMUseCase()
@@ -457,6 +459,10 @@ class RomDetailViewModel {
 
         switch result {
         case .success(let decision):
+            guard await offlineSaveGate.mayStart(decision, romId: rom.id) else {
+                isLaunchingEmulator = false
+                return nil
+            }
             return decision
         case .failure(let error):
             logger.error("Failed to launch emulator: \(error.localizedDescription)")

@@ -15,13 +15,14 @@ struct NativeEmulatorView: View {
 
     private let resumeSlot: Int?
 
-    init(rom: Rom, gameType: DeltaGameType, resumeSlot: Int? = nil, factory: PDependencyFactory = DefaultDependencyFactory.shared) {
+    init(rom: Rom, gameType: DeltaGameType, resumeSlot: Int? = nil, isOfflinePlay: Bool = false, factory: PDependencyFactory = DefaultDependencyFactory.shared) {
         self.resumeSlot = resumeSlot
         self._viewModel = SwiftUI.State(wrappedValue: NativeEmulatorViewModel(
             rom: rom, gameType: gameType,
             getDownloadedROM: factory.makeGetDownloadedROMUseCase(),
             resolveROMFile: factory.makeResolveROMFileUseCase(),
             saveStates: factory.makeEmulatorSaveStatesUseCase(),
+            offlinePlay: isOfflinePlay ? factory.makeOfflinePlayUseCase() : nil,
             factory: factory
         ))
     }

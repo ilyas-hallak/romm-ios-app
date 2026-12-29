@@ -324,6 +324,32 @@ struct CloudSaveSyncServiceTests {
         #expect(fakes.uploadSave.calls.isEmpty)
     }
 
+    /// Played on this device while the server was gone (#185): only the player
+    /// may say which save wins.
+    @Test func anUndecidedBatteryIsNeitherPulledNorPushed() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([0x01]))
+        try store.setBatteryModifiedAt(romId: 1, date: .distantPast)
+        try store.setBatteryUndecided(romId: 1, true)
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+        fakes.downloadSave.dataForId[5] = Data([0x02])
+        let client = NegotiateStubAPIClient(responses: [SyncAction.download, .upload].map { action in
+            makeNegotiateResponse(operations: [negotiateOperationJSON(
+                action: action, romId: 1, fileName: "battery.sav", saveId: 5, slot: SaveSlot.battery, serverUpdatedAt: Date()
+            )])
+        })
+        let service = makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: client)
+
+        await service.pullBeforeLaunch()
+        await service.pushBatteryAsync(data: Data([0x01]))
+
+        #expect(try store.readBattery(romId: 1) == Data([0x01]))
+        #expect(fakes.uploadSave.calls.isEmpty)
+        #expect(fakes.updateSave.calls.isEmpty)
+        #expect(store.isBatteryUndecided(romId: 1))
+    }
+
     // MARK: - Which saves the server is known to hold (#216)
 
     private func negotiated(_ action: SyncAction, serverHash: String? = nil) -> NegotiateStubAPIClient {

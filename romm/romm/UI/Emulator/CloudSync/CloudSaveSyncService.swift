@@ -129,8 +129,9 @@ final class CloudSaveSyncService {
             logger.info("Saves of ROM \(config.romId) are not assigned to this server, starting without a pull")
             return
         }
-        let negotiated = await tryNegotiatedPull()
-        if !negotiated {
+        if saveStore.isBatteryUndecided(romId: config.romId) {
+            logger.info("Battery of ROM \(config.romId) is still undecided, starting without pulling it")
+        } else if await !tryNegotiatedPull() {
             await pullBattery()
         }
         await pullStates()
@@ -372,6 +373,10 @@ final class CloudSaveSyncService {
             logger.info("Battery push skipped: local save is blank")
             return
         }
+        guard !saveStore.isBatteryUndecided(romId: config.romId) else {
+            logger.info("Battery push skipped: the player still has to decide which save to keep")
+            return
+        }
         guard let deviceId = await syncDevice.deviceId() else {
             await pushBatteryViaLegacyTarget(data: data)
             return
@@ -425,6 +430,7 @@ final class CloudSaveSyncService {
             logger.info("Battery push skipped: another server was signed in to")
             return
         }
+        guard !saveStore.isBatteryUndecided(romId: config.romId) else { return }
         do {
             let result = try await writeBattery(data: data, deviceId: deviceId, serverId: serverId)
             recordBattery(result)

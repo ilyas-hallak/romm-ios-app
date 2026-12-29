@@ -28,6 +28,8 @@ final class NativeEmulatorViewModel {
     private let getDownloadedROM: PGetDownloadedROMUseCase
     private let resolveROMFile: PResolveROMFileUseCase
     private let saveStates: PEmulatorSaveStatesUseCase
+    /// Only set for a web player game that runs here because the server is gone.
+    private let offlinePlay: POfflinePlayUseCase?
     private let factory: PDependencyFactory
     private let logger = Logger.viewModel
 
@@ -37,6 +39,7 @@ final class NativeEmulatorViewModel {
         getDownloadedROM: PGetDownloadedROMUseCase,
         resolveROMFile: PResolveROMFileUseCase,
         saveStates: PEmulatorSaveStatesUseCase,
+        offlinePlay: POfflinePlayUseCase? = nil,
         factory: PDependencyFactory
     ) {
         self.rom = rom
@@ -44,6 +47,7 @@ final class NativeEmulatorViewModel {
         self.getDownloadedROM = getDownloadedROM
         self.resolveROMFile = resolveROMFile
         self.saveStates = saveStates
+        self.offlinePlay = offlinePlay
         self.factory = factory
     }
 
@@ -76,7 +80,8 @@ final class NativeEmulatorViewModel {
             }
             let deltaType = Self.deltaCoreGameType(for: gameType)
             let batteryFileName = url.deletingPathExtension().lastPathComponent + ".sav"
-            let cloudSync = factory.makeCloudSaveSyncService(
+            try offlinePlay?.begin(romId: rom.id)
+            let cloudSync = offlinePlay != nil ? nil : factory.makeCloudSaveSyncService(
                 romId: rom.id,
                 emulator: StateSlots.nativeEmulatorTag,
                 batteryFileName: batteryFileName,
@@ -91,7 +96,8 @@ final class NativeEmulatorViewModel {
                 controllerSkinURL: skinURL,
                 faceButtonPreference: factory.gamepadFaceButtonPreference,
                 menuShortcutPreference: factory.emulatorMenuShortcutPreference,
-                cloudSync: cloudSync
+                cloudSync: cloudSync,
+                offlinePlay: offlinePlay
             )
             session?.onControlsHiddenChanged = { [weak self] hidden in
                 self?.controlsHidden = hidden

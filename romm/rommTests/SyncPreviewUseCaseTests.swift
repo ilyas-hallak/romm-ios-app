@@ -121,6 +121,48 @@ struct SyncPreviewUseCaseTests {
         return try! JSONDecoder().decode(SyncOperationSchema.self, from: data)
     }
 
+    @Test(arguments: [SyncAction.upload, .download, .noOp, .conflict])
+    func anUndecidedBatteryIsAConflictWhateverTheServerPlans(action: SyncAction) async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([1]))
+        try store.setBatteryUndecided(romId: 1, true)
+        let client = FakeNegotiateClient()
+        client.operations = [
+            operation(action, saveId: 4, serverUpdatedAt: Date(timeIntervalSince1970: 100)),
+            operation(.download, fileName: "web.sav", slot: "autosave", saveId: 5, serverUpdatedAt: Date(timeIntervalSince1970: 200))
+        ]
+
+        let preview = try await makeUseCase(store: store, client: client).execute(romIds: [1])
+
+        #expect(preview.operations.map(\.direction) == [.conflict])
+        #expect(preview.conflicts.first?.saveId == 5)
+    }
+
+    @Test func anUndecidedBatteryTheServerDoesNotKnowIsStillAsked() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([1]))
+        try store.setBatteryUndecided(romId: 1, true)
+        let client = FakeNegotiateClient()
+        client.operations = [operation(.upload)]
+
+        let preview = try await makeUseCase(store: store, client: client).execute(romIds: [1])
+
+        #expect(preview.conflicts.count == 1)
+        #expect(preview.conflicts.first?.saveId == nil)
+    }
+
+    @Test func anIdenticalServerCopySettlesAnUndecidedBattery() async throws {
+        let store = makeStore()
+        let data = Data([1])
+        try store.writeBattery(romId: 1, data: data)
+        try store.setBatteryUndecided(romId: 1, true)
+        let client = FakeNegotiateClient()
+        client.operations = [operation(.noOp, saveId: 4, serverContentHash: SaveContentHash.of(data))]
+
+        #expect(try await makeUseCase(store: store, client: client).execute(romIds: [1]).isUpToDate)
+        #expect(!store.isBatteryUndecided(romId: 1))
+    }
+
     // MARK: - Which saves the server is known to hold (#216)
 
     @Test func onlyAnIdenticalServerCopyConfirmsASave() async throws {

@@ -23,6 +23,18 @@ protocol PSaveStore {
     /// `BatteryBackupNaming.keepCount`. Throws on a write failure, so a caller
     /// can abort the resolution instead of overwriting without a safety copy.
     func backupBattery(romId: Int, data: Data, origin: BatteryBackupOrigin) throws
+    /// Newest first.
+    func listBatteryBackups(romId: Int) throws -> [BatteryBackup]
+    func readBatteryBackup(romId: Int, fileName: String) throws -> Data
+
+    /// True while the player still has to decide whether this device's battery
+    /// or the server's is kept. Until then neither may replace the other.
+    func isBatteryUndecided(romId: Int) -> Bool
+    func setBatteryUndecided(romId: Int, _ isUndecided: Bool) throws
+    /// When the player last chose the server's battery. A core file from
+    /// before that is what they decided against.
+    func batteryChosenAt(romId: Int) -> Date?
+    func markBatteryChosen(romId: Int) throws
 
     func listStates(romId: Int) throws -> [SaveStateEntry]
     func readState(romId: Int, slot: Int) throws -> Data?
