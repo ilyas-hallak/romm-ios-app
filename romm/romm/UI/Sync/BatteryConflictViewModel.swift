@@ -11,7 +11,7 @@ final class BatteryConflictViewModel: Identifiable {
     var id: Int { romId }
 
     /// One side's stats for display. `deviceName` is only ever set on the
-    /// server side, when the save names the device that uploaded it.
+    /// server side, when RomM knows the name of the device that uploaded it.
     struct Side {
         let date: Date?
         let sizeBytes: Int?
@@ -75,7 +75,7 @@ final class BatteryConflictViewModel: Identifiable {
             let serverSide = Side(
                 date: server.updatedAt,
                 sizeBytes: server.fileSizeBytes,
-                deviceName: originName ?? server.originDeviceId
+                deviceName: originName
             )
             state = .ready(local: localSide, server: serverSide)
         } catch {

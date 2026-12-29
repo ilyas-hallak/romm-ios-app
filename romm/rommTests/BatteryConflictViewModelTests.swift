@@ -181,7 +181,7 @@ struct BatteryConflictViewModelTests {
         #expect(server.deviceName == "Ilyas' iPhone")
     }
 
-    @Test func loadFallsBackToTheOriginDeviceIdWhenNoDeviceNameIsKnown() async throws {
+    @Test func loadShowsNoDeviceWhenItsNameIsUnknown() async throws {
         let store = makeStore()
         let listSavesUseCase = FakeListServerSavesUseCase()
         listSavesUseCase.saves = [makeSaveSchema(
@@ -196,7 +196,7 @@ struct BatteryConflictViewModelTests {
             Issue.record("expected .ready, got \(viewModel.state)")
             return
         }
-        #expect(server.deviceName == "device-xyz")
+        #expect(server.deviceName == nil)
     }
 
     @Test func loadFailsWhenTheServerSaveIsGone() async throws {
