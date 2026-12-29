@@ -73,8 +73,10 @@ private extension DownloadedROM {
         isSamePlatform(as: rom) && files.contains { $0.fileName == rom.fileName }
     }
 
+    /// The same file name rules it out even when the platform differs, since
+    /// RomM has renamed platform slugs before.
     func isDifferentGame(from rom: Rom) -> Bool {
-        guard rom.fileName != nil, !isSameFile(as: rom) else { return false }
+        guard let fileName = rom.fileName, !files.contains(where: { $0.fileName == fileName }) else { return false }
         return !isSamePlatform(as: rom) || name.caseInsensitiveCompare(rom.name) != .orderedSame
     }
 

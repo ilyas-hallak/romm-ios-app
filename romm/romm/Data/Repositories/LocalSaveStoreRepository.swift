@@ -37,6 +37,7 @@ final class LocalSaveStoreRepository: PSaveStore {
     }
 
     func deleteSaves(romId: Int) throws {
+        try serverData.checkServer()
         let url = SaveStorePaths.romDir(root: rootDirectory, key: serverData.key(for: romId))
         guard fileManager.fileExists(atPath: url.path) else { return }
         try fileManager.removeItem(at: url)
@@ -45,12 +46,14 @@ final class LocalSaveStoreRepository: PSaveStore {
     // MARK: - Battery
 
     func readBattery(romId: Int) throws -> Data? {
+        try serverData.checkServer()
         let url = SaveStorePaths.batteryURL(root: rootDirectory, key: serverData.key(for: romId))
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         return try Data(contentsOf: url)
     }
 
     func writeBattery(romId: Int, data: Data) throws {
+        try serverData.checkServer()
         try ensureDir(romId: romId)
         try data.write(to: SaveStorePaths.batteryURL(root: rootDirectory, key: serverData.key(for: romId)), options: .atomic)
     }
@@ -63,12 +66,14 @@ final class LocalSaveStoreRepository: PSaveStore {
     }
 
     func setBatteryModifiedAt(romId: Int, date: Date) throws {
+        try serverData.checkServer()
         let url = SaveStorePaths.batteryURL(root: rootDirectory, key: serverData.key(for: romId))
         guard fileManager.fileExists(atPath: url.path) else { return }
         try fileManager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
     }
 
     func backupBattery(romId: Int, data: Data, origin: BatteryBackupOrigin) throws {
+        try serverData.checkServer()
         let dir = SaveStorePaths.backupsDir(root: rootDirectory, key: serverData.key(for: romId))
         try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
         let name = BatteryBackupNaming.fileName(at: Date(), origin: origin)
@@ -107,12 +112,14 @@ final class LocalSaveStoreRepository: PSaveStore {
     }
 
     func readState(romId: Int, slot: Int) throws -> Data? {
+        try serverData.checkServer()
         let url = SaveStorePaths.stateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         guard fileManager.fileExists(atPath: url.path) else { return nil }
         return try Data(contentsOf: url)
     }
 
     func writeState(romId: Int, slot: Int, data: Data) throws {
+        try serverData.checkServer()
         try ensureDir(romId: romId)
         let dir = SaveStorePaths.statesDir(root: rootDirectory, key: serverData.key(for: romId))
         try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -121,6 +128,7 @@ final class LocalSaveStoreRepository: PSaveStore {
     }
 
     func deleteState(romId: Int, slot: Int) throws {
+        try serverData.checkServer()
         let url = SaveStorePaths.stateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         if fileManager.fileExists(atPath: url.path) {
             try fileManager.removeItem(at: url)
@@ -141,12 +149,14 @@ final class LocalSaveStoreRepository: PSaveStore {
     }
 
     func setStateModifiedAt(romId: Int, slot: Int, date: Date) throws {
+        try serverData.checkServer()
         let url = SaveStorePaths.stateURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot)
         guard fileManager.fileExists(atPath: url.path) else { return }
         try fileManager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
     }
 
     func markStateFromOtherEmulator(romId: Int, slot: Int) throws {
+        try serverData.checkServer()
         try Data().write(to: SaveStorePaths.foreignMarkerURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot))
     }
 
@@ -172,6 +182,7 @@ final class LocalSaveStoreRepository: PSaveStore {
     }
 
     func deleteThumbnail(romId: Int, slot: Int) throws {
+        try serverData.checkServer()
         removeIfExists(SaveStorePaths.thumbURL(root: rootDirectory, key: serverData.key(for: romId), slot: slot))
     }
 
@@ -185,6 +196,7 @@ final class LocalSaveStoreRepository: PSaveStore {
     }
 
     func writeStateBaseline(romId: Int, slot: Int, baseline: StateSyncBaseline) throws {
+        try serverData.checkServer()
         try fileManager.createDirectory(
             at: SaveStorePaths.statesDir(root: rootDirectory, key: serverData.key(for: romId)),
             withIntermediateDirectories: true
@@ -196,6 +208,7 @@ final class LocalSaveStoreRepository: PSaveStore {
     // MARK: - Undo Save
 
     func backupSlotForUndoSave(romId: Int, slot: Int) throws {
+        try serverData.checkServer()
         try ensureDir(romId: romId)
         try fileManager.createDirectory(
             at: SaveStorePaths.statesDir(root: rootDirectory, key: serverData.key(for: romId)),

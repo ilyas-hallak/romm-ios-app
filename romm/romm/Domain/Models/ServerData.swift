@@ -17,6 +17,9 @@ nonisolated struct KnownServer: Codable, Equatable, Sendable {
     let id: String
     var urls: [String]
     var deviceId: String?
+    /// Set once this server itself has answered for `deviceId`. An id found
+    /// on the device may come from a server the app was signed in to earlier.
+    var isDeviceConfirmed: Bool?
 }
 
 /// Records which server the games and saves on this device belong to.

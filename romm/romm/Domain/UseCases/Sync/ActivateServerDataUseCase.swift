@@ -20,6 +20,9 @@ protocol PActivateServerDataUseCase {
     func execute() async -> ServerDataActivation
     /// Settles a `SameServerQuestion`, `nil` stands for a different server.
     func execute(answer serverId: String?)
+    /// Checks a device id this server has not answered for yet, once it can
+    /// be reached.
+    func confirmDevice() async
 }
 
 final class ActivateServerDataUseCase: PActivateServerDataUseCase {
@@ -71,6 +74,18 @@ final class ActivateServerDataUseCase: PActivateServerDataUseCase {
         activate(serverId, urls: currentURLs)
     }
 
+    func confirmDevice() async {
+        guard let server = serverData.knownServers().first, let deviceId = server.deviceId,
+              server.isDeviceConfirmed != true else { return }
+        let answer = await isRegistered(deviceId)
+        guard serverData.currentServerId == server.id else { return }
+        switch answer {
+        case true?: serverData.recordDevice(id: deviceId)
+        case false?: serverData.dropDevice(id: deviceId)
+        case nil: break
+        }
+    }
+
     /// A download still running for the old server would be filed under the
     /// new one, so it has to stop first.
     @discardableResult
@@ -92,13 +107,22 @@ final class ActivateServerDataUseCase: PActivateServerDataUseCase {
 
     /// Only the server that registered this device knows its id.
     private func recognize(_ server: KnownServer) async -> Recognition {
-        guard let deviceId = server.deviceId else { return .unclear }
+        guard let deviceId = server.deviceId, server.isDeviceConfirmed == true else { return .unclear }
+        switch await isRegistered(deviceId) {
+        case true?: return .known
+        case false?: return .unknown
+        case nil: return .unclear
+        }
+    }
+
+    /// `nil` when the server gives no clear answer.
+    private func isRegistered(_ deviceId: String) async -> Bool? {
         do {
-            return try await apiClient.getDevice(id: deviceId).id == deviceId ? .known : .unclear
+            return try await apiClient.getDevice(id: deviceId).id == deviceId ? true : nil
         } catch APIClientError.invalidResponse(404, _) {
-            return .unknown
+            return false
         } catch {
-            return .unclear
+            return nil
         }
     }
 }

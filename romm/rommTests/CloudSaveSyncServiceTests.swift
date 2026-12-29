@@ -324,6 +324,31 @@ struct CloudSaveSyncServiceTests {
         #expect(fakes.uploadSave.calls.isEmpty)
     }
 
+    /// Without a connection a push waits for its timeout, long enough to sign
+    /// in to another server, where the same id is a different game (#227).
+    @Test(arguments: [true, false])
+    func aPushStillWaitingNeverReachesTheNextServer(isNegotiated: Bool) async throws {
+        let device = try TestDevice()
+        device.signIn(to: "https://home.example")
+        let client = NegotiateStubAPIClient(calls: [{
+            device.signIn(to: "https://friend.example")
+            guard isNegotiated else { throw URLError(.timedOut) }
+            return makeNegotiateResponse(operations: [
+                negotiateOperationJSON(action: .upload, romId: 1, fileName: "battery.sav", slot: SaveSlot.battery)
+            ])
+        }])
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "home-device"
+        let (scope, store) = device.syncAccess()
+        let service = makeService(
+            store: store, fakes: fakes, config: makeConfig(), apiClient: client, serverData: scope
+        )
+
+        await service.pushBatteryAsync(data: Data([0x01]))
+
+        #expect(fakes.uploadSave.calls.isEmpty)
+    }
+
     /// Two slots saved seconds apart must not build on the same snapshot,
     /// or the second push comes back as a branch.
     @Test func statePushesRunOneAfterAnother() async throws {
