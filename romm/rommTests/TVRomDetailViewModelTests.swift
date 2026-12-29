@@ -388,7 +388,8 @@ struct TVRomDetailViewModelTests {
                 getCollectionsUseCase: GetCollectionsUseCase(collectionsRepository: FakeCollectionsRepository()),
                 updateCollectionUseCase: UpdateCollectionUseCase(collectionsRepository: FakeCollectionsRepository())
             ),
-            manualRepository: FakeManualFileRepository()
+            manualRepository: FakeManualFileRepository(),
+            authRepository: FakeAuthRepository()
         )
     }
 

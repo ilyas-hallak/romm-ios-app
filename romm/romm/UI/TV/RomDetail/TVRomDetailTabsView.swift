@@ -3,8 +3,8 @@
 //  romm-tv
 //
 //  The detail screen's pill tabs below the hero: Overview (description and
-//  metadata), Save States (a horizontal strip of cards) and Saves (a
-//  vertical list), all reading from the same TVGameDataLoader-backed data.
+//  metadata), Save States (a horizontal strip of cards), Saves (a vertical
+//  list) and Achievements, the last one only for games that have them.
 //
 
 import SwiftUI
@@ -13,6 +13,7 @@ enum TVRomDetailTab: String, CaseIterable, Identifiable {
     case overview = "Overview"
     case saveStates = "Save States"
     case saves = "Saves"
+    case achievements = "Achievements"
     var id: String { rawValue }
 }
 
@@ -30,13 +31,13 @@ struct TVRomDetailTabsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: RommSpacing.contentSpacing) {
-            TVRomDetailTabBar(selectedTab: $selectedTab)
+            TVRomDetailTabBar(tabs: tabs, selectedTab: $selectedTab)
                 .focusSection()
 
-            if viewModel.isLoadingGameData, selectedTab != .overview {
+            if viewModel.isLoadingGameData, showsGameData {
                 ProgressView()
                     .padding(.vertical, RommSpacing.contentSpacing)
-            } else if viewModel.isGameDataOffline, selectedTab != .overview {
+            } else if viewModel.isGameDataOffline, showsGameData {
                 Text("Offline: showing what's already on this Apple TV.")
                     .font(RommTypography.caption)
                     .foregroundStyle(.secondary)
@@ -49,10 +50,20 @@ struct TVRomDetailTabsView: View {
                 saveStatesTab
             case .saves:
                 savesTab
+            case .achievements:
+                if let achievements = viewModel.achievements {
+                    TVAchievementsTab(achievements: achievements)
+                }
             }
         }
         .tvStatePreview($previewedEntry)
     }
+
+    private var tabs: [TVRomDetailTab] {
+        TVRomDetailTab.allCases.filter { $0 != .achievements || viewModel.achievements != nil }
+    }
+
+    private var showsGameData: Bool { selectedTab == .saveStates || selectedTab == .saves }
 
     private var overviewTab: some View {
         VStack(alignment: .leading, spacing: RommSpacing.contentSpacing) {
@@ -122,11 +133,12 @@ extension View {
 /// Pill-style tab bar: one focusable capsule per tab, highlighted when
 /// selected or focused.
 private struct TVRomDetailTabBar: View {
+    let tabs: [TVRomDetailTab]
     @Binding var selectedTab: TVRomDetailTab
 
     var body: some View {
         HStack(spacing: RommSpacing.rowSpacing) {
-            ForEach(TVRomDetailTab.allCases) { tab in
+            ForEach(tabs) { tab in
                 TVRomDetailTabPill(tab: tab, isSelected: tab == selectedTab) {
                     selectedTab = tab
                 }
@@ -136,25 +148,39 @@ private struct TVRomDetailTabBar: View {
 }
 
 private struct TVRomDetailTabPill: View {
-    @Environment(\.isFocused) private var isFocused
     let tab: TVRomDetailTab
     let isSelected: Bool
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(tab.rawValue)
-                .font(RommTypography.body)
-                .fontWeight(isSelected ? .semibold : .regular)
-                .padding(.horizontal, RommSpacing.contentSpacing)
-                .padding(.vertical, RommSpacing.rowSpacing)
-                .foregroundStyle(isSelected || isFocused ? .white : .secondary)
-                .background(
-                    isFocused ? RommColors.accent : (isSelected ? RommColors.accent.opacity(0.6) : Color.white.opacity(0.08)),
-                    in: Capsule()
-                )
-        }
-        .buttonStyle(.plain)
+        Button(tab.rawValue, action: action)
+            .buttonStyle(TVRomDetailTabStyle(isSelected: isSelected))
+    }
+}
+
+/// A style of its own, because `.plain` puts tvOS's white focus platter behind
+/// the grey text and over the neighbouring tab.
+private struct TVRomDetailTabStyle: ButtonStyle {
+    @Environment(\.isFocused) private var isFocused
+    let isSelected: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(RommTypography.body)
+            .fontWeight(isSelected ? .semibold : .regular)
+            .padding(.horizontal, RommSpacing.contentSpacing)
+            .padding(.vertical, RommSpacing.rowSpacing)
+            .foregroundStyle(isSelected || isFocused ? .white : .secondary)
+            .background(fill, in: Capsule())
+            .overlay(Capsule().stroke(.white, lineWidth: isFocused ? 3 : 0))
+            .scaleEffect(isFocused ? 1.05 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.easeOut(duration: 0.15), value: isFocused)
+    }
+
+    private var fill: Color {
+        if isFocused { return RommColors.accent }
+        return isSelected ? RommColors.accent.opacity(0.6) : .white.opacity(0.08)
     }
 }
 

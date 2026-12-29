@@ -128,7 +128,8 @@ final class TVDependencies {
             gameDataLoader: makeTVGameDataLoader(),
             getLastSyncUseCase: getLastSyncUseCase,
             collectionMembership: makeTVCollectionMembership(romId: rom.id),
-            manualRepository: manualRepository
+            manualRepository: manualRepository,
+            authRepository: AuthRepository(apiClient: apiClient)
         )
     }
 

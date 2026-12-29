@@ -20,6 +20,8 @@ final class TVRomDetailViewModel {
     private(set) var variants: [RomVariant] = []
 
     private(set) var details: RomDetails?
+    /// `nil` for a game without RetroAchievements, and until they are loaded.
+    private(set) var achievements: TVAchievements?
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     /// The running game, presented full screen while set.
@@ -53,6 +55,7 @@ final class TVRomDetailViewModel {
     let getLastSyncUseCase: PGetLastSyncUseCase
     let collectionMembership: TVCollectionMembership
     private let manualRepository: PManualFileRepository
+    private let authRepository: PAuthRepository
 
     /// Filled when `deleteFromThisAppleTV()` runs, so the badge and the menu
     /// update right away instead of waiting for `downloadStatus` to change.
@@ -76,7 +79,8 @@ final class TVRomDetailViewModel {
         gameDataLoader: TVGameDataLoader,
         getLastSyncUseCase: PGetLastSyncUseCase,
         collectionMembership: TVCollectionMembership,
-        manualRepository: PManualFileRepository
+        manualRepository: PManualFileRepository,
+        authRepository: PAuthRepository
     ) {
         self.rom = rom
         self.selectedRom = rom
@@ -92,6 +96,7 @@ final class TVRomDetailViewModel {
         self.getLastSyncUseCase = getLastSyncUseCase
         self.collectionMembership = collectionMembership
         self.manualRepository = manualRepository
+        self.authRepository = authRepository
     }
 
     var isFavourite: Bool {
@@ -191,10 +196,21 @@ final class TVRomDetailViewModel {
             let details = try await getRomDetailsUseCase.execute(romId: rom.id)
             self.details = details
             await loadVariants(siblingIds: details.siblings.map(\.id))
+            await loadAchievements(details: details)
         } catch {
             errorMessage = error.localizedDescription
         }
         isLoading = false
+    }
+
+    private func loadAchievements(details: RomDetails) async {
+        guard details.hasRetroAchievements else { return }
+        // The list shows right away, and also when the progress can't be loaded.
+        if achievements == nil {
+            achievements = TVAchievements(details: details, user: nil)
+        }
+        guard let user = try? await authRepository.getCurrentUser() else { return }
+        achievements = TVAchievements(details: details, user: user)
     }
 
     /// Plays the selected variant, redownloading it first if its files are
