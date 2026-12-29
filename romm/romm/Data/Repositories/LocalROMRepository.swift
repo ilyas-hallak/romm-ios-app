@@ -145,7 +145,8 @@ class LocalROMRepository: PLocalROMRepository {
                 )
             },
             urlCover: rom.urlCover,
-            lastPlayedAt: rom.lastPlayedAt
+            lastPlayedAt: rom.lastPlayedAt,
+            siblingIds: rom.siblingIds
         )
 
         // Save metadata to .metadata.json
@@ -260,7 +261,8 @@ class LocalROMRepository: PLocalROMRepository {
             localDirectory: relativePath,
             files: downloadedFiles,
             urlCover: metadata.urlCover,
-            lastPlayedAt: metadata.lastPlayedAt
+            lastPlayedAt: metadata.lastPlayedAt,
+            siblingIds: metadata.siblingIds
         )
     }
 
