@@ -197,8 +197,11 @@ class RommAPIClient: PRommAPIClient {
     let logger = Logger.network
     private let sessionDelegate = PrivateNetworkURLSessionDelegate()
 
+    /// - Parameter waitsForConnectivity: False makes a request fail at once
+    ///   while offline, where it would otherwise wait up to an hour.
     init(tokenProvider: PTokenProvider = TokenProvider(),
-         urlSession: URLSession? = nil) {
+         urlSession: URLSession? = nil,
+         waitsForConnectivity: Bool = true) {
         self.tokenProvider = tokenProvider
 
         if let urlSession = urlSession {
@@ -207,7 +210,7 @@ class RommAPIClient: PRommAPIClient {
             let configuration = URLSessionConfiguration.authenticated
             configuration.timeoutIntervalForRequest = 30.0
             configuration.timeoutIntervalForResource = 60 * 60
-            configuration.waitsForConnectivity = true
+            configuration.waitsForConnectivity = waitsForConnectivity
             configuration.allowsCellularAccess = true
             configuration.allowsExpensiveNetworkAccess = true
             configuration.allowsConstrainedNetworkAccess = true
