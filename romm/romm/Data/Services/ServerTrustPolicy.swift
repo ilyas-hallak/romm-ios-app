@@ -1,7 +1,7 @@
 import Foundation
 
 /// Home servers rarely have a certificate the system trusts. That is fine on
-/// addresses nobody outside can reach, everywhere else the normal rules apply.
+/// addresses the internet cannot reach, everywhere else the normal rules apply.
 nonisolated struct ServerTrustPolicy: PServerTrustPolicy {
     func acceptsSelfSignedCertificate(host: String) -> Bool { Self.isPrivate(host) }
 
@@ -22,10 +22,11 @@ nonisolated struct ServerTrustPolicy: PServerTrustPolicy {
         return group & 0xFFC0 == 0xFE80 || group & 0xFE00 == 0xFC00
     }
 
-    /// Nil unless every part is a number, so `10.0.0.1.example.com` is no address.
+    /// Nil unless every part is a plain number, so `10.0.0.1.example.com` is no
+    /// address. Neither is `010.0.0.1`, which some resolvers read as octal.
     private static func ipv4Octets(_ host: String) -> [UInt8]? {
         let parts = host.split(separator: ".", omittingEmptySubsequences: false)
-        let octets = parts.compactMap { UInt8($0) }
+        let octets = parts.compactMap { part in UInt8(part).flatMap { String($0) == part ? $0 : nil } }
         return parts.count == 4 && octets.count == 4 ? octets : nil
     }
 

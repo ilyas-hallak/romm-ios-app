@@ -167,58 +167,8 @@ Für TestFlight/App Store Submission:
 
 ## 🔗 Referenz-Implementation
 
-Vollständige `isPrivateIPAddress()` Implementierung:
-
-```swift
-private func isPrivateIPAddress(_ host: String) -> Bool {
-    // Localhost special cases
-    if host == "localhost" || host == "::1" {
-        return true
-    }
-
-    // IPv4 parsing
-    if let ipv4Components = parseIPv4(host) {
-        return isPrivateIPv4(ipv4Components)
-    }
-
-    // IPv6 check (basic)
-    if host.contains(":") {
-        return host.hasPrefix("fe80:") || host.hasPrefix("fc") || host.hasPrefix("fd")
-    }
-
-    return false
-}
-
-private func parseIPv4(_ host: String) -> [UInt8]? {
-    let components = host.split(separator: ".").compactMap { UInt8($0) }
-    guard components.count == 4 else { return nil }
-    return components
-}
-
-private func isPrivateIPv4(_ components: [UInt8]) -> Bool {
-    guard components.count == 4 else { return false }
-
-    let octet1 = components[0]
-    let octet2 = components[1]
-
-    // 10.0.0.0/8
-    if octet1 == 10 { return true }
-
-    // 100.64.0.0/10 (Tailscale CGNAT)
-    if octet1 == 100 && octet2 >= 64 && octet2 <= 127 { return true }
-
-    // 172.16.0.0/12
-    if octet1 == 172 && octet2 >= 16 && octet2 <= 31 { return true }
-
-    // 192.168.0.0/16
-    if octet1 == 192 && octet2 == 168 { return true }
-
-    // 127.0.0.0/8 (Loopback)
-    if octet1 == 127 { return true }
-
-    return false
-}
-```
+Die geprüfte Fassung steht in `romm/romm/Data/Services/ServerTrustPolicy.swift`, die Tests dazu in `romm/rommTests/ServerTrustPolicyTests.swift`.
+Wichtig beim Nachbauen: Ein Hostname wie `10.0.0.1.example.com` ist keine private Adresse, auch wenn er so beginnt.
 
 ## ⚡ Quick Start
 

@@ -24,7 +24,7 @@ struct ServerTrustPolicyTests {
     }
 
     /// Anyone can register such a name and point it anywhere.
-    @Test(arguments: ["10.0.0.1.example.com", "192.168.0.1.example", "10.0.0", "10..0.0.1", "10.0.0.256"])
+    @Test(arguments: ["10.0.0.1.example.com", "192.168.0.1.example", "10.0.0", "10..0.0.1", "10.0.0.256", "010.0.0.1", "+10.0.0.1"])
     func isNotFooledByNamesThatLookLikeAddresses(host: String) {
         #expect(!policy.acceptsSelfSignedCertificate(host: host))
     }
