@@ -71,7 +71,7 @@ struct StreamingSessionRepositoryTests {
     @Test(arguments: [
         (403, #"{"detail":"Insufficient permissions"}"#, StreamingError.notAllowed),
         (404, #"{"detail":"No streaming container"}"#, .notStreamable),
-        (409, #"{"detail":{"message":"In use","draining":false,"rom_name":null,"claimed_at":null}}"#, .busy),
+        (409, #"{"detail":{"message":"In use","draining":false,"rom_name":null,"claimed_at":null}}"#, .holderUnknown),
         (409, "not json", .busy),
         (409, #"{"detail":{"message":"Shutting down","draining":true}}"#, .savingPreviousGame),
         (428, #"{"detail":{"code":"memory_card_import_required","outcome":"unreadable","summary":null}}"#, .memoryCardFound(nil)),
@@ -84,11 +84,21 @@ struct StreamingSessionRepositoryTests {
         (502, "<html>Bad Gateway</html>", .unreachable),
         (504, "", .unreachable),
         (500, "Internal Server Error", .unreachable),
-        (429, "", .launchFailed),
+        (400, #"{"detail":"Not a disc of this rom"}"#, .launchFailed),
     ])
     func tellsWhyTheServerDeclined(statusCode: Int, body: String, expected: StreamingError) async {
         let (repository, _) = makeRepository(statusCode, body)
         await #expect(throws: expected) { try await repository.claim(romId: 7, memoryCard: nil) }
+    }
+
+    /// An earlier try can still have reserved, so this must not read like RomM's own refusal.
+    @Test func aProxyTurningTheRequestAwayIsNoFailedLaunch() async {
+        let (repository, _) = makeRepository(429, "")
+        await #expect {
+            try await repository.claim(romId: 7, memoryCard: nil)
+        } throws: { error in
+            if case APIClientError.invalidResponse(429, _) = error { true } else { false }
+        }
     }
 
     /// The container serves several platforms, so the running game can be on another one.

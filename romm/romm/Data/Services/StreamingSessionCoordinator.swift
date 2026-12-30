@@ -44,8 +44,8 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
     /// Still running after a failure, the next start waits for it.
     @ObservationIgnored private var pendingRelease: Task<Bool, Never>?
     @ObservationIgnored private var ending: Task<Void, Never>?
-    /// For a moment the server still reports a session it was given back.
-    @ObservationIgnored private var lastReleased: StreamingSession?
+    /// The claims given back lately. For a moment the server still reports them.
+    @ObservationIgnored private var released: Set<String> = []
 
     init(
         repository: PStreamingSessionRepository,
@@ -67,11 +67,12 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
         guard canBegin else { return false }
         // Before the first step, `end` can come earlier than that.
         session = running.session
-        ownsSession = false
+        // One that was started here and could not be given back is still ours.
+        ownsSession = unreleased.contains { $0.session.claimedAt == running.session.claimedAt }
         openClaim = nil
         unreleased.removeAll { $0.session.claimedAt == running.session.claimedAt }
         return begin(.launching(isUnpacking: false)) { coordinator in
-            try await coordinator.play(running.session)
+            try await coordinator.play(running.session, isNew: false)
         }
     }
 
@@ -114,7 +115,7 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
                 // Only a game started here may be thrown away.
                 isReleased = await release(session, saving: saving || !ownsSession, isCurrent: ownsSession).value && isReleased
             }
-            state = if let running, running.session.claimedAt != lastReleased?.claimedAt { .failed(.alreadyPlaying(running)) }
+            state = if let running, !released.contains(running.session.claimedAt) { .failed(.alreadyPlaying(running)) }
                 else if isReleased { .ended(byServer: false, reason: nil) }
                 else { .failed(.notReleased) }
             ending = nil
@@ -134,8 +135,6 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
         } catch StreamingError.alreadyPlaying(let running) {
             self.openClaim = nil
             return running
-        } catch StreamingError.busy {
-            self.openClaim = nil
         } catch {
             // Still unknown, or `claim` found that nothing is reserved.
         }
@@ -182,21 +181,27 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
     private func claimAndPlay(romId: Int, memoryCard: MemoryCardDecision?) async throws {
         await releaseLeftovers(saving: true)
         // One for another game can sit in another container.
-        if let openClaim, openClaim.romId != romId {
-            _ = await findLostSession()
+        if let lostClaim = openClaim, lostClaim.romId != romId {
+            if let running = await findLostSession(), !released.contains(running.session.claimedAt) {
+                // Cut short, `end` has to find it again.
+                if Task.isCancelled { openClaim = lostClaim }
+                throw StreamingError.alreadyPlaying(running)
+            }
             if let lost = takeSession() { _ = await release(lost, saving: true, isCurrent: false).value }
+            // Going on would forget a game that may hold a container.
+            guard openClaim == nil else { throw StreamingError.unreachable }
         }
         try Task.checkCancellation()
         let session = try await claimWhenFree(romId: romId, memoryCard: memoryCard)
         self.session = session
         ownsSession = true
-        lastReleased = nil
-        try await play(session)
+        released = []
+        try await play(session, isNew: true)
     }
 
-    private func play(_ session: StreamingSession) async throws {
+    private func play(_ session: StreamingSession, isNew: Bool) async throws {
         try Task.checkCancellation()
-        guard let room = try await waitUntilReady(session) else { return }
+        guard let room = try await waitUntilReady(session, isNew: isNew) else { return }
         try Task.checkCancellation()
         ownsSession = true
         state = .ready(room)
@@ -205,13 +210,13 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
 
     private func claimWhenFree(romId: Int, memoryCard: MemoryCardDecision?) async throws -> StreamingSession {
         var memoryCard = memoryCard
-        var busyPolls = lastReleased == nil ? 0 : Self.busyPollsAfterRelease
+        var busyPolls = released.isEmpty ? 0 : Self.busyPollsAfterRelease
         for _ in 0..<Self.maximumSavingPolls {
             try Task.checkCancellation()
             do {
                 return try await claim(romId: romId, memoryCard: memoryCard)
             } catch StreamingError.savingPreviousGame {
-            } catch StreamingError.alreadyPlaying(let running) where running.session.claimedAt == lastReleased?.claimedAt {
+            } catch StreamingError.alreadyPlaying(let running) where released.contains(running.session.claimedAt) {
             } catch StreamingError.busy where busyPolls > 0 {
                 busyPolls -= 1
             }
@@ -249,7 +254,7 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
     }
 
     /// Nil when the server ended the session, which `state` tells then.
-    private func waitUntilReady(_ session: StreamingSession) async throws -> StreamRoom? {
+    private func waitUntilReady(_ session: StreamingSession, isNew: Bool) async throws -> StreamRoom? {
         var missedPolls = 0
         var polls = 0
         while polls < Self.maximumLaunchPolls {
@@ -266,7 +271,7 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
                     endedByServer(reason: reason)
                     return nil
                 case .ended(nil):
-                    guard ownsSession else {
+                    guard isNew else {
                         endedByServer(reason: nil)
                         return nil
                     }
@@ -349,7 +354,7 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
             for pause in Self.releaseRetries + [nil] {
                 do {
                     try await repository.release(session, saving: saving)
-                    lastReleased = session
+                    released.insert(session.claimedAt)
                     return true
                 } catch {
                     // A clear refusal would come every time.
@@ -374,8 +379,7 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
     }
 
     private static func isWorthAsking(after error: Error) -> Bool {
-        if case StreamingError.launchFailed = error { return true }
-        return isPassing(error) || leavesClaimOpen(error)
+        isPassing(error) || leavesClaimOpen(error)
     }
 
     private static func needsSignIn(_ error: Error) -> Bool {
@@ -388,7 +392,7 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
     private static func provesNothingIsReserved(_ error: Error) -> Bool {
         switch error {
         case StreamingError.notAllowed, StreamingError.notStreamable, StreamingError.memoryCardFound,
-             StreamingError.savingPreviousGame: true
+             StreamingError.savingPreviousGame, StreamingError.busy, StreamingError.launchFailed: true
         default: false
         }
     }

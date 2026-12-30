@@ -352,6 +352,63 @@ struct StreamingSessionCoordinatorTests {
         ])
     }
 
+    @Test func aLostClaimNobodyCanSettleIsNotForgotten() async {
+        repository.claims = [.failure(Self.timeout)]
+        let coordinator = makeCoordinator()
+        coordinator.start(romId: 7, memoryCard: nil)
+        await over(coordinator)
+        coordinator.start(romId: 8, memoryCard: nil)
+        await over(coordinator)
+        #expect(coordinator.state == .failed(.unreachable))
+        #expect(!repository.calls.contains(.claim(romId: 8, memoryCard: nil)))
+
+        repository.claims = [.success(Fake.session)]
+        await coordinator.end(saving: true)
+        #expect(repository.calls.last == .release(claimedAt: "now", saving: true))
+        #expect(coordinator.state == .ended(byServer: false, reason: nil))
+    }
+
+    @Test func offersTheGameOfALostClaimBeforeAnotherStarts() async {
+        repository.claims = [.failure(Self.timeout)]
+        let coordinator = makeCoordinator()
+        coordinator.start(romId: 7, memoryCard: nil)
+        await over(coordinator)
+        repository.claims = [.failure(StreamingError.alreadyPlaying(Self.other))]
+        coordinator.start(romId: 8, memoryCard: nil)
+        await over(coordinator)
+        #expect(coordinator.state == .failed(.alreadyPlaying(Self.other)))
+        #expect(!repository.calls.contains(.claim(romId: 8, memoryCard: nil)))
+    }
+
+    /// Asking once more could start a game that nobody wants anymore.
+    @Test(arguments: [StreamingError.busy, .launchFailed])
+    func aClearAnswerSettlesALostClaim(error: StreamingError) async {
+        repository.claims = [.failure(Self.timeout), .failure(error)]
+        let coordinator = makeCoordinator()
+        coordinator.start(romId: 7, memoryCard: nil)
+        await over(coordinator)
+        await coordinator.end(saving: true)
+        #expect(coordinator.state == .failed(error))
+        #expect(repository.calls.count == 2)
+    }
+
+    @Test func aContinuedGameThatCouldNotBeGivenBackIsGivenBackAfterAFailure() async {
+        repository.releases = [.failure(Self.offline)]
+        let coordinator = makeCoordinator()
+        coordinator.start(romId: 7, memoryCard: nil)
+        await until { coordinator.state == .ready(Fake.room) }
+        await coordinator.end(saving: true)
+        #expect(coordinator.state == .failed(.notReleased))
+
+        repository.releases = [.success(())]
+        repository.statuses = [.failure(StreamingError.invalidRoomAddress)]
+        let before = repository.calls.count
+        coordinator.continuePlaying(RunningStream(session: Fake.session, romName: nil))
+        await over(coordinator)
+        await coordinator.end(saving: true)
+        #expect(repository.calls.dropFirst(before) == [.status, .release(claimedAt: "now", saving: true)])
+    }
+
     /// The server names no container when it offers a game again.
     @Test func replacingAGameThatCouldNotBeDiscardedOnlySavesIt() async {
         let clock = FakeClock(stopsAfter: 0, exceptFor: [.seconds(1), .seconds(3)])
@@ -566,6 +623,22 @@ struct StreamingSessionCoordinatorTests {
         await clock.waitUntilStopped()
         #expect(coordinator.state == .ready(Fake.room))
         #expect(repository.calls.first == .release(claimedAt: "earlier", saving: true))
+    }
+
+    /// The older one is given back in between, the server still reports the newer one.
+    @Test func replacesARunningGameWhileAnOlderOneIsLeft() async {
+        repository.statuses = [.failure(StreamingError.invalidRoomAddress), .success(.ready(Fake.room))]
+        repository.releases = [.failure(Self.offline)]
+        let coordinator = makeCoordinator()
+        coordinator.start(romId: 7, memoryCard: nil)
+        await over(coordinator)
+        await coordinator.end(saving: true)
+        repository.releases = [.success(())]
+        repository.claims = [.failure(StreamingError.alreadyPlaying(Self.other)), .success(Fake.session)]
+        coordinator.replace(Self.other, withRomId: 8)
+        await until { coordinator.state == .ready(Fake.room) || coordinator.state == .failed(.alreadyPlaying(Self.other)) }
+        #expect(coordinator.state == .ready(Fake.room))
+        await coordinator.end(saving: true)
     }
 
     @Test func doesNotStartWhenTheRunningGameCannotBeEnded() async {

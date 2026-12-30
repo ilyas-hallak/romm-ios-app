@@ -138,20 +138,22 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
 
     // MARK: - Declined starts
 
-    private static func claimError(code: Int, body: String) -> StreamingError {
+    private static func claimError(code: Int, body: String) -> Error {
+        let isFromRomM = detail(String.self, in: body) != nil
         switch code {
-        case 403: return .notAllowed
-        case 404: return detail(String.self, in: body) == nil ? .unreachable : .notStreamable
+        case 403: return StreamingError.notAllowed
+        case 404: return isFromRomM ? StreamingError.notStreamable : StreamingError.unreachable
         case 428:
             let summary = detail(StreamingMemoryCardSchema.self, in: body)?.summary
-            return .memoryCardFound(summary.map {
+            return StreamingError.memoryCardFound(summary.map {
                 FoundMemoryCard(fileCount: $0.file_count, totalBytes: $0.total_bytes, gameCodes: $0.game_codes)
             })
-        // RomM explains its own errors. This is a proxy in between, or a crash,
-        // and a session may have been reserved all the same.
-        case 408: return .unreachable
-        case 500... where detail(String.self, in: body) == nil: return .unreachable
-        default: return .launchFailed
+        // RomM explains its own errors, and frees the container before it does.
+        case _ where isFromRomM: return StreamingError.launchFailed
+        // A proxy in between, or a crash, a session may have been reserved all the same.
+        case 408, 500...: return StreamingError.unreachable
+        // Turned away before RomM saw it, which says nothing about an earlier try.
+        default: return APIClientError.invalidResponse(code, body)
         }
     }
 
@@ -168,7 +170,8 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
     private func busyError(from body: String) async -> StreamingError {
         guard let busy = Self.detail(StreamingBusySchema.self, in: body) else { return .busy }
         if busy.draining == true { return .savingPreviousGame }
-        guard let claimedAt = busy.claimed_at else { return .busy }
+        // Also the answer while an earlier try of the same player still reserves.
+        guard let claimedAt = busy.claimed_at else { return .holderUnknown }
         do {
             guard let session = try await ownSession(claimedAt: claimedAt) else { return .busy }
             return .alreadyPlaying(RunningStream(session: session, romName: busy.rom_name))
@@ -186,6 +189,9 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
             let session = StreamingSession(platform: platform, container: nil, claimedAt: claimedAt)
             do {
                 if try await isActive(session) { return session }
+            } catch APIClientError.networkError(let error) {
+                // Each of the others could take just as long to fail.
+                throw APIClientError.networkError(error)
             } catch {
                 failure = error
             }
