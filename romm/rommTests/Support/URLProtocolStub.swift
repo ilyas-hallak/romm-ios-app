@@ -57,10 +57,15 @@ nonisolated final class URLProtocolStubRegistry {
         lock.unlock()
     }
 
-    func response(forHost host: String) -> StubbedResponse? {
+    /// Wins over the host's response for this one path.
+    func setResponse(_ response: StubbedResponse, forHost host: String, path: String) {
+        setResponse(response, forHost: host + path)
+    }
+
+    func response(forHost host: String, path: String) -> StubbedResponse? {
         lock.lock()
         defer { lock.unlock() }
-        return responses[host]
+        return responses[host + path] ?? responses[host]
     }
 
     func record(_ request: RecordedRequest, forHost host: String) {
@@ -97,7 +102,7 @@ nonisolated final class URLProtocolStub: URLProtocol {
             forHost: host
         )
 
-        guard let stub = URLProtocolStubRegistry.shared.response(forHost: host) else {
+        guard let stub = URLProtocolStubRegistry.shared.response(forHost: host, path: url.path) else {
             client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
             return
         }
