@@ -95,6 +95,22 @@ extension ControllerLayout {
     }
 }
 
+extension SelectButton {
+    var title: String {
+        switch self {
+        case .standard: "Share / Create"
+        case .touchpad: "Touchpad Click"
+        }
+    }
+
+    /// The button as the hotkey list prints it. Only pads with a touchpad
+    /// need to say which of the two it is.
+    func hotkeyLabel(hasTouchpad: Bool) -> String {
+        guard hasTouchpad else { return "SELECT" }
+        return self == .touchpad ? "TOUCHPAD" : "SHARE"
+    }
+}
+
 extension SpeedHotkeys {
     /// Rewind first, then fast forward, as the pad prints the buttons.
     func title(for layout: ControllerLayout) -> String {

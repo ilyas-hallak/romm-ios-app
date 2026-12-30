@@ -27,6 +27,7 @@ final class LibretroControllerInput {
     private let menuShortcutPreference: PEmulatorMenuShortcutPreference?
     private let faceButtonSwap: PGamepadFaceButtonSwap?
     private let speedHotkeysPreference: PSpeedHotkeysPreference?
+    private let selectButtonPreference: PSelectButtonPreference?
     var onMenuRequested: (() -> Void)?
 
     /// Fired for every menu step while `isNavigatingMenu` is on.
@@ -121,13 +122,15 @@ final class LibretroControllerInput {
         player: Int = 0,
         menuShortcutPreference: PEmulatorMenuShortcutPreference? = nil,
         faceButtonSwap: PGamepadFaceButtonSwap? = nil,
-        speedHotkeysPreference: PSpeedHotkeysPreference? = nil
+        speedHotkeysPreference: PSpeedHotkeysPreference? = nil,
+        selectButtonPreference: PSelectButtonPreference? = nil
     ) {
         self.frontend = frontend
         self.player = player
         self.menuShortcutPreference = menuShortcutPreference
         self.faceButtonSwap = faceButtonSwap
         self.speedHotkeysPreference = speedHotkeysPreference
+        self.selectButtonPreference = selectButtonPreference
         self.comboButtons = Self.comboButtons(for: menuShortcutPreference?.current ?? .none)
     }
 
@@ -152,11 +155,11 @@ final class LibretroControllerInput {
         pad.rightThumbstick.valueChangedHandler = stickHandler(for: .right)
     }
 
-    /// Picks up the face-button swap, the menu shortcut and the speed hotkeys
-    /// after they changed in the in-game menu, without restarting the core. Rebinding the handlers is
-    /// what makes the swap live: the alternative, resolving the preference
-    /// inside every handler, would pay a UserDefaults read per button event for
-    /// a value that hardly ever changes.
+    /// Picks up the face-button swap, the menu shortcut, the Select button and
+    /// the speed hotkeys after they changed in the in-game menu, without
+    /// restarting the core. Rebinding the handlers is what makes the swap live:
+    /// the alternative, resolving the preference inside every handler, would pay
+    /// a UserDefaults read per button event for a value that hardly ever changes.
     func reloadPreferences(for controller: GCController?) {
         comboButtons = Self.comboButtons(for: menuShortcutPreference?.current ?? .none)
         // A face button held while the swap lands would send its release to the
@@ -266,7 +269,11 @@ final class LibretroControllerInput {
     // MARK: - Private helpers
 
     /// Every digital button of the pad and the libretro button it drives.
-    private static func bindings(of pad: GCExtendedGamepad, faceButtonsSwapped swapped: Bool) -> [ButtonBinding] {
+    private static func bindings(
+        of pad: GCExtendedGamepad,
+        faceButtonsSwapped swapped: Bool,
+        selectButton: SelectButton
+    ) -> [ButtonBinding] {
         var bindings: [ButtonBinding] = [
             .init(element: pad.dpad.up, button: .up),
             .init(element: pad.dpad.down, button: .down),
@@ -296,8 +303,14 @@ final class LibretroControllerInput {
         // simply do not have.
         if let l3 = pad.leftThumbstickButton { bindings.append(.init(element: l3, button: .l3)) }
         if let r3 = pad.rightThumbstickButton { bindings.append(.init(element: r3, button: .r3)) }
-        if let select = pad.buttonOptions { bindings.append(.init(element: select, button: .select)) }
+        if let select = pad.selectElement(for: selectButton) { bindings.append(.init(element: select, button: .select)) }
         return bindings
+    }
+
+    /// Without a preference, so everywhere but on tvOS, the pad's own button.
+    private func selectButton(on pad: GCExtendedGamepad) -> SelectButton {
+        guard let selectButtonPreference else { return .standard }
+        return .resolved(chosen: selectButtonPreference.chosen, hasTouchpad: pad.touchpadClick != nil)
     }
 
     private func installButtonHandlers(on pad: GCExtendedGamepad) {
@@ -307,7 +320,13 @@ final class LibretroControllerInput {
         // Independent of the hardware swap above: the profile can legitimately
         // be forced against a different pad than what's actually connected.
         menuConfirmsOnTheRight = faceButtonSwap?.confirmsOnTheRight(detected: detected) ?? false
-        buttonBindings = Self.bindings(of: pad, faceButtonsSwapped: faceButtonsSwapped)
+        // Select may have moved to the other one, only one of them may drive it.
+        pad.buttonOptions?.valueChangedHandler = nil
+        pad.touchpadClick?.valueChangedHandler = nil
+        #if os(tvOS)
+        pad.disableRecordingButton()
+        #endif
+        buttonBindings = Self.bindings(of: pad, faceButtonsSwapped: faceButtonsSwapped, selectButton: selectButton(on: pad))
         speedHotkeys = (speedHotkeysPreference?.current ?? .selectTriggers).supported(hasStickClicks: pad.hasStickClicks)
         Self.log.info("""
             player \(self.player + 1): \(controller?.vendorName ?? "unknown", privacy: .public) \
@@ -616,14 +635,12 @@ final class LibretroControllerInput {
         pad.rightThumbstickButton?.valueChangedHandler = nil
         pad.buttonMenu.valueChangedHandler     = nil
         pad.buttonOptions?.valueChangedHandler = nil
+        pad.touchpadClick?.valueChangedHandler = nil
+        #if os(tvOS)
+        pad.enableRecordingButton()
+        #endif
         pad.leftThumbstick.valueChangedHandler  = nil
         pad.rightThumbstick.valueChangedHandler = nil
-    }
-}
-
-extension GCExtendedGamepad {
-    var hasStickClicks: Bool {
-        leftThumbstickButton != nil && rightThumbstickButton != nil
     }
 }
 

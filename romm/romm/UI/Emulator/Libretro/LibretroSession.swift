@@ -176,6 +176,7 @@ final class LibretroSession: NSObject {
         picturePreference: PPicturePreference? = nil,
         rewindPreference: PRewindPreference? = nil,
         speedHotkeysPreference: PSpeedHotkeysPreference? = nil,
+        selectButtonPreference: PSelectButtonPreference? = nil,
         cloudSync: CloudSaveSyncService? = nil,
         discSource: PGameDiscSource? = nil,
         enableControllerHotkeys: Bool = false
@@ -225,7 +226,8 @@ final class LibretroSession: NSObject {
                 player: player,
                 menuShortcutPreference: menuShortcutPreference,
                 faceButtonSwap: faceButtonSwap,
-                speedHotkeysPreference: speedHotkeysPreference
+                speedHotkeysPreference: speedHotkeysPreference,
+                selectButtonPreference: selectButtonPreference
             )
         }
         self.attachedControllers = Array(repeating: nil, count: LibretroFrontend.maxPlayers)
@@ -600,16 +602,8 @@ final class LibretroSession: NSObject {
         viewController.applyAspectConstraints()
     }
 
-    /// The family of player one's pad, `nil` when none is attached or it
-    /// cannot be told.
-    var playerOneControllerLayout: ControllerLayout? {
-        attachedControllers.first?.flatMap(ControllerLayout.detect)
-    }
-
-    /// Whether player one's sticks can be clicked. `true` without a pad, so
-    /// nothing is hidden before one is connected.
-    var playerOneHasStickClicks: Bool {
-        attachedControllers.first??.extendedGamepad?.hasStickClicks ?? true
+    var playerOnePad: ConnectedPad {
+        attachedControllers.first?.map(ConnectedPad.init) ?? .notConnected
     }
 
     /// Picks up the face-button swap and the menu shortcut changed in the

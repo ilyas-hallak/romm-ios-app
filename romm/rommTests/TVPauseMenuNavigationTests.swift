@@ -131,7 +131,8 @@ struct TVPauseMenuNavigationTests {
 
     @Test(arguments: [
         (TVSettingsOverlayItem.controllerProfile, EmulatorMenuCommand.down, TVSettingsOverlayItem.swapFaceButtons),
-        (.swapFaceButtons, .down, .speedHotkeys),
+        (.swapFaceButtons, .down, .selectButton),
+        (.selectButton, .down, .speedHotkeys),
         (.speedHotkeys, .down, .ps1Resolution),
         (.ps1Resolution, .down, .picture),
         (.picture, .down, .dualShockAnalog),
@@ -143,7 +144,8 @@ struct TVPauseMenuNavigationTests {
         (.dualShockAnalog, .up, .picture),
         (.picture, .up, .ps1Resolution),
         (.ps1Resolution, .up, .speedHotkeys),
-        (.speedHotkeys, .up, .swapFaceButtons),
+        (.speedHotkeys, .up, .selectButton),
+        (.selectButton, .up, .swapFaceButtons),
         (.swapFaceButtons, .up, .controllerProfile),
         (.controllerProfile, .up, .controllerProfile),
     ])
@@ -155,7 +157,7 @@ struct TVPauseMenuNavigationTests {
     /// resolution, the DualShock analog switch and the PAL hint.
     static let hiddenSettingsCombinations: [Set<TVSettingsOverlayItem>] = {
         let optional: [[TVSettingsOverlayItem]] = [
-            [.controllerProfile, .swapFaceButtons], [.speedHotkeys], [.ps1Resolution], [.picture], [.dualShockAnalog],
+            [.controllerProfile, .swapFaceButtons], [.selectButton], [.speedHotkeys], [.ps1Resolution], [.picture], [.dualShockAnalog],
             [.palFrameRateHint],
         ]
         return (0..<(1 << optional.count)).map { mask in

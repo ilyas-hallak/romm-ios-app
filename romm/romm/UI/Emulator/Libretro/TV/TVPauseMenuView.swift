@@ -29,6 +29,7 @@ struct TVPauseMenuView: View {
     let picturePreference: PPicturePreference?
     let analogSticksPreference: PAnalogSticksPreference?
     let speedHotkeysPreference: PSpeedHotkeysPreference?
+    let selectButtonPreference: PSelectButtonPreference?
     /// `nil` when the game has no manual.
     let makeManualReader: (() -> TVManualReaderModel?)?
     let onResume: () -> Void
@@ -52,6 +53,7 @@ struct TVPauseMenuView: View {
     @State private var pictureMode = PictureMode.sharp
     @State private var analogSticksEnabled = false
     @State private var speedHotkeys = SpeedHotkeys.selectTriggers
+    @State private var chosenSelect: SelectButton?
     @State private var hasPad = false
     /// The tiles alone, `tileGridWidth` spans the whole card.
     @State private var gridWidth: CGFloat?
@@ -78,6 +80,7 @@ struct TVPauseMenuView: View {
         picturePreference: PPicturePreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
         speedHotkeysPreference: PSpeedHotkeysPreference? = nil,
+        selectButtonPreference: PSelectButtonPreference? = nil,
         makeManualReader: (() -> TVManualReaderModel?)? = nil,
         onResume: @escaping () -> Void,
         onDiscChanged: @escaping (Int) -> Void,
@@ -94,6 +97,7 @@ struct TVPauseMenuView: View {
         self.picturePreference = picturePreference
         self.analogSticksPreference = analogSticksPreference
         self.speedHotkeysPreference = speedHotkeysPreference
+        self.selectButtonPreference = selectButtonPreference
         self.makeManualReader = makeManualReader
         self.onResume = onResume
         self.onDiscChanged = onDiscChanged
@@ -121,6 +125,7 @@ struct TVPauseMenuView: View {
             pictureMode = picturePreference?.mode(forRomId: romId) ?? .sharp
             analogSticksEnabled = analogSticksPreference?.isEnabled ?? false
             speedHotkeys = speedHotkeysPreference?.current ?? .selectTriggers
+            chosenSelect = selectButtonPreference?.chosen
             hasPad = GCController.controllers().contains { $0.extendedGamepad != nil }
             isFastForwarding = session?.isFastForwarding ?? false
             showPALFrameRateHint = session?.shouldShowPALFrameRateHint ?? false
@@ -295,7 +300,7 @@ struct TVPauseMenuView: View {
 
     private var hotkeyBar: some View {
         HotkeyBarFlowLayout(spacing: 14, lineSpacing: 14) {
-            ForEach(TVHotkeyReference.rows(for: controllerLayout, speedHotkeys: usedSpeedHotkeys)) { row in
+            ForEach(TVHotkeyReference.rows(for: controllerLayout, speedHotkeys: usedSpeedHotkeys, selectLabel: selectLabel)) { row in
                 hotkeyChip(row)
             }
         }
@@ -317,14 +322,21 @@ struct TVPauseMenuView: View {
 
     /// What the face buttons and symbols follow right now.
     private var controllerLayout: ControllerLayout {
-        controllerProfile.layout(detected: session?.playerOneControllerLayout)
+        controllerProfile.layout(detected: pad.layout)
     }
 
-    private var hasStickClicks: Bool { session?.playerOneHasStickClicks ?? true }
+    /// Player one's, the only pad the menu and the hotkeys listen to.
+    private var pad: ConnectedPad { session?.playerOnePad ?? .notConnected }
 
     private var usedSpeedHotkeys: SpeedHotkeys {
-        speedHotkeys.supported(hasStickClicks: hasStickClicks)
+        speedHotkeys.supported(hasStickClicks: pad.hasStickClicks)
     }
+
+    private var selectButton: SelectButton {
+        .resolved(chosen: chosenSelect, hasTouchpad: pad.hasTouchpad)
+    }
+
+    private var selectLabel: String { selectButton.hotkeyLabel(hasTouchpad: pad.hasTouchpad) }
 
     private var hasState: Bool { session?.hasState(slot: selectedSlot) == true }
     private var canUndoSave: Bool { session?.hasUndoSave(slot: selectedSlot) == true }
@@ -582,6 +594,11 @@ struct TVPauseMenuView: View {
                         toggleSwapFaceButtons()
                     }
                 }
+                if offersSelectButton {
+                    settingsValueRow("Select Button", value: touchpadSelectButton.title, item: .selectButton) { _ in
+                        toggleSelectButton()
+                    }
+                }
                 if offersSpeedHotkeys {
                     settingsValueRow("Rewind & Fast Forward", value: speedHotkeys.title(for: controllerLayout), item: .speedHotkeys) { _ in
                         toggleSpeedHotkeys()
@@ -612,7 +629,7 @@ struct TVPauseMenuView: View {
 
     /// Nothing to choose on a pad whose sticks cannot be clicked.
     private var offersSpeedHotkeys: Bool {
-        speedHotkeysPreference != nil && hasStickClicks
+        speedHotkeysPreference != nil && pad.hasStickClicks
     }
 
     /// PlayStation only. RGB32 output only takes effect on the next
@@ -723,6 +740,7 @@ struct TVPauseMenuView: View {
     private func isSettingsItemAvailable(_ item: TVSettingsOverlayItem) -> Bool {
         switch item {
         case .controllerProfile, .swapFaceButtons: controllerProfilePreference != nil
+        case .selectButton: offersSelectButton
         case .speedHotkeys: offersSpeedHotkeys
         case .ps1Resolution: offersPS1Resolution
         case .picture: offersPicture
@@ -739,6 +757,18 @@ struct TVPauseMenuView: View {
     private func toggleSwapFaceButtons() {
         swapFaceButtons.toggle()
         controllerProfilePreference?.isSwapped = swapFaceButtons
+        session?.reloadControllerPreferences()
+    }
+
+    /// Only PlayStation pads have a second button to offer.
+    private var offersSelectButton: Bool { selectButtonPreference != nil && ConnectedPad.isTouchpadConnected }
+
+    /// What the pads that have the choice use, player one's may not be one of them.
+    private var touchpadSelectButton: SelectButton { .resolved(chosen: chosenSelect, hasTouchpad: true) }
+
+    private func toggleSelectButton() {
+        chosenSelect = touchpadSelectButton == .standard ? .touchpad : .standard
+        selectButtonPreference?.chosen = chosenSelect
         session?.reloadControllerPreferences()
     }
 
@@ -973,6 +1003,10 @@ struct TVPauseMenuView: View {
             togglePictureMode()
             return
         }
+        if current == .selectButton, command == .left || command == .right {
+            toggleSelectButton()
+            return
+        }
         if current == .speedHotkeys, command == .left || command == .right {
             toggleSpeedHotkeys()
             return
@@ -989,6 +1023,7 @@ struct TVPauseMenuView: View {
             case .swapFaceButtons: toggleSwapFaceButtons()
             case .ps1Resolution: togglePS1Resolution()
             case .picture: togglePictureMode()
+            case .selectButton: toggleSelectButton()
             case .speedHotkeys: toggleSpeedHotkeys()
             case .dualShockAnalog: toggleAnalogSticks()
             case .palFrameRateHint: dismissPALFrameRateHint()

@@ -43,6 +43,7 @@ final class TVDependencies {
     let picturePreference: PPicturePreference = UserDefaultsPicturePreferenceStore()
     let rewindPreference: PRewindPreference = UserDefaultsRewindPreferenceStore()
     let speedHotkeysPreference: PSpeedHotkeysPreference = UserDefaultsSpeedHotkeysPreferenceStore()
+    let selectButtonPreference: PSelectButtonPreference = UserDefaultsSelectButtonPreferenceStore()
     /// Same store class the iPhone uses: the two apps run on separate
     /// devices, so nothing is actually shared between them, but reusing it
     /// keeps the DualShock preference defined once instead of twice. Off by
@@ -106,6 +107,7 @@ final class TVDependencies {
             picturePreference: picturePreference,
             rewindPreference: rewindPreference,
             speedHotkeysPreference: speedHotkeysPreference,
+            selectButtonPreference: selectButtonPreference,
             analogSticksPreference: analogSticksPreference,
             rumblePreference: rumblePreference,
             manualRepository: manualRepository,

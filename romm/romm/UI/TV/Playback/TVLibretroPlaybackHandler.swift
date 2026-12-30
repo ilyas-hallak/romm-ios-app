@@ -26,6 +26,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
     private let picturePreference: PPicturePreference?
     private let rewindPreference: PRewindPreference?
     private let speedHotkeysPreference: PSpeedHotkeysPreference?
+    private let selectButtonPreference: PSelectButtonPreference?
     private let analogSticksPreference: PAnalogSticksPreference?
     private let rumblePreference: PRumblePreference?
     private let manualRepository: PManualFileRepository?
@@ -44,6 +45,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         picturePreference: PPicturePreference? = nil,
         rewindPreference: PRewindPreference? = nil,
         speedHotkeysPreference: PSpeedHotkeysPreference? = nil,
+        selectButtonPreference: PSelectButtonPreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
         rumblePreference: PRumblePreference? = nil,
         manualRepository: PManualFileRepository? = nil,
@@ -61,6 +63,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         self.picturePreference = picturePreference
         self.rewindPreference = rewindPreference
         self.speedHotkeysPreference = speedHotkeysPreference
+        self.selectButtonPreference = selectButtonPreference
         self.analogSticksPreference = analogSticksPreference
         self.rumblePreference = rumblePreference
         self.manualRepository = manualRepository
@@ -136,6 +139,7 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
             picturePreference: picturePreference,
             rewindPreference: rewindPreference,
             speedHotkeysPreference: speedHotkeysPreference,
+            selectButtonPreference: selectButtonPreference,
             analogSticksPreference: analogSticksPreference,
             rumblePreference: rumblePreference,
             manualRepository: manualRepository,
