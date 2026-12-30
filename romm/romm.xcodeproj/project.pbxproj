@@ -304,6 +304,7 @@
 			membershipExceptions = (
 				Data/Preferences/UserDefaultsControllerSkinPreferenceStore.swift,
 				Data/Preferences/UserDefaultsControllerProfilePreferenceStore.swift,
+				Data/Preferences/UserDefaultsControlsHintPreferenceStore.swift,
 				Data/Preferences/UserDefaultsEmulatorBezelPreferenceStore.swift,
 				Data/Preferences/UserDefaultsEmulatorMenuShortcutPreferenceStore.swift,
 				Data/Preferences/UserDefaultsEmulatorScreenPositionPreferenceStore.swift,
@@ -328,6 +329,7 @@
 				Domain/Models/ControllerSkinInfo.swift,
 				Domain/Models/ControllerSkinLink.swift,
 				Domain/Models/ControllerSkinPreference.swift,
+				Domain/Models/ControlsHintPreference.swift,
 				Domain/Models/EmulatorBezelPreference.swift,
 				Domain/Models/EmulatorMenuShortcut.swift,
 				Domain/Models/EmulatorScreenPositionPreference.swift,
@@ -369,6 +371,7 @@
 				UI/Emulator/CloudSync/CloudSaveSyncService.swift,
 				UI/Emulator/Common/ConnectedPad.swift,
 				"UI/Emulator/Common/ControllerLayout+Labels.swift",
+				UI/Emulator/Common/ControlsHint.swift,
 				UI/Emulator/Common/CoreBatteryFile.swift,
 				UI/Emulator/Common/EmulatorMenuButtonOverlay.swift,
 				"UI/Emulator/Common/GCExtendedGamepad+Select.swift",

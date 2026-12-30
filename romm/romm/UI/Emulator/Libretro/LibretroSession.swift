@@ -33,6 +33,8 @@ final class LibretroSession: NSObject {
     private var closeTrayTask: Task<Void, Never>?
     /// Something the player should know about that did not come from a button.
     var onNotice: ((String) -> Void)?
+    /// The core is up and draws. Not called when starting it failed.
+    var onStarted: (() -> Void)?
 
     // MARK: - Rumble
     // Shared between iOS and tvOS: a tvOS session always has a physical
@@ -504,6 +506,7 @@ final class LibretroSession: NSObject {
 
             switchPadToAnalogIfNeeded()
             frontend.startRunLoop()
+            onStarted?()
         } catch let error as LibretroFrontend.FrontendError {
             print("[Libretro] start failed: \(error.diagnosticDescription)")
             viewController.showError(error.localizedDescription)
@@ -602,8 +605,10 @@ final class LibretroSession: NSObject {
         viewController.applyAspectConstraints()
     }
 
+    var playerOneController: GCController? { attachedControllers.first ?? nil }
+
     var playerOnePad: ConnectedPad {
-        attachedControllers.first?.map(ConnectedPad.init) ?? .notConnected
+        playerOneController.map(ConnectedPad.init) ?? .notConnected
     }
 
     /// Picks up the face-button swap and the menu shortcut changed in the

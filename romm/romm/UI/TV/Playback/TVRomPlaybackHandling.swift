@@ -26,6 +26,7 @@ struct TVPlayback: Identifiable {
     var rewindPreference: PRewindPreference? = nil
     var speedHotkeysPreference: PSpeedHotkeysPreference? = nil
     var selectButtonPreference: PSelectButtonPreference? = nil
+    var controlsHintPreference: PControlsHintPreference? = nil
     var analogSticksPreference: PAnalogSticksPreference? = nil
     var rumblePreference: PRumblePreference? = nil
     var manualRepository: PManualFileRepository? = nil

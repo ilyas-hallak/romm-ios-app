@@ -26,6 +26,7 @@ struct TVLibretroPlayerView: View {
     private let analogSticksPreference: PAnalogSticksPreference?
     private let speedHotkeysPreference: PSpeedHotkeysPreference?
     private let selectButtonPreference: PSelectButtonPreference?
+    private let controlsHintPreference: PControlsHintPreference?
 
     init(playback: TVPlayback, getLastSyncUseCase: PGetLastSyncUseCase? = nil, onQuit: @escaping () -> Void) {
         self._viewModel = State(wrappedValue: TVLibretroPlayerViewModel(playback: playback))
@@ -40,6 +41,7 @@ struct TVLibretroPlayerView: View {
         self.analogSticksPreference = playback.analogSticksPreference
         self.speedHotkeysPreference = playback.speedHotkeysPreference
         self.selectButtonPreference = playback.selectButtonPreference
+        self.controlsHintPreference = playback.controlsHintPreference
     }
 
     var body: some View {
@@ -147,6 +149,9 @@ struct TVLibretroPlayerView: View {
                 .transition(.opacity)
                 .allowsHitTesting(false)
             }
+            ControlsHintOverlay(
+                isGameVisible: viewModel.hasStarted && !viewModel.isLoading && !showMenu, makeHint: makeControlsHint
+            )
             if showMenu {
                 TVPauseMenuView(
                     session: viewModel.session,
@@ -161,6 +166,7 @@ struct TVLibretroPlayerView: View {
                     analogSticksPreference: analogSticksPreference,
                     speedHotkeysPreference: speedHotkeysPreference,
                     selectButtonPreference: selectButtonPreference,
+                    controlsHintPreference: controlsHintPreference,
                     makeManualReader: viewModel.hasManual ? { viewModel.makeManualReader() } : nil,
                     onResume: { showMenu = false },
                     onDiscChanged: { showToast("Disc \($0) inserted", for: .seconds(3)) },
@@ -180,6 +186,18 @@ struct TVLibretroPlayerView: View {
         .animation(.easeOut(duration: 0.2), value: showMenu)
         .animation(.easeOut(duration: 0.2), value: hotkeyToast)
         .animation(.easeOut(duration: 0.2), value: rewindProgress)
+    }
+
+    private func makeControlsHint() -> ControlsHint? {
+        guard controlsHintPreference?.isEnabled ?? true else { return nil }
+        guard let session = viewModel.session, let controller = session.playerOneController else { return nil }
+        return ControlsHint(
+            controller: controller,
+            profile: controllerProfilePreference?.profile ?? .automatic,
+            chosenSelect: selectButtonPreference?.chosen,
+            speedHotkeys: speedHotkeysPreference?.current ?? .selectTriggers,
+            canRewind: session.canRewind
+        )
     }
 
     /// tvOS may end the app in the background without another call, so the

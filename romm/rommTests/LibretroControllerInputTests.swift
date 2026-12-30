@@ -176,11 +176,11 @@ struct LibretroControllerInputTests {
 
     /// The labels follow the pad in hand, whatever profile was picked.
     @Test func theHotkeyListNamesTheSelectButtonInUse() {
-        #expect(SelectButton.touchpad.hotkeyLabel(hasTouchpad: true) == "TOUCHPAD")
-        #expect(SelectButton.standard.hotkeyLabel(hasTouchpad: true) == "SHARE")
-        #expect(SelectButton.standard.hotkeyLabel(hasTouchpad: false) == "SELECT")
+        #expect(SelectButton.touchpad.label(hasTouchpad: true) == "Touchpad")
+        #expect(SelectButton.standard.label(hasTouchpad: true) == "Share")
+        #expect(SelectButton.standard.label(hasTouchpad: false) == "Select")
 
-        let rows = TVHotkeyReference.rows(for: .xbox, speedHotkeys: .thumbsticks, selectLabel: "TOUCHPAD")
+        let rows = TVHotkeyReference.rows(for: .xbox, speedHotkeys: .thumbsticks, selectLabel: "Touchpad")
         #expect(rows.map(\.combo) == ["TOUCHPAD+RB", "TOUCHPAD+LB", "RS (hold)", "LS (hold)", "MENU"])
     }
 

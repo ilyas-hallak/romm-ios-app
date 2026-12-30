@@ -103,11 +103,11 @@ extension SelectButton {
         }
     }
 
-    /// The button as the hotkey list prints it. Only pads with a touchpad
-    /// need to say which of the two it is.
-    func hotkeyLabel(hasTouchpad: Bool) -> String {
-        guard hasTouchpad else { return "SELECT" }
-        return self == .touchpad ? "TOUCHPAD" : "SHARE"
+    /// The button's name in hotkeys. Only pads with a touchpad need to say
+    /// which of the two it is.
+    func label(hasTouchpad: Bool) -> String {
+        guard hasTouchpad else { return "Select" }
+        return self == .touchpad ? "Touchpad" : "Share"
     }
 }
 

@@ -136,11 +136,13 @@ struct TVPauseMenuNavigationTests {
         (.speedHotkeys, .down, .ps1Resolution),
         (.ps1Resolution, .down, .picture),
         (.picture, .down, .dualShockAnalog),
-        (.dualShockAnalog, .down, .palFrameRateHint),
+        (.dualShockAnalog, .down, .controlsHint),
+        (.controlsHint, .down, .palFrameRateHint),
         (.palFrameRateHint, .down, .close),
         (.close, .down, .close),
         (.close, .up, .palFrameRateHint),
-        (.palFrameRateHint, .up, .dualShockAnalog),
+        (.palFrameRateHint, .up, .controlsHint),
+        (.controlsHint, .up, .dualShockAnalog),
         (.dualShockAnalog, .up, .picture),
         (.picture, .up, .ps1Resolution),
         (.ps1Resolution, .up, .speedHotkeys),
@@ -158,7 +160,7 @@ struct TVPauseMenuNavigationTests {
     static let hiddenSettingsCombinations: [Set<TVSettingsOverlayItem>] = {
         let optional: [[TVSettingsOverlayItem]] = [
             [.controllerProfile, .swapFaceButtons], [.selectButton], [.speedHotkeys], [.ps1Resolution], [.picture], [.dualShockAnalog],
-            [.palFrameRateHint],
+            [.controlsHint], [.palFrameRateHint],
         ]
         return (0..<(1 << optional.count)).map { mask in
             Set(optional.indices.filter { mask & (1 << $0) != 0 }.flatMap { optional[$0] })
