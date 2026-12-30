@@ -94,7 +94,7 @@ struct TVDownloadsView: View {
             Button("Cancel", role: .cancel) { pendingActionRom = nil }
         }
         .navigationDestination(item: $detailRom) { rom in
-            TVRomDetailView(viewModel: dependencies.makeRomDetailViewModel(rom: rom.toRom()))
+            TVRomDetailView(viewModel: dependencies.makeRomDetailViewModel(rom: rom.toRom()), dependencies: dependencies)
         }
     }
 

@@ -11,6 +11,7 @@ import SwiftUI
 struct TVRomDetailHeroView: View {
     let viewModel: TVRomDetailViewModel
     var isPlayFocused: FocusState<Bool>.Binding
+    var isMoreFocused: FocusState<Bool>.Binding
     @Binding var showDeleteConfirmation: Bool
 
     var body: some View {
@@ -121,7 +122,7 @@ struct TVRomDetailHeroView: View {
 
     private var actionRow: some View {
         HStack(spacing: RommSpacing.contentSpacing) {
-            playButton
+            mainButton
             continueButton
             favouriteButton
             if viewModel.hasManual {
@@ -139,8 +140,11 @@ struct TVRomDetailHeroView: View {
     /// reaches it without leaving the action row.
     @ViewBuilder
     private var moreButton: some View {
-        if !viewModel.actions.isEmpty || !membership.collections.isEmpty {
+        if !viewModel.actions.isEmpty || !membership.collections.isEmpty || viewModel.streamPlacement == .moreMenu {
             Menu {
+                if viewModel.streamPlacement == .moreMenu {
+                    streamMenuItem
+                }
                 if !membership.collections.isEmpty {
                     collectionsMenu
                 }
@@ -154,6 +158,7 @@ struct TVRomDetailHeroView: View {
             }
             .buttonStyle(.bordered)
             .clipShape(Circle())
+            .focused(isMoreFocused)
         }
     }
 
@@ -179,44 +184,69 @@ struct TVRomDetailHeroView: View {
         }
     }
 
-    /// The screen's main action: play right away if the ROM is on this Apple
-    /// TV, otherwise redownload it first and play once it lands. Whichever
-    /// state that redownload is in reuses the same button slot.
+    /// The screen's main action: stream, or play right away if the ROM is on
+    /// this Apple TV, otherwise redownload it first and play once it lands.
+    /// Stays one button when Play turns into Stream, so it keeps the focus.
     @ViewBuilder
-    private var playButton: some View {
-        if viewModel.canPlay {
-            Button { viewModel.play() } label: { Self.actionLabel("Play") }
-                .buttonStyle(.borderedProminent)
-                .tint(RommColors.accent)
-                .focused(isPlayFocused)
+    private var mainButton: some View {
+        if isStreamOnly || viewModel.canPlay || isReadyToDownload {
+            Button {
+                if isStreamOnly { viewModel.stream() } else { viewModel.play() }
+            } label: {
+                Self.actionLabel(isStreamOnly ? "Stream" : "Play")
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(RommColors.accent)
+            .focused(isPlayFocused)
         } else {
-            switch viewModel.downloadStatus {
-            case .queued:
-                Label("Queued", systemImage: "clock")
+            downloadState
+        }
+    }
+
+    private var isStreamOnly: Bool { viewModel.streamPlacement == .mainButton }
+
+    private var isReadyToDownload: Bool {
+        switch viewModel.downloadStatus {
+        case nil, .cancelled, .finished: !viewModel.isMissingFromServer
+        case .queued, .downloading, .finalizing, .failed: false
+        }
+    }
+
+    /// Whichever state a redownload is in reuses the main button's slot.
+    @ViewBuilder
+    private var downloadState: some View {
+        switch viewModel.downloadStatus {
+        case .queued:
+            Label("Queued", systemImage: "clock")
+                .frame(minHeight: Self.actionButtonHeight)
+        case .downloading(let progress, _):
+            if let progress {
+                Label("Downloading \(Int((progress * 100).rounded()))%", systemImage: "arrow.down.circle")
                     .frame(minHeight: Self.actionButtonHeight)
-            case .downloading(let progress, _):
-                if let progress {
-                    Label("Downloading \(Int((progress * 100).rounded()))%", systemImage: "arrow.down.circle")
-                        .frame(minHeight: Self.actionButtonHeight)
-                } else {
-                    Label("Downloading…", systemImage: "arrow.down.circle")
-                        .frame(minHeight: Self.actionButtonHeight)
-                }
-            case .finalizing:
-                Label("Finishing…", systemImage: "arrow.down.circle")
+            } else {
+                Label("Downloading…", systemImage: "arrow.down.circle")
                     .frame(minHeight: Self.actionButtonHeight)
-            // Only once nothing is in flight, so a stale flag never hides progress.
-            case _ where viewModel.isMissingFromServer:
-                Label("File missing on server", systemImage: "exclamationmark.triangle")
-                    .frame(minHeight: Self.actionButtonHeight)
-            case .failed:
-                Button { viewModel.play() } label: { Self.actionLabel("Try Again") }
-                    .buttonStyle(.bordered)
-            case nil, .cancelled, .finished:
-                Button { viewModel.play() } label: { Self.actionLabel("Play") }
-                    .buttonStyle(.borderedProminent)
-                    .tint(RommColors.accent)
-                    .focused(isPlayFocused)
+            }
+        case .finalizing:
+            Label("Finishing…", systemImage: "arrow.down.circle")
+                .frame(minHeight: Self.actionButtonHeight)
+        // Only once nothing is in flight, so a stale flag never hides progress.
+        case _ where viewModel.isMissingFromServer:
+            Label("File missing on server", systemImage: "exclamationmark.triangle")
+                .frame(minHeight: Self.actionButtonHeight)
+        case .failed:
+            Button { viewModel.play() } label: { Self.actionLabel("Try Again") }
+                .buttonStyle(.bordered)
+        case nil, .cancelled, .finished:
+            EmptyView()
+        }
+    }
+
+    /// The game also plays here, so this says what happens to its progress.
+    private var streamMenuItem: some View {
+        Section("Progress from this Apple TV is used when it was synced. Save states are not shared.") {
+            Button { viewModel.stream() } label: {
+                Label("Stream from Server", systemImage: "play.tv")
             }
         }
     }

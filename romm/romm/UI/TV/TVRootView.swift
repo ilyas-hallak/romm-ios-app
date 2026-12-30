@@ -41,7 +41,8 @@ struct TVRootView: View {
         // system appearance.
         .preferredColorScheme(.dark)
         .onOpenURL { url in
-            guard session.isPaired, let romId = TopShelfLink.romId(from: url) else { return }
+            guard session.isPaired, !dependencies.streamingOffer.isStreamOpen,
+                  let romId = TopShelfLink.romId(from: url) else { return }
             Task { await continuePlaying.play(romId: romId) }
         }
         // Leaving the app also refreshes, so a game started from Downloads or
@@ -82,6 +83,7 @@ struct TVRootView: View {
     private func logOut() {
         session.logOut()
         dependencies.streamingCoordinators.reset()
+        dependencies.streamingOffer.reset()
         continuePlaying.clear()
     }
 

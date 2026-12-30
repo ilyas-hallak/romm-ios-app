@@ -120,8 +120,14 @@ final class TVSearchViewModel {
             isOffline = false
             // Search is not grouped by meta id, so a ROM whose file is gone
             // would sit next to the playable one under the same name.
-            results = applyPlatformVisibility(to: roms.filter(\.isPlayable))
+            let playable = roms.filter(\.isPlayable)
+            results = applyPlatformVisibility(to: playable)
             recentSearchesStore.record(query)
+            isLoading = false
+            // A slow answer must not hold up what plays here anyway.
+            await platformCores.refreshStreaming()
+            guard !Task.isCancelled else { return }
+            results = applyPlatformVisibility(to: playable)
         } catch is CancellationError {
             return
         } catch let urlError as URLError where urlError.code == .cancelled {
@@ -143,6 +149,6 @@ final class TVSearchViewModel {
 
     private func applyPlatformVisibility(to roms: [Rom]) -> [Rom] {
         guard platformVisibilityPreference.showOnlyPlayablePlatforms else { return roms }
-        return roms.filter { platformCores.core(forPlatformSlug: $0.platformSlug) != nil }
+        return roms.filter { platformCores.isPlayable($0.platformSlug) }
     }
 }

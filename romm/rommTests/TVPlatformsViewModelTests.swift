@@ -42,8 +42,8 @@ struct TVPlatformsViewModelTests {
         await viewModel.load()
 
         #expect(viewModel.rows.map(\.platform.id) == [1, 3])
-        #expect(viewModel.rows.first?.hasCore == true)
-        #expect(viewModel.rows.last?.hasCore == false)
+        #expect(viewModel.rows.first?.isPlayable == true)
+        #expect(viewModel.rows.last?.isPlayable == false)
         #expect(viewModel.isLoading == false)
         #expect(viewModel.errorMessage == nil)
     }
@@ -65,6 +65,35 @@ struct TVPlatformsViewModelTests {
         await viewModel.load()
 
         #expect(viewModel.rows.map(\.platform.id) == [1])
+    }
+
+    @Test func aSlowStreamingAnswerDoesNotHoldUpThePlatforms() async {
+        let platforms = FakePlatformsRepository()
+        platforms.platforms = [
+            Platform(id: 1, name: "Game Boy", slug: "gb", romCount: 12),
+            Platform(id: 2, name: "PlayStation 2", slug: "ps2", romCount: 3)
+        ]
+        let availability = FakePlatformsCoreAvailability()
+        availability.availableCores = [.gambatte]
+        let streaming = FakeGetStreamingAvailability(streaming: ["ps2"])
+        let preferences = FakeStreamingPreferences()
+        preferences.isEnabled = true
+        let viewModel = TVPlatformsViewModel(
+            getPlatformsUseCase: GetPlatformsUseCase(platformsRepository: platforms),
+            platformCores: TVPlatformCores(
+                availability: availability,
+                streamingOffer: TVStreamingOffer(preferences: preferences, getAvailability: streaming)
+            ),
+            localROMRepository: RecordingLocalROMRepository(),
+            platformVisibilityPreference: FakePlatformVisibilityPreference(showOnlyPlayablePlatforms: true)
+        )
+        var shownWhileWaiting: [Int] = []
+        streaming.beforeAnswer = { shownWhileWaiting = viewModel.rows.map(\.platform.id) }
+
+        await viewModel.load()
+
+        #expect(shownWhileWaiting == [1])
+        #expect(viewModel.rows.map(\.platform.id) == [1, 2])
     }
 
     @Test func loadAnnotatesRowsWithTheDownloadedCountForTheirPlatform() async {

@@ -34,6 +34,12 @@ struct StateCoreScopeTests {
         #expect(deltaCore.accepts(stateTaggedWith: "mgba"))
     }
 
+    @Test func statesOfAStreamedGameAreNotAccepted() {
+        #expect(!iPhonePCSX.accepts(stateTaggedWith: "duckstation"))
+        #expect(!iPhonePCSX.accepts(stateTaggedWith: "PCSX2"))
+        #expect(iPhonePCSX.accepts(stateTaggedWith: "pcsx_rearmed"))
+    }
+
     @Test func fileNameCarriesTheQualifier() {
         #expect(deltaCore.fileName(slot: 3) == "slot3.state")
         #expect(tvGambatte.fileName(slot: 3) == "slot3.gambatte.state")

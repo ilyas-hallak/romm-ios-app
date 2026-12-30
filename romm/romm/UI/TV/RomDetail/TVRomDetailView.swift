@@ -11,11 +11,15 @@ import SwiftUI
 struct TVRomDetailView: View {
     @State private var viewModel: TVRomDetailViewModel
     @FocusState private var isPlayFocused: Bool
+    @FocusState private var isMoreFocused: Bool
     @State private var showDeleteConfirmation = false
     @State private var isSummaryExpanded = false
 
-    init(viewModel: TVRomDetailViewModel) {
+    private let dependencies: TVDependencies
+
+    init(viewModel: TVRomDetailViewModel, dependencies: TVDependencies) {
         _viewModel = State(wrappedValue: viewModel)
+        self.dependencies = dependencies
     }
 
     var body: some View {
@@ -27,6 +31,7 @@ struct TVRomDetailView: View {
                     TVRomDetailHeroView(
                         viewModel: viewModel,
                         isPlayFocused: $isPlayFocused,
+                        isMoreFocused: $isMoreFocused,
                         showDeleteConfirmation: $showDeleteConfirmation
                     )
                     TVRomDetailTabsView(viewModel: viewModel, isSummaryExpanded: $isSummaryExpanded)
@@ -37,6 +42,7 @@ struct TVRomDetailView: View {
             .scrollClipDisabled()
         }
         .task { await viewModel.load() }
+        .task { await viewModel.loadStreamingOffer() }
         .task(id: viewModel.selectedRom.id) { await viewModel.loadGameData() }
         .task { await viewModel.collectionMembership.load() }
         // The Download button that held focus is gone once the download ends.
@@ -55,6 +61,13 @@ struct TVRomDetailView: View {
                 getLastSyncUseCase: viewModel.getLastSyncUseCase,
                 onQuit: { viewModel.endPlayback() }
             )
+        }
+        .fullScreenCover(item: $viewModel.activeStream, onDismiss: {
+            // Back to where it was started, Play may be a download label by now.
+            if viewModel.streamPlacement == .moreMenu { isMoreFocused = true } else { isPlayFocused = true }
+            TVPlayerFocusLog.logFocusAfterDismiss(from: "stream")
+        }) { game in
+            dependencies.makeStreamView(game: game, onQuit: { viewModel.activeStream = nil })
         }
         .fullScreenCover(item: $viewModel.activeManual) { manual in
             TVManualReaderView(model: manual, onClose: { viewModel.activeManual = nil })

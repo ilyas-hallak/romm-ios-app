@@ -40,6 +40,14 @@ struct GetStreamingAvailabilityUseCaseTests {
         #expect(await useCase.execute() == .unavailable)
     }
 
+    @Test func asksAgainAfterLogOutEvenForTheSameAccountName() async {
+        repository.availabilities = [.success(.unavailable), .success(Self.ps2)]
+        let useCase = makeUseCase(account: { "Apple TV" })
+        #expect(await useCase.execute() == .unavailable)
+        useCase.reset()
+        #expect(await useCase.execute() == Self.ps2)
+    }
+
     @Test func asksAgainAfterAServerUpdate() async {
         repository.availabilities = [.success(.unavailable), .success(Self.ps2)]
         heartbeat.cachedVersion = "5.4.0"

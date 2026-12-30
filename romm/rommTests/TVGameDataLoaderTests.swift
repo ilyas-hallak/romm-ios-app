@@ -58,6 +58,18 @@ struct TVGameDataLoaderTests {
         #expect(!entries[0].isLocal)
     }
 
+    /// They were made by the server's emulator while streaming.
+    @Test func nothingIsSelectableForAPlatformWithoutACore() async throws {
+        let statesRepository = FakeGameDataStatesRepository()
+        statesRepository.states = [Self.makeState(id: 13, fileName: "slot0.state", updatedAt: Date())]
+        let loader = Self.makeLoader(store: Self.makeStore(), statesRepository: statesRepository)
+
+        let entries = try await loader.loadStates(romId: Self.romId, scope: nil)
+
+        #expect(entries.count == 1)
+        #expect(entries.first?.isSelectable == false)
+    }
+
     @Test func statesAreSortedNewestFirst() async throws {
         let older = Date(timeIntervalSince1970: 1_000)
         let newer = Date(timeIntervalSince1970: 2_000)
