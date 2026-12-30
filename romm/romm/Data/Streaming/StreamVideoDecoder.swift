@@ -40,7 +40,11 @@ nonisolated final class StreamVideoDecoder: @unchecked Sendable {
         }
 
         let pictures = units.filter { !AnnexB.isParameterSet($0, codec: frame.codec) }
-        guard let sample = Self.sampleBuffer(AnnexB.lengthPrefixed(pictures), format: format) else { return }
+        guard let sample = Self.sampleBuffer(AnnexB.lengthPrefixed(pictures), format: format) else {
+            chain.restart()
+            onNeedsKeyFrame?()
+            return
+        }
         chain.append(frame.id)
         let link = chain.link
 
@@ -49,11 +53,10 @@ nonisolated final class StreamVideoDecoder: @unchecked Sendable {
             session, sampleBuffer: sample, flags: [._EnableAsynchronousDecompression, ._1xRealTimePlayback], infoFlagsOut: nil
         ) { [weak self] status, _, imageBuffer, _, _ in
             guard let self else { return }
-            guard status == noErr, let imageBuffer else {
+            guard status == noErr, let imageBuffer, let picture = Self.displayNow(imageBuffer) else {
                 self.queue.async { self.decodingFailed(in: link) }
                 return
             }
-            guard let picture = Self.displayNow(imageBuffer) else { return }
             self.onPicture?(picture, ContinuousClock.now - started)
         }
         if status != noErr {

@@ -56,6 +56,8 @@ nonisolated final class SelkiesConnection: @unchecked Sendable {
     private var pendingPing: (number: Int, at: ContinuousClock.Instant, tick: Int)?
     private var pingNumber = 0
     private var ticks = 0
+    /// The tick of the last message of any kind.
+    private var lastMessageTick = 0
 
     init(
         endpoint: SelkiesEndpoint, settings: SelkiesStreamSettings, wantsAudio: Bool,
@@ -160,6 +162,7 @@ nonisolated final class SelkiesConnection: @unchecked Sendable {
         connection.receiveMessage { [weak self] data, context, _, error in
             guard let self, !self.isClosed else { return }
             if let error { return self.finish(Self.closure(for: error)) }
+            self.lastMessageTick = self.ticks
             let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
             switch metadata?.opcode {
             case .binary: self.handleBinary(data ?? Data())
@@ -226,7 +229,8 @@ nonisolated final class SelkiesConnection: @unchecked Sendable {
         acknowledgeLastFrame()
         ticks += 1
         if let pendingPing {
-            if ticks - pendingPing.tick > Self.answerTimeoutTicks { finish(.connectionLost) }
+            // On a slow network the answer waits behind pictures that still arrive.
+            if ticks - max(pendingPing.tick, lastMessageTick) > Self.answerTimeoutTicks { finish(.connectionLost) }
             return
         }
         guard ticks % 20 == 0 else { return }

@@ -28,6 +28,32 @@ struct StreamPlayerTests {
         server.stop()
     }
 
+    /// Nothing arrives that would ask by itself, like on a still menu.
+    @Test func keepsAskingForAPicture() async throws {
+        let server = try SelkiesTestServer()
+        let (player, _) = try makePlayer(at: try await server.start())
+        player.start()
+        while server.receivedTexts.filter({ $0 == SelkiesCommand.requestKeyFrame.text }).count < 2 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        player.stop()
+        server.stop()
+    }
+
+    /// The test server never answers a ping.
+    @Test func aLateAnswerIsNoLostConnectionWhileMessagesArrive() async throws {
+        let server = try SelkiesTestServer()
+        let (player, events) = try makePlayer(at: try await server.start())
+        player.start()
+        for _ in 0..<10 {
+            try await Task.sleep(for: .milliseconds(500))
+            server.send("anything")
+        }
+        player.stop()
+        #expect(await closure(in: events) == .requested)
+        server.stop()
+    }
+
     @Test func givesUpWhenTheServerNeverGreets() async throws {
         let server = try SelkiesTestServer(greets: false)
         let (player, events) = try makePlayer(at: try await server.start(), greetingTimeout: .milliseconds(200))
