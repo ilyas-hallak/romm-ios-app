@@ -107,10 +107,9 @@ struct RomUploadQueueManagerTests {
     /// The manager's own processing task runs detached from the test, so
     /// settle on a condition rather than sleeping.
     private func settle(until condition: () -> Bool) async {
-        for _ in 0..<200 {
-            if condition() { return }
-            await Task.yield()
-        }
+        // By time, a busy machine needs more turns to read the file.
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !condition(), .now < deadline { try? await Task.sleep(for: .milliseconds(1)) }
     }
 
     // MARK: - Enqueue / happy path
