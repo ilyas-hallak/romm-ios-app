@@ -113,7 +113,8 @@ struct TVTabView: View {
         guard root?.presentedViewController == nil else { return false }
         let tabBarController = root?.firstDescendant(UITabBarController.self)
         let stack = tabBarController?.selectedViewController?.firstDescendant(UINavigationController.self)
-        return (stack?.viewControllers.count ?? 0) <= 1
+        // UIKit has crashed inside this animation, so a new one waits for it.
+        return tabBarController?.transitionCoordinator == nil && (stack?.viewControllers.count ?? 0) <= 1
     }
 }
 
