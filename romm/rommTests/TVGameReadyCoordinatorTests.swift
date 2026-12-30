@@ -208,17 +208,16 @@ struct TVGameReadyCoordinatorTests {
         let playbackHandler = FakeTVRomPlaybackHandling()
         playbackHandler.canPlayResult = false
         let queueHandling = FakeTVDownloadQueueHandling()
-        queueHandling.onEnqueue = { rom in
-            Task { @MainActor in
-                for step in 1...10 {
-                    queueHandling.statusByRomId[rom.id] = .downloading(progress: Double(step) / 10)
-                    try? await Task.sleep(for: .milliseconds(400))
-                }
-                playbackHandler.canPlayResult = true
-            }
+        queueHandling.onEnqueue = { queueHandling.statusByRomId[$0.id] = .downloading(progress: 0) }
+        var polls = 0
+        playbackHandler.onCanPlay = {
+            polls += 1
+            // Moves on every third poll only, still well within the limit.
+            queueHandling.statusByRomId[1] = .downloading(progress: Double(polls / 3) / 10)
+            playbackHandler.canPlayResult = polls == 30
         }
-        let coordinator = TVGameReadyCoordinator(
-            downloadQueueManager: queueHandling, playbackHandler: playbackHandler, stallTimeout: .seconds(3)
+        let coordinator = makeCoordinator(
+            queueHandling: queueHandling, playbackHandler: playbackHandler, pollsBeforeGivingUp: 5
         )
 
         #expect(await coordinator.makeReady(rom: makeRom(id: 1)) == .ready)
@@ -245,13 +244,14 @@ struct TVGameReadyCoordinatorTests {
         let queueHandling = FakeTVDownloadQueueHandling()
         queueHandling.onEnqueue = { rom in
             queueHandling.statusByRomId[rom.id] = .finalizing
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(1500))
-                playbackHandler.canPlayResult = true
-            }
         }
-        let coordinator = TVGameReadyCoordinator(
-            downloadQueueManager: queueHandling, playbackHandler: playbackHandler, stallTimeout: .milliseconds(700)
+        var polls = 0
+        playbackHandler.onCanPlay = {
+            polls += 1
+            playbackHandler.canPlayResult = polls == 20
+        }
+        let coordinator = makeCoordinator(
+            queueHandling: queueHandling, playbackHandler: playbackHandler, pollsBeforeGivingUp: 5
         )
 
         #expect(await coordinator.makeReady(rom: makeRom(id: 1)) == .ready)
@@ -264,8 +264,8 @@ struct TVGameReadyCoordinatorTests {
         queueHandling.onEnqueue = { rom in
             queueHandling.statusByRomId[rom.id] = .downloading(progress: 0.4)
         }
-        let coordinator = TVGameReadyCoordinator(
-            downloadQueueManager: queueHandling, playbackHandler: playbackHandler, stallTimeout: .milliseconds(600)
+        let coordinator = makeCoordinator(
+            queueHandling: queueHandling, playbackHandler: playbackHandler, pollsBeforeGivingUp: 5
         )
 
         guard case .failed = await coordinator.makeReady(rom: makeRom(id: 1)) else {
@@ -281,6 +281,20 @@ struct TVGameReadyCoordinatorTests {
         playbackHandler: TVRomPlaybackHandling
     ) -> TVGameReadyCoordinator {
         TVGameReadyCoordinator(downloadQueueManager: queueHandling, playbackHandler: playbackHandler)
+    }
+
+    private func makeCoordinator(
+        queueHandling: TVDownloadQueueHandling,
+        playbackHandler: TVRomPlaybackHandling,
+        pollsBeforeGivingUp: Int
+    ) -> TVGameReadyCoordinator {
+        let pollInterval = Duration.milliseconds(5)
+        return TVGameReadyCoordinator(
+            downloadQueueManager: queueHandling,
+            playbackHandler: playbackHandler,
+            stallTimeout: pollInterval * pollsBeforeGivingUp,
+            pollInterval: pollInterval
+        )
     }
 
     private func makeRom(id: Int, name: String = "Chrono Trigger") -> Rom {

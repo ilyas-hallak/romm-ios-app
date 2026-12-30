@@ -26,6 +26,7 @@ final class LibretroControllerInput {
     private let player: Int
     private let menuShortcutPreference: PEmulatorMenuShortcutPreference?
     private let faceButtonSwap: PGamepadFaceButtonSwap?
+    private let speedHotkeysPreference: PSpeedHotkeysPreference?
     var onMenuRequested: (() -> Void)?
 
     /// Fired for every menu step while `isNavigatingMenu` is on.
@@ -99,6 +100,9 @@ final class LibretroControllerInput {
     /// `reloadPreferences(for:)`.
     private var comboButtons: Set<LibretroABI.JoypadButton>
 
+    /// Resolved for the attached pad, along with its button handlers.
+    private var speedHotkeys = SpeedHotkeys.selectTriggers
+
     /// Whether the face buttons are swapped right now, purely a hardware fact
     /// used for the bindings into the core.
     private var faceButtonsSwapped = false
@@ -116,12 +120,14 @@ final class LibretroControllerInput {
         frontend: LibretroFrontend,
         player: Int = 0,
         menuShortcutPreference: PEmulatorMenuShortcutPreference? = nil,
-        faceButtonSwap: PGamepadFaceButtonSwap? = nil
+        faceButtonSwap: PGamepadFaceButtonSwap? = nil,
+        speedHotkeysPreference: PSpeedHotkeysPreference? = nil
     ) {
         self.frontend = frontend
         self.player = player
         self.menuShortcutPreference = menuShortcutPreference
         self.faceButtonSwap = faceButtonSwap
+        self.speedHotkeysPreference = speedHotkeysPreference
         self.comboButtons = Self.comboButtons(for: menuShortcutPreference?.current ?? .none)
     }
 
@@ -146,8 +152,8 @@ final class LibretroControllerInput {
         pad.rightThumbstick.valueChangedHandler = stickHandler(for: .right)
     }
 
-    /// Picks up the face-button swap and the menu shortcut after they changed in
-    /// the in-game menu, without restarting the core. Rebinding the handlers is
+    /// Picks up the face-button swap, the menu shortcut and the speed hotkeys
+    /// after they changed in the in-game menu, without restarting the core. Rebinding the handlers is
     /// what makes the swap live: the alternative, resolving the preference
     /// inside every handler, would pay a UserDefaults read per button event for
     /// a value that hardly ever changes.
@@ -302,6 +308,7 @@ final class LibretroControllerInput {
         // be forced against a different pad than what's actually connected.
         menuConfirmsOnTheRight = faceButtonSwap?.confirmsOnTheRight(detected: detected) ?? false
         buttonBindings = Self.bindings(of: pad, faceButtonsSwapped: faceButtonsSwapped)
+        speedHotkeys = (speedHotkeysPreference?.current ?? .selectTriggers).supported(hasStickClicks: pad.hasStickClicks)
         Self.log.info("""
             player \(self.player + 1): \(controller?.vendorName ?? "unknown", privacy: .public) \
             [\(controller?.productCategory ?? "?", privacy: .public), \(String(describing: type(of: pad)), privacy: .public)], \
@@ -377,8 +384,9 @@ final class LibretroControllerInput {
         updateMenuCombo()
     }
 
-    /// Routes Select and the four buttons its combos use (L1, R1, R2, L2)
-    /// through `hotkeyEngine`. Every other button, and these four whenever
+    /// Routes Select, the buttons its combos use (L1, R1, and R2, L2 unless the
+    /// stick clicks took over) and the stick clicks when they are hotkeys
+    /// through `hotkeyEngine`. Every other button, and the combo ones whenever
     /// Select isn't acting as a modifier, pass straight through untouched.
     /// - Returns: whether this press/release was handled here, so `send`
     ///   skips its own forward to the core.
@@ -388,7 +396,10 @@ final class LibretroControllerInput {
             handleSelectHotkey(pressed: pressed, hotkeys: hotkeys)
             return true
         }
-        guard let hotkeyButton = Self.hotkeyButton(for: button) else { return false }
+        if let thumbstick = Self.thumbstick(for: button, speedHotkeys: speedHotkeys) {
+            return handleThumbstickHotkey(thumbstick, pressed: pressed, hotkeys: hotkeys)
+        }
+        guard let hotkeyButton = Self.hotkeyButton(for: button, speedHotkeys: speedHotkeys) else { return false }
         if pressed {
             if let action = hotkeyEngine.buttonPressed(hotkeyButton) {
                 Self.log.info("select combo claimed \(String(describing: hotkeyButton), privacy: .public) -> \(String(describing: action), privacy: .public)")
@@ -408,6 +419,25 @@ final class LibretroControllerInput {
             perform(action, with: hotkeys)
         }
         return consumed
+    }
+
+    /// - Returns: `false` when the click belongs to the game: a press while there
+    ///   is nothing to rewind, and the release that goes with it.
+    private func handleThumbstickHotkey(
+        _ thumbstick: ControllerHotkeyEngine.Thumbstick,
+        pressed: Bool,
+        hotkeys: PControllerHotkeyActions
+    ) -> Bool {
+        guard pressed else {
+            guard let action = hotkeyEngine.thumbstickReleased(thumbstick) else { return false }
+            perform(action, with: hotkeys)
+            return true
+        }
+        guard thumbstick == .right || hotkeys.canRewind else { return false }
+        if let action = hotkeyEngine.thumbstickPressed(thumbstick) {
+            perform(action, with: hotkeys)
+        }
+        return true
     }
 
     private func handleSelectHotkey(pressed: Bool, hotkeys: PControllerHotkeyActions) {
@@ -486,12 +516,28 @@ final class LibretroControllerInput {
     }
 
     /// The libretro buttons Select can combine with.
-    private static func hotkeyButton(for button: LibretroABI.JoypadButton) -> ControllerHotkeyEngine.HotkeyButton? {
+    nonisolated static func hotkeyButton(
+        for button: LibretroABI.JoypadButton,
+        speedHotkeys: SpeedHotkeys
+    ) -> ControllerHotkeyEngine.HotkeyButton? {
         switch button {
         case .r: return .r1
         case .l: return .l1
-        case .r2: return .r2
-        case .l2: return .l2
+        case .r2 where speedHotkeys == .selectTriggers: return .r2
+        case .l2 where speedHotkeys == .selectTriggers: return .l2
+        default: return nil
+        }
+    }
+
+    /// The stick click behind a button, or `nil` while those belong to the game.
+    nonisolated static func thumbstick(
+        for button: LibretroABI.JoypadButton,
+        speedHotkeys: SpeedHotkeys
+    ) -> ControllerHotkeyEngine.Thumbstick? {
+        guard speedHotkeys == .thumbsticks else { return nil }
+        switch button {
+        case .l3: return .left
+        case .r3: return .right
         default: return nil
         }
     }
@@ -572,6 +618,12 @@ final class LibretroControllerInput {
         pad.buttonOptions?.valueChangedHandler = nil
         pad.leftThumbstick.valueChangedHandler  = nil
         pad.rightThumbstick.valueChangedHandler = nil
+    }
+}
+
+extension GCExtendedGamepad {
+    var hasStickClicks: Bool {
+        leftThumbstickButton != nil && rightThumbstickButton != nil
     }
 }
 

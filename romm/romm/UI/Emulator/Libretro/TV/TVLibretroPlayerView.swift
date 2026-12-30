@@ -24,6 +24,7 @@ struct TVLibretroPlayerView: View {
     private let ps1ResolutionPreference: PPS1ResolutionPreference?
     private let picturePreference: PPicturePreference?
     private let analogSticksPreference: PAnalogSticksPreference?
+    private let speedHotkeysPreference: PSpeedHotkeysPreference?
 
     init(playback: TVPlayback, getLastSyncUseCase: PGetLastSyncUseCase? = nil, onQuit: @escaping () -> Void) {
         self._viewModel = State(wrappedValue: TVLibretroPlayerViewModel(playback: playback))
@@ -36,6 +37,7 @@ struct TVLibretroPlayerView: View {
         self.ps1ResolutionPreference = playback.ps1ResolutionPreference
         self.picturePreference = playback.picturePreference
         self.analogSticksPreference = playback.analogSticksPreference
+        self.speedHotkeysPreference = playback.speedHotkeysPreference
     }
 
     var body: some View {
@@ -155,6 +157,7 @@ struct TVLibretroPlayerView: View {
                     ps1ResolutionPreference: ps1ResolutionPreference,
                     picturePreference: picturePreference,
                     analogSticksPreference: analogSticksPreference,
+                    speedHotkeysPreference: speedHotkeysPreference,
                     makeManualReader: viewModel.hasManual ? { viewModel.makeManualReader() } : nil,
                     onResume: { showMenu = false },
                     onDiscChanged: { showToast("Disc \($0) inserted", for: .seconds(3)) },
@@ -236,7 +239,7 @@ private extension ControllerHotkeyFeedback {
     }
 }
 
-/// Shown for as long as Select+L2 is held: how far the rewind has gone and
+/// Shown for as long as the rewind button is held: how far the rewind has gone and
 /// how much buffered history is left to keep going. Replaces the one-shot
 /// "Rewind" toast, which couldn't show either of those.
 private struct RewindIndicatorView: View {

@@ -10,11 +10,16 @@ final class FakeTVRomPlaybackHandling: TVRomPlaybackHandling {
     var unplayableRomIds: Set<Int> = []
     var makePlaybackResult: Result<TVPlayback, Error> = .failure(FakePlaybackError())
     var stateScopeResult: StateCoreScope?
+    /// Runs on every `canPlay`, so a test can move along with the caller's polls.
+    var onCanPlay: () -> Void = {}
     private(set) var makePlaybackCallCount = 0
     private(set) var lastResumeSlot: Int?
 
     func isDownloaded(rom: Rom) -> Bool { isDownloadedResult }
-    func canPlay(rom: Rom) -> Bool { canPlayResult && !unplayableRomIds.contains(rom.id) }
+    func canPlay(rom: Rom) -> Bool {
+        onCanPlay()
+        return canPlayResult && !unplayableRomIds.contains(rom.id)
+    }
     func hasCore(rom: Rom) -> Bool { hasCoreResult }
     func playableExtensions(for rom: Rom) -> Set<String>? { nil }
     func stateScope(for rom: Rom) -> StateCoreScope? { stateScopeResult }

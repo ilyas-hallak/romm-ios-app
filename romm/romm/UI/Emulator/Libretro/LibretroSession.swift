@@ -82,7 +82,8 @@ final class LibretroSession: NSObject {
     /// isn't active, which the overlay reads as "hide".
     var onRewindProgress: ((LibretroRewindController.RewindProgress?) -> Void)?
     /// Opts player one's pad into the Select-held hotkeys (quick save on
-    /// Select+R1, quick load on Select+L1, hold Select+R2 to fast forward).
+    /// Select+R1, quick load on Select+L1) and the hold-to-rewind and
+    /// hold-to-fast-forward buttons, see `SpeedHotkeys`.
     /// Off by default: this is a tvOS convenience for a physical-controller-only
     /// player, not something an iOS session should pick up unasked.
     private let enableControllerHotkeys: Bool
@@ -174,6 +175,7 @@ final class LibretroSession: NSObject {
         ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
         picturePreference: PPicturePreference? = nil,
         rewindPreference: PRewindPreference? = nil,
+        speedHotkeysPreference: PSpeedHotkeysPreference? = nil,
         cloudSync: CloudSaveSyncService? = nil,
         discSource: PGameDiscSource? = nil,
         enableControllerHotkeys: Bool = false
@@ -222,7 +224,8 @@ final class LibretroSession: NSObject {
                 frontend: LibretroFrontend.shared,
                 player: player,
                 menuShortcutPreference: menuShortcutPreference,
-                faceButtonSwap: faceButtonSwap
+                faceButtonSwap: faceButtonSwap,
+                speedHotkeysPreference: speedHotkeysPreference
             )
         }
         self.attachedControllers = Array(repeating: nil, count: LibretroFrontend.maxPlayers)
@@ -601,6 +604,12 @@ final class LibretroSession: NSObject {
     /// cannot be told.
     var playerOneControllerLayout: ControllerLayout? {
         attachedControllers.first?.flatMap(ControllerLayout.detect)
+    }
+
+    /// Whether player one's sticks can be clicked. `true` without a pad, so
+    /// nothing is hidden before one is connected.
+    var playerOneHasStickClicks: Bool {
+        attachedControllers.first??.extendedGamepad?.hasStickClicks ?? true
     }
 
     /// Picks up the face-button swap and the menu shortcut changed in the

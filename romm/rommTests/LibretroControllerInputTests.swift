@@ -8,6 +8,7 @@
 //  doubles as the system Menu press there (see `LibretroGameViewController`).
 //
 
+import Foundation
 import Testing
 @testable import romm
 
@@ -127,6 +128,37 @@ struct LibretroControllerInputTests {
                 #expect(LibretroControllerInput.faceButton(position, swapped: swapped) != button)
             }
         }
+    }
+
+    @Test func stickClicksReachTheGameUnlessTheyAreHotkeys() {
+        #expect(LibretroControllerInput.thumbstick(for: .l3, speedHotkeys: .selectTriggers) == nil)
+        #expect(LibretroControllerInput.thumbstick(for: .r3, speedHotkeys: .selectTriggers) == nil)
+        #expect(LibretroControllerInput.thumbstick(for: .l3, speedHotkeys: .thumbsticks) == .left)
+        #expect(LibretroControllerInput.thumbstick(for: .r3, speedHotkeys: .thumbsticks) == .right)
+    }
+
+    @Test func onlyTheTriggersLeaveSelectWhenTheSticksTakeOver() {
+        #expect(LibretroControllerInput.hotkeyButton(for: .l2, speedHotkeys: .selectTriggers) == .l2)
+        #expect(LibretroControllerInput.hotkeyButton(for: .r2, speedHotkeys: .selectTriggers) == .r2)
+        #expect(LibretroControllerInput.hotkeyButton(for: .l2, speedHotkeys: .thumbsticks) == nil)
+        #expect(LibretroControllerInput.hotkeyButton(for: .r2, speedHotkeys: .thumbsticks) == nil)
+        #expect(LibretroControllerInput.hotkeyButton(for: .l, speedHotkeys: .thumbsticks) == .l1)
+        #expect(LibretroControllerInput.hotkeyButton(for: .r, speedHotkeys: .thumbsticks) == .r1)
+    }
+
+    @Test func aPadWithoutStickClicksKeepsTheTriggers() {
+        #expect(SpeedHotkeys.thumbsticks.supported(hasStickClicks: false) == .selectTriggers)
+        #expect(SpeedHotkeys.thumbsticks.supported(hasStickClicks: true) == .thumbsticks)
+    }
+
+    @Test func speedHotkeysKeepTheOldButtonsUntilChanged() throws {
+        let suite = "SpeedHotkeysTests"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = UserDefaultsSpeedHotkeysPreferenceStore(userDefaults: defaults)
+        #expect(store.current == .selectTriggers)
+        store.current = .thumbsticks
+        #expect(UserDefaultsSpeedHotkeysPreferenceStore(userDefaults: defaults).current == .thumbsticks)
     }
 }
 
