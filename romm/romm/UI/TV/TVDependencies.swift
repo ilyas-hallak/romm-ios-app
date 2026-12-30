@@ -42,6 +42,9 @@ final class TVDependencies {
     let ps1ResolutionPreference: PPS1ResolutionPreference = UserDefaultsPS1ResolutionPreferenceStore()
     let picturePreference: PPicturePreference = UserDefaultsPicturePreferenceStore()
     let rewindPreference: PRewindPreference = UserDefaultsRewindPreferenceStore()
+    let speedHotkeysPreference: PSpeedHotkeysPreference = UserDefaultsSpeedHotkeysPreferenceStore()
+    let selectButtonPreference: PSelectButtonPreference = UserDefaultsSelectButtonPreferenceStore()
+    let controlsHintPreference: PControlsHintPreference = UserDefaultsControlsHintPreferenceStore()
     /// Same store class the iPhone uses: the two apps run on separate
     /// devices, so nothing is actually shared between them, but reusing it
     /// keeps the DualShock preference defined once instead of twice. Off by
@@ -56,6 +59,8 @@ final class TVDependencies {
     let platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
     let recentSearchesStore: PTVRecentSearchesStore = UserDefaultsTVRecentSearchesStore()
     let favoriteStatusStore = TVFavoriteStatusStore()
+    let streamingPreferences: PStreamingPreferences
+    let streamingCoordinators: StreamingCoordinatorProvider
 
     init(
         apiClient: PRommAPIClient? = nil,
@@ -84,7 +89,16 @@ final class TVDependencies {
         self.collectionsRepository = CollectionsRepository(apiClient: apiClient)
         self.collectionsCache = FileCollectionsCacheRepository(serverURL: { tokenProvider.getServerURL() })
         self.deviceAuthService = deviceAuthService
-        self.heartbeatRepository = HeartbeatRepository(apiClient: apiClient)
+        let heartbeatRepository = HeartbeatRepository(apiClient: apiClient)
+        self.heartbeatRepository = heartbeatRepository
+        self.streamingPreferences = UserDefaultsStreamingPreferencesStore(serverURL: { tokenProvider.getServerURL() })
+        let streamingRepository = StreamingSessionRepository(tokenProvider: tokenProvider, heartbeatRepository: heartbeatRepository)
+        self.streamingCoordinators = StreamingCoordinatorProvider(
+            account: {
+                setupRepository.getSetupConfiguration().map { "\($0.username)@\($0.serverURL)" }
+            },
+            make: { StreamingSessionCoordinator(repository: streamingRepository) }
+        )
         self.saveSetupConfigurationUseCase = SaveSetupConfigurationUseCase(setupRepository: setupRepository)
         self.sharedSignInRepository = sharedSignInRepository
         self.downloadQueueManager = DownloadQueueManager(apiClient: apiClient)
@@ -104,6 +118,9 @@ final class TVDependencies {
             ps1ResolutionPreference: ps1ResolutionPreference,
             picturePreference: picturePreference,
             rewindPreference: rewindPreference,
+            speedHotkeysPreference: speedHotkeysPreference,
+            selectButtonPreference: selectButtonPreference,
+            controlsHintPreference: controlsHintPreference,
             analogSticksPreference: analogSticksPreference,
             rumblePreference: rumblePreference,
             manualRepository: manualRepository,

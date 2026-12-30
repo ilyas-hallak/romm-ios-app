@@ -11,9 +11,12 @@ struct LibretroInputPollTests {
     private let frontend = LibretroFrontend.shared
     private let player = 1
 
-    private func makeInput(with controller: GCController) -> LibretroControllerInput {
+    private func makeInput(
+        with controller: GCController,
+        speedHotkeysPreference: PSpeedHotkeysPreference? = nil
+    ) -> LibretroControllerInput {
         frontend.clearAllButtons(player: player)
-        let input = LibretroControllerInput(frontend: frontend, player: player)
+        let input = LibretroControllerInput(frontend: frontend, player: player, speedHotkeysPreference: speedHotkeysPreference)
         input.attach(to: controller)
         if let pad = controller.extendedGamepad {
             for element in pad.allButtons { element.valueChangedHandler = nil }
@@ -103,6 +106,60 @@ struct LibretroInputPollTests {
         #expect(hotkeys.quickSaveCount == 1)
     }
 
+    @Test func theLeftStickClickRewindsInsteadOfReachingTheGame() throws {
+        let hotkeys = HotkeySpy()
+        hotkeys.canRewind = true
+        let (input, controller) = try makeStickHotkeyInput(hotkeys: hotkeys)
+        let click = try #require(controller.extendedGamepad?.leftThumbstickButton)
+        defer { input.detach(from: controller) }
+
+        click.setValue(1)
+        input.pollPad()
+        #expect(hotkeys.rewinding == [true])
+        #expect(!isPressed(.l3))
+
+        click.setValue(0)
+        input.pollPad()
+        #expect(hotkeys.rewinding == [true, false])
+    }
+
+    /// Some cores record nothing to rewind to, their games may need the click.
+    @Test func theLeftStickClickReachesAGameThatCannotRewind() throws {
+        let hotkeys = HotkeySpy()
+        let (input, controller) = try makeStickHotkeyInput(hotkeys: hotkeys)
+        let click = try #require(controller.extendedGamepad?.leftThumbstickButton)
+        defer { input.detach(from: controller) }
+
+        click.setValue(1)
+        input.pollPad()
+        #expect(isPressed(.l3))
+        #expect(hotkeys.rewinding.isEmpty)
+
+        click.setValue(0)
+        input.pollPad()
+        #expect(!isPressed(.l3))
+    }
+
+    @Test func theRightStickClickFastForwardsWithoutRewind() throws {
+        let hotkeys = HotkeySpy()
+        let (input, controller) = try makeStickHotkeyInput(hotkeys: hotkeys)
+        let click = try #require(controller.extendedGamepad?.rightThumbstickButton)
+        defer { input.detach(from: controller) }
+
+        click.setValue(1)
+        input.pollPad()
+        #expect(hotkeys.fastForwarding == [true])
+        #expect(!isPressed(.r3))
+    }
+
+    private func makeStickHotkeyInput(hotkeys: HotkeySpy) throws -> (LibretroControllerInput, GCController) {
+        let controller = GCController.withExtendedGamepad()
+        try #require(controller.extendedGamepad?.hasStickClicks == true)
+        let input = makeInput(with: controller, speedHotkeysPreference: SpeedHotkeysStub(current: .thumbsticks))
+        input.hotkeys = hotkeys
+        return (input, controller)
+    }
+
     /// The menu reads the pad through its handlers, the core gets nothing.
     @Test func staysOutOfTheWayWhileTheMenuIsOpen() throws {
         let controller = GCController.withExtendedGamepad()
@@ -121,9 +178,20 @@ struct LibretroInputPollTests {
 @MainActor
 private final class HotkeySpy: PControllerHotkeyActions {
     private(set) var quickSaveCount = 0
+    private(set) var fastForwarding: [Bool] = []
+    private(set) var rewinding: [Bool] = []
+    var canRewind = false
 
     func quickSave() { quickSaveCount += 1 }
     func quickLoad() {}
-    func setFastForwarding(_ active: Bool) {}
-    func setRewinding(_ active: Bool) {}
+    func setFastForwarding(_ active: Bool) { fastForwarding.append(active) }
+    func setRewinding(_ active: Bool) { rewinding.append(active) }
+}
+
+private final class SpeedHotkeysStub: PSpeedHotkeysPreference {
+    var current: SpeedHotkeys
+
+    init(current: SpeedHotkeys) {
+        self.current = current
+    }
 }

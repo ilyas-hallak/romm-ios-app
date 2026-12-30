@@ -28,6 +28,9 @@ struct TVPauseMenuView: View {
     let ps1ResolutionPreference: PPS1ResolutionPreference?
     let picturePreference: PPicturePreference?
     let analogSticksPreference: PAnalogSticksPreference?
+    let speedHotkeysPreference: PSpeedHotkeysPreference?
+    let selectButtonPreference: PSelectButtonPreference?
+    let controlsHintPreference: PControlsHintPreference?
     /// `nil` when the game has no manual.
     let makeManualReader: (() -> TVManualReaderModel?)?
     let onResume: () -> Void
@@ -50,9 +53,13 @@ struct TVPauseMenuView: View {
     @State private var ps1EnhancedResolution = false
     @State private var pictureMode = PictureMode.sharp
     @State private var analogSticksEnabled = false
+    @State private var speedHotkeys = SpeedHotkeys.selectTriggers
+    @State private var chosenSelect: SelectButton?
+    @State private var showsControlsHint = true
     @State private var hasPad = false
     /// The tiles alone, `tileGridWidth` spans the whole card.
     @State private var gridWidth: CGFloat?
+    @State private var settingsHeight: CGFloat?
     @State private var tileGridWidth: CGFloat?
     @State private var isFastForwarding = false
     @State private var showPALFrameRateHint = false
@@ -75,6 +82,9 @@ struct TVPauseMenuView: View {
         ps1ResolutionPreference: PPS1ResolutionPreference?,
         picturePreference: PPicturePreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
+        speedHotkeysPreference: PSpeedHotkeysPreference? = nil,
+        selectButtonPreference: PSelectButtonPreference? = nil,
+        controlsHintPreference: PControlsHintPreference? = nil,
         makeManualReader: (() -> TVManualReaderModel?)? = nil,
         onResume: @escaping () -> Void,
         onDiscChanged: @escaping (Int) -> Void,
@@ -90,6 +100,9 @@ struct TVPauseMenuView: View {
         self.ps1ResolutionPreference = ps1ResolutionPreference
         self.picturePreference = picturePreference
         self.analogSticksPreference = analogSticksPreference
+        self.speedHotkeysPreference = speedHotkeysPreference
+        self.selectButtonPreference = selectButtonPreference
+        self.controlsHintPreference = controlsHintPreference
         self.makeManualReader = makeManualReader
         self.onResume = onResume
         self.onDiscChanged = onDiscChanged
@@ -116,6 +129,9 @@ struct TVPauseMenuView: View {
             ps1EnhancedResolution = ps1ResolutionPreference?.isEnhanced(forRomId: romId) ?? false
             pictureMode = picturePreference?.mode(forRomId: romId) ?? .sharp
             analogSticksEnabled = analogSticksPreference?.isEnabled ?? false
+            speedHotkeys = speedHotkeysPreference?.current ?? .selectTriggers
+            chosenSelect = selectButtonPreference?.chosen
+            showsControlsHint = controlsHintPreference?.isEnabled ?? true
             hasPad = GCController.controllers().contains { $0.extendedGamepad != nil }
             isFastForwarding = session?.isFastForwarding ?? false
             showPALFrameRateHint = session?.shouldShowPALFrameRateHint ?? false
@@ -290,7 +306,7 @@ struct TVPauseMenuView: View {
 
     private var hotkeyBar: some View {
         HotkeyBarFlowLayout(spacing: 14, lineSpacing: 14) {
-            ForEach(TVHotkeyReference.rows(for: controllerLayout)) { row in
+            ForEach(TVHotkeyReference.rows(for: controllerLayout, speedHotkeys: usedSpeedHotkeys, selectLabel: selectLabel)) { row in
                 hotkeyChip(row)
             }
         }
@@ -312,8 +328,21 @@ struct TVPauseMenuView: View {
 
     /// What the face buttons and symbols follow right now.
     private var controllerLayout: ControllerLayout {
-        controllerProfile.layout(detected: session?.playerOneControllerLayout)
+        controllerProfile.layout(detected: pad.layout)
     }
+
+    /// Player one's, the only pad the menu and the hotkeys listen to.
+    private var pad: ConnectedPad { session?.playerOnePad ?? .notConnected }
+
+    private var usedSpeedHotkeys: SpeedHotkeys {
+        speedHotkeys.supported(hasStickClicks: pad.hasStickClicks)
+    }
+
+    private var selectButton: SelectButton {
+        .resolved(chosen: chosenSelect, hasTouchpad: pad.hasTouchpad)
+    }
+
+    private var selectLabel: String { selectButton.label(hasTouchpad: pad.hasTouchpad) }
 
     private var hasState: Bool { session?.hasState(slot: selectedSlot) == true }
     private var canUndoSave: Bool { session?.hasUndoSave(slot: selectedSlot) == true }
@@ -560,38 +589,68 @@ struct TVPauseMenuView: View {
         VStack(spacing: RommSpacing.cardSpacing) {
             Text("Settings")
                 .font(RommTypography.heading)
-            VStack(spacing: 18) {
-                if controllerProfilePreference != nil {
-                    settingsValueRow(
-                        "Controller",
-                        value: controllerProfile == .automatic ? "Automatic (\(controllerLayout.title))" : controllerProfile.title,
-                        item: .controllerProfile
-                    ) { stepControllerProfile(by: $0) }
-                    settingsValueRow("Swap A/B and X/Y", value: swapFaceButtons ? "On" : "Off", item: .swapFaceButtons) { _ in
-                        toggleSwapFaceButtons()
-                    }
+            // All rows together are taller than the screen. The height keeps the
+            // card as small as its rows otherwise.
+            ScrollView {
+                settingsRows
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { settingsHeight = $0 }
+            }
+            .frame(maxHeight: settingsHeight)
+            settingsCloseButton
+        }
+    }
+
+    private var settingsRows: some View {
+        VStack(spacing: 18) {
+            if controllerProfilePreference != nil {
+                settingsValueRow(
+                    "Controller",
+                    value: controllerProfile == .automatic ? "Automatic (\(controllerLayout.title))" : controllerProfile.title,
+                    item: .controllerProfile
+                ) { stepControllerProfile(by: $0) }
+                settingsValueRow("Swap A/B and X/Y", value: swapFaceButtons ? "On" : "Off", item: .swapFaceButtons) { _ in
+                    toggleSwapFaceButtons()
                 }
-                if offersPS1Resolution {
-                    settingsValueRow("Resolution", value: ps1EnhancedResolution ? "2x" : "1x", item: .ps1Resolution) { _ in
-                        togglePS1Resolution()
-                    }
+            }
+            if offersSelectButton {
+                settingsValueRow("Select Button", value: touchpadSelectButton.title, item: .selectButton) { _ in
+                    toggleSelectButton()
                 }
-                if offersPicture {
-                    settingsValueRow("Picture", value: pictureMode == .sharp ? "Sharp" : "Classic", item: .picture) { _ in
-                        togglePictureMode()
-                    }
+            }
+            if offersSpeedHotkeys {
+                settingsValueRow("Rewind & Fast Forward", value: speedHotkeys.title(for: controllerLayout), item: .speedHotkeys) { _ in
+                    toggleSpeedHotkeys()
                 }
-                if offersAnalogSticks {
-                    settingsValueRow("DualShock", value: analogSticksEnabled ? "On" : "Off", item: .dualShockAnalog) { _ in
-                        toggleAnalogSticks()
-                    }
+            }
+            if offersPS1Resolution {
+                settingsValueRow("Resolution", value: ps1EnhancedResolution ? "2x" : "1x", item: .ps1Resolution) { _ in
+                    togglePS1Resolution()
                 }
-                if showPALFrameRateHint {
-                    palFrameRateHintRow
+            }
+            if offersPicture {
+                settingsValueRow("Picture", value: pictureMode == .sharp ? "Sharp" : "Classic", item: .picture) { _ in
+                    togglePictureMode()
                 }
-                settingsCloseButton
+            }
+            if offersAnalogSticks {
+                settingsValueRow("DualShock", value: analogSticksEnabled ? "On" : "Off", item: .dualShockAnalog) { _ in
+                    toggleAnalogSticks()
+                }
+            }
+            if controlsHintPreference != nil {
+                settingsValueRow("Show Controls at Start", value: showsControlsHint ? "On" : "Off", item: .controlsHint) { _ in
+                    toggleControlsHint()
+                }
+            }
+            if showPALFrameRateHint {
+                palFrameRateHintRow
             }
         }
+    }
+
+    /// Nothing to choose on a pad whose sticks cannot be clicked.
+    private var offersSpeedHotkeys: Bool {
+        speedHotkeysPreference != nil && pad.hasStickClicks
     }
 
     /// PlayStation only. RGB32 output only takes effect on the next
@@ -622,25 +681,7 @@ struct TVPauseMenuView: View {
         onStep: @escaping (Int) -> Void
     ) -> some View {
         let isFocused = focusedSettingsItem == item
-        return HStack(spacing: 20) {
-            Text(title)
-            Spacer()
-            Image(systemName: "chevron.left")
-                .opacity(isFocused ? 1 : 0.3)
-            Text(value)
-                .fontWeight(.semibold)
-            Image(systemName: "chevron.right")
-                .opacity(isFocused ? 1 : 0.3)
-        }
-        .font(RommTypography.body)
-        .foregroundStyle(.white)
-        .padding(.vertical, 16)
-        .padding(.horizontal, 32)
-        .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: RommRadii.field)
-                .fill(isFocused ? RommColors.accent : Color.white.opacity(0.08))
-        )
+        return TVMenuValueRow(title: title, value: value, isFocused: isFocused)
         .focusable()
         .focused($focusedSettingsItem, equals: item)
         .onMoveCommand { direction in
@@ -702,9 +743,12 @@ struct TVPauseMenuView: View {
     private func isSettingsItemAvailable(_ item: TVSettingsOverlayItem) -> Bool {
         switch item {
         case .controllerProfile, .swapFaceButtons: controllerProfilePreference != nil
+        case .selectButton: offersSelectButton
+        case .speedHotkeys: offersSpeedHotkeys
         case .ps1Resolution: offersPS1Resolution
         case .picture: offersPicture
         case .dualShockAnalog: offersAnalogSticks
+        case .controlsHint: controlsHintPreference != nil
         case .palFrameRateHint: showPALFrameRateHint
         case .close: true
         }
@@ -717,6 +761,29 @@ struct TVPauseMenuView: View {
     private func toggleSwapFaceButtons() {
         swapFaceButtons.toggle()
         controllerProfilePreference?.isSwapped = swapFaceButtons
+        session?.reloadControllerPreferences()
+    }
+
+    /// Only PlayStation pads have a second button to offer.
+    private var offersSelectButton: Bool { selectButtonPreference != nil && ConnectedPad.isTouchpadConnected }
+
+    /// What the pads that have the choice use, player one's may not be one of them.
+    private var touchpadSelectButton: SelectButton { .resolved(chosen: chosenSelect, hasTouchpad: true) }
+
+    private func toggleSelectButton() {
+        chosenSelect = touchpadSelectButton == .standard ? .touchpad : .standard
+        selectButtonPreference?.chosen = chosenSelect
+        session?.reloadControllerPreferences()
+    }
+
+    private func toggleControlsHint() {
+        showsControlsHint.toggle()
+        controlsHintPreference?.isEnabled = showsControlsHint
+    }
+
+    private func toggleSpeedHotkeys() {
+        speedHotkeys = speedHotkeys == .selectTriggers ? .thumbsticks : .selectTriggers
+        speedHotkeysPreference?.current = speedHotkeys
         session?.reloadControllerPreferences()
     }
 
@@ -945,6 +1012,18 @@ struct TVPauseMenuView: View {
             togglePictureMode()
             return
         }
+        if current == .selectButton, command == .left || command == .right {
+            toggleSelectButton()
+            return
+        }
+        if current == .controlsHint, command == .left || command == .right {
+            toggleControlsHint()
+            return
+        }
+        if current == .speedHotkeys, command == .left || command == .right {
+            toggleSpeedHotkeys()
+            return
+        }
         if current == .dualShockAnalog, command == .left || command == .right {
             toggleAnalogSticks()
             return
@@ -957,6 +1036,9 @@ struct TVPauseMenuView: View {
             case .swapFaceButtons: toggleSwapFaceButtons()
             case .ps1Resolution: togglePS1Resolution()
             case .picture: togglePictureMode()
+            case .selectButton: toggleSelectButton()
+            case .controlsHint: toggleControlsHint()
+            case .speedHotkeys: toggleSpeedHotkeys()
             case .dualShockAnalog: toggleAnalogSticks()
             case .palFrameRateHint: dismissPALFrameRateHint()
             case .close: closeOverlay()
@@ -1003,9 +1085,38 @@ struct TVPauseMenuView: View {
     }
 }
 
+/// A setting in an in-game menu, its value sits between two arrows.
+struct TVMenuValueRow: View {
+    let title: String
+    let value: String
+    let isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 20) {
+            Text(title)
+            Spacer()
+            Image(systemName: "chevron.left")
+                .opacity(isFocused ? 1 : 0.3)
+            Text(value)
+                .fontWeight(.semibold)
+            Image(systemName: "chevron.right")
+                .opacity(isFocused ? 1 : 0.3)
+        }
+        .font(RommTypography.body)
+        .foregroundStyle(.white)
+        .padding(.vertical, 16)
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: RommRadii.field)
+                .fill(isFocused ? RommColors.accent : Color.white.opacity(0.08))
+        )
+    }
+}
+
 /// A pill-shaped row style for text buttons inside an overlay (Save/Cancel,
 /// Close, Restart/Quit confirmation).
-private struct TVPauseMenuButtonStyle: ButtonStyle {
+struct TVPauseMenuButtonStyle: ButtonStyle {
     let isHighlighted: Bool
 
     func makeBody(configuration: Configuration) -> some View {
@@ -1106,7 +1217,7 @@ private struct TileGridWidthKey: PreferenceKey {
 /// A larger, glassy tile style for the quick menu's 4x2 grid. A custom
 /// style, because `.plain` adds tvOS's own focus platter on top of the
 /// accent fill and darkens the label on it.
-private struct TVQuickMenuTileStyle: ButtonStyle {
+struct TVQuickMenuTileStyle: ButtonStyle {
     let isHighlighted: Bool
     let isDestructive: Bool
     var highlightScale: CGFloat = 1.06

@@ -216,5 +216,7 @@ extension LibretroSession {
         rewindController?.setActive(active)
     }
 
+    var canRewind: Bool { rewindController != nil }
+
     var isRewinding: Bool { rewindController?.isActive ?? false }
 }

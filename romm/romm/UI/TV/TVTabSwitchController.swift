@@ -18,8 +18,8 @@ final class TVTabSwitchController {
 
     private var isGameplayActive = false
     private var connectObserver: NSObjectProtocol?
-    private var sessionWillStartObserver: NSObjectProtocol?
-    private var sessionDidEndObserver: NSObjectProtocol?
+    private var gameTakesPadObserver: NSObjectProtocol?
+    private var gameReturnsPadObserver: NSObjectProtocol?
 
     init() {
         // `queue: .main` already guarantees these fire on the main thread;
@@ -32,10 +32,10 @@ final class TVTabSwitchController {
                 self.attach(to: controller)
             }
         }
-        sessionWillStartObserver = center.addObserver(forName: .tvLibretroSessionWillStart, object: nil, queue: .main) { [weak self] _ in
+        gameTakesPadObserver = center.addObserver(forName: .tvGameTakesPad, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.isGameplayActive = true }
         }
-        sessionDidEndObserver = center.addObserver(forName: .tvLibretroSessionDidEnd, object: nil, queue: .main) { [weak self] _ in
+        gameReturnsPadObserver = center.addObserver(forName: .tvGameReturnsPad, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.isGameplayActive = false }
         }
         GCController.controllers().forEach(attach)
@@ -43,25 +43,32 @@ final class TVTabSwitchController {
 
     deinit {
         let center = NotificationCenter.default
-        [connectObserver, sessionWillStartObserver, sessionDidEndObserver].forEach {
+        [connectObserver, gameTakesPadObserver, gameReturnsPadObserver].forEach {
             $0.map(center.removeObserver)
         }
     }
 
     private func attach(to controller: GCController) {
         guard let pad = controller.extendedGamepad else { return }
-        pad.leftShoulder.pressedChangedHandler = { [weak self] _, _, pressed in
-            guard pressed, self?.isGameplayActive == false else { return }
-            self?.onStep?(-1)
+        // A stream reads the pad on its own queue, so these may arrive off the main thread.
+        pad.leftShoulder.pressedChangedHandler = { @Sendable [weak self] _, _, pressed in
+            guard pressed else { return }
+            DispatchQueue.main.async { self?.step(by: -1) }
         }
-        pad.rightShoulder.pressedChangedHandler = { [weak self] _, _, pressed in
-            guard pressed, self?.isGameplayActive == false else { return }
-            self?.onStep?(1)
+        pad.rightShoulder.pressedChangedHandler = { @Sendable [weak self] _, _, pressed in
+            guard pressed else { return }
+            DispatchQueue.main.async { self?.step(by: 1) }
         }
+    }
+
+    private func step(by delta: Int) {
+        guard !isGameplayActive else { return }
+        onStep?(delta)
     }
 }
 
+/// Posted by every screen that plays a game, on the Apple TV or from the server.
 extension Notification.Name {
-    static let tvLibretroSessionWillStart = Notification.Name("tvLibretroSessionWillStart")
-    static let tvLibretroSessionDidEnd = Notification.Name("tvLibretroSessionDidEnd")
+    static let tvGameTakesPad = Notification.Name("tvGameTakesPad")
+    static let tvGameReturnsPad = Notification.Name("tvGameReturnsPad")
 }

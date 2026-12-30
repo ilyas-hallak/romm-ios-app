@@ -35,4 +35,7 @@ protocol PStreamingSessionCoordinator: AnyObject {
     /// server knows, it saves on its own afterwards. After `notReleased` it can
     /// be called again.
     func end(saving: Bool) async
+    /// Lets go of a running game without ending it, because it goes on on
+    /// another device or was never opened here.
+    func leaveRunning()
 }

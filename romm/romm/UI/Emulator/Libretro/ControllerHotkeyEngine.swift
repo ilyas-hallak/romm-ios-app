@@ -28,6 +28,11 @@ struct ControllerHotkeyEngine {
         case r1, l1, r2, l2
     }
 
+    /// Stick clicks, each a hotkey of its own that needs no Select.
+    enum Thumbstick {
+        case left, right
+    }
+
     enum Action: Equatable {
         case quickSave
         case quickLoad
@@ -88,6 +93,7 @@ struct ControllerHotkeyEngine {
     private var openClaims: Set<HotkeyButton> = []
     private var fastForwardActive = false
     private var rewindActive = false
+    private var heldThumbsticks: Set<Thumbstick> = []
 
     /// - Returns: whether the caller should schedule a `comboWindow` timeout
     ///   for Select itself. Always false when a button already opened a claim
@@ -200,6 +206,16 @@ struct ControllerHotkeyEngine {
         return (true, nil)
     }
 
+    /// - Returns: `nil` when the stick already counts as held, a press can be
+    ///   reported twice (by the handler and by the frame poll).
+    mutating func thumbstickPressed(_ stick: Thumbstick) -> Action? {
+        heldThumbsticks.insert(stick).inserted ? Self.action(for: stick, active: true) : nil
+    }
+
+    mutating func thumbstickReleased(_ stick: Thumbstick) -> Action? {
+        heldThumbsticks.remove(stick).map { Self.action(for: $0, active: false) }
+    }
+
     /// Drops any in-flight Select hold or button claim immediately, with no
     /// grace period: for when input is about to stop entirely (a detach, the
     /// in-game menu opening, a preference reload), never for an ordinary
@@ -210,9 +226,10 @@ struct ControllerHotkeyEngine {
     mutating func forceReset() -> (releaseSelect: Bool, cleanup: [Action]) {
         openClaims.removeAll()
         let releaseSelect = state == .forwardedToCore
-        let cleanup = activeHoldCleanup()
+        let cleanup = activeHoldCleanup() + heldThumbsticks.map { Self.action(for: $0, active: false) }
         state = .idle
         claimedButtons.removeAll()
+        heldThumbsticks.removeAll()
         fastForwardActive = false
         rewindActive = false
         return (releaseSelect, cleanup)
@@ -223,6 +240,13 @@ struct ControllerHotkeyEngine {
         if fastForwardActive { cleanup.append(.setFastForwarding(false)) }
         if rewindActive { cleanup.append(.setRewinding(false)) }
         return cleanup
+    }
+
+    private static func action(for stick: Thumbstick, active: Bool) -> Action {
+        switch stick {
+        case .left: .setRewinding(active)
+        case .right: .setFastForwarding(active)
+        }
     }
 
     private mutating func claim(_ button: HotkeyButton) -> Action {

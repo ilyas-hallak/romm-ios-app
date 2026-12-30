@@ -15,6 +15,21 @@ struct StreamingSessionCoordinatorTests {
 
     private let repository = Fake()
 
+    // MARK: - Leave running
+
+    @Test func aGameThatGoesOnElsewhereIsNotEnded() async {
+        let clock = FakeClock(stopsAfter: 1)
+        let coordinator = makeCoordinator(clock)
+        coordinator.continuePlaying(Self.other)
+        await clock.waitUntilStopped()
+        #expect(coordinator.state == .ready(Fake.room))
+
+        coordinator.leaveRunning()
+        #expect(coordinator.state == .ended(byServer: false, reason: nil))
+        await coordinator.end(saving: true)
+        #expect(!repository.calls.contains(.release(claimedAt: "earlier", saving: true)))
+    }
+
     // MARK: - Start
 
     @Test func reservesWaitsAndPlays() async {

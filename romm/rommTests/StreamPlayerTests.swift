@@ -102,7 +102,12 @@ struct StreamPlayerTests {
         player.send(.button(0, value: 1))
         while !server.receivedTexts.contains("js,b,0,0,1.0") { try await Task.sleep(for: .milliseconds(10)) }
 
-        #expect(server.receivedTexts.first?.hasPrefix("SETTINGS,") == true)
+        #expect(player.takeStatistics().inputs == 1)
+
+        // The size is asked for once, and it is the right one.
+        let settings = server.receivedTexts.filter { $0.hasPrefix("SETTINGS,") }
+        #expect(settings.count == 1 && server.receivedTexts.first == settings.first)
+        #expect(settings.first?.contains(#""manual_width":960"#) == true && settings.first?.contains(#""manual_height":540"#) == true)
         player.stop()
         server.stop()
     }
@@ -131,7 +136,7 @@ struct StreamPlayerTests {
         let endpoint = try #require(SelkiesEndpoint(room: StreamRoom(address: address, token: StreamToken(value: "t"))))
         let (events, continuation) = AsyncStream.makeStream(of: StreamPlayerEvent.self)
         let player = StreamPlayer(
-            endpoint: endpoint, settings: SelkiesStreamSettings(), playsAudio: false,
+            endpoint: endpoint, settings: SelkiesStreamSettings(width: 960, height: 540, framesPerSecond: 50), playsAudio: false,
             greetingTimeout: greetingTimeout, pictureTimeout: pictureTimeout,
             onPicture: { _ in }, onEvent: { continuation.yield($0) }
         )

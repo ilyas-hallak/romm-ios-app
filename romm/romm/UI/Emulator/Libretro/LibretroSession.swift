@@ -33,6 +33,8 @@ final class LibretroSession: NSObject {
     private var closeTrayTask: Task<Void, Never>?
     /// Something the player should know about that did not come from a button.
     var onNotice: ((String) -> Void)?
+    /// The core is up and draws. Not called when starting it failed.
+    var onStarted: (() -> Void)?
 
     // MARK: - Rumble
     // Shared between iOS and tvOS: a tvOS session always has a physical
@@ -82,7 +84,8 @@ final class LibretroSession: NSObject {
     /// isn't active, which the overlay reads as "hide".
     var onRewindProgress: ((LibretroRewindController.RewindProgress?) -> Void)?
     /// Opts player one's pad into the Select-held hotkeys (quick save on
-    /// Select+R1, quick load on Select+L1, hold Select+R2 to fast forward).
+    /// Select+R1, quick load on Select+L1) and the hold-to-rewind and
+    /// hold-to-fast-forward buttons, see `SpeedHotkeys`.
     /// Off by default: this is a tvOS convenience for a physical-controller-only
     /// player, not something an iOS session should pick up unasked.
     private let enableControllerHotkeys: Bool
@@ -174,6 +177,8 @@ final class LibretroSession: NSObject {
         ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
         picturePreference: PPicturePreference? = nil,
         rewindPreference: PRewindPreference? = nil,
+        speedHotkeysPreference: PSpeedHotkeysPreference? = nil,
+        selectButtonPreference: PSelectButtonPreference? = nil,
         cloudSync: CloudSaveSyncService? = nil,
         discSource: PGameDiscSource? = nil,
         enableControllerHotkeys: Bool = false
@@ -222,7 +227,9 @@ final class LibretroSession: NSObject {
                 frontend: LibretroFrontend.shared,
                 player: player,
                 menuShortcutPreference: menuShortcutPreference,
-                faceButtonSwap: faceButtonSwap
+                faceButtonSwap: faceButtonSwap,
+                speedHotkeysPreference: speedHotkeysPreference,
+                selectButtonPreference: selectButtonPreference
             )
         }
         self.attachedControllers = Array(repeating: nil, count: LibretroFrontend.maxPlayers)
@@ -499,6 +506,7 @@ final class LibretroSession: NSObject {
 
             switchPadToAnalogIfNeeded()
             frontend.startRunLoop()
+            onStarted?()
         } catch let error as LibretroFrontend.FrontendError {
             print("[Libretro] start failed: \(error.diagnosticDescription)")
             viewController.showError(error.localizedDescription)
@@ -597,10 +605,10 @@ final class LibretroSession: NSObject {
         viewController.applyAspectConstraints()
     }
 
-    /// The family of player one's pad, `nil` when none is attached or it
-    /// cannot be told.
-    var playerOneControllerLayout: ControllerLayout? {
-        attachedControllers.first?.flatMap(ControllerLayout.detect)
+    var playerOneController: GCController? { attachedControllers.first ?? nil }
+
+    var playerOnePad: ConnectedPad {
+        playerOneController.map(ConnectedPad.init) ?? .notConnected
     }
 
     /// Picks up the face-button swap and the menu shortcut changed in the

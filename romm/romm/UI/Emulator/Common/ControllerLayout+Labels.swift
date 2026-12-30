@@ -44,7 +44,7 @@ extension ControllerLayout {
     }
 
     /// The individual shoulder/trigger buttons, as the family prints them,
-    /// for the Select-held in-game hotkeys (see `TVHotkeyReference`).
+    /// for the in-game hotkeys (see `TVHotkeyReference`).
     var l1Label: String {
         switch self {
         case .xbox: "LB"
@@ -74,6 +74,49 @@ extension ControllerLayout {
         case .xbox: "RT"
         case .playStation: "R2"
         case .nintendo: "ZR"
+        }
+    }
+
+    /// The stick clicks.
+    var l3Label: String {
+        switch self {
+        case .xbox: "LS"
+        case .playStation: "L3"
+        case .nintendo: "L Stick"
+        }
+    }
+
+    var r3Label: String {
+        switch self {
+        case .xbox: "RS"
+        case .playStation: "R3"
+        case .nintendo: "R Stick"
+        }
+    }
+}
+
+extension SelectButton {
+    var title: String {
+        switch self {
+        case .standard: "Share / Create"
+        case .touchpad: "Touchpad Click"
+        }
+    }
+
+    /// The button's name in hotkeys. Only pads with a touchpad need to say
+    /// which of the two it is.
+    func label(hasTouchpad: Bool) -> String {
+        guard hasTouchpad else { return "Select" }
+        return self == .touchpad ? "Touchpad" : "Share"
+    }
+}
+
+extension SpeedHotkeys {
+    /// Rewind first, then fast forward, as the pad prints the buttons.
+    func title(for layout: ControllerLayout) -> String {
+        switch self {
+        case .selectTriggers: "Select + \(layout.l2Label) / \(layout.r2Label)"
+        case .thumbsticks: "\(layout.l3Label) / \(layout.r3Label)"
         }
     }
 }
