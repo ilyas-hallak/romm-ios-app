@@ -35,6 +35,11 @@ struct ControlsHintTests {
         #expect(buttons("Rewind", in: makeHint(pad: dualSense, canRewind: false)) == nil)
     }
 
+    @Test func leavesOutTheSpeedOfAStream() {
+        let hint = ControlsHint(pad: dualSense, profile: .automatic, chosenSelect: nil, speedHotkeys: nil, canRewind: false)
+        #expect(hint.rows.map(\.title) == ["Select", "Menu"])
+    }
+
     @Test func namesTheTriggersOnAPadWithoutStickClicks() {
         let pad = ConnectedPad(layout: .nintendo, hasStickClicks: false, hasTouchpad: false)
         #expect(buttons("Rewind", in: makeHint(pad: pad, speedHotkeys: .thumbsticks)) == [.select, .l2])

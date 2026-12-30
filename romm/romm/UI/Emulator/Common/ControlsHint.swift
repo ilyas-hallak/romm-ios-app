@@ -20,19 +20,21 @@ struct ControlsHint: Equatable {
     let selectLabel: String
     let symbols: [Button: String]
 
-    /// - Parameter symbols: What the system draws for the buttons of `pad`.
+    /// - Parameters:
+    ///   - speedHotkeys: Nil for a stream, which can neither rewind nor go faster.
+    ///   - symbols: What the system draws for the buttons of `pad`.
     init(
         pad: ConnectedPad,
         profile: ControllerProfile,
         chosenSelect: SelectButton?,
-        speedHotkeys: SpeedHotkeys,
+        speedHotkeys: SpeedHotkeys?,
         canRewind: Bool,
         symbols: [Button: String] = [:]
     ) {
         let selectButton = SelectButton.resolved(chosen: chosenSelect, hasTouchpad: pad.hasTouchpad)
         layout = profile.layout(detected: pad.layout)
         selectLabel = selectButton.label(hasTouchpad: pad.hasTouchpad)
-        rows = Self.rows(speedHotkeys: speedHotkeys.supported(hasStickClicks: pad.hasStickClicks), canRewind: canRewind)
+        rows = Self.rows(speedHotkeys: speedHotkeys?.supported(hasStickClicks: pad.hasStickClicks), canRewind: canRewind)
         // With another profile picked, the symbols of the pad would contradict the names.
         var symbols = layout == pad.layout ? symbols : [:]
         // A symbol does not say that the touchpad has to be clicked.
@@ -40,9 +42,10 @@ struct ControlsHint: Equatable {
         self.symbols = symbols
     }
 
-    private static func rows(speedHotkeys: SpeedHotkeys, canRewind: Bool) -> [Row] {
-        let usesSticks = speedHotkeys == .thumbsticks
+    private static func rows(speedHotkeys: SpeedHotkeys?, canRewind: Bool) -> [Row] {
         var rows = [Row(title: "Select", buttons: [.select]), Row(title: "Menu", buttons: [.l1, .r1])]
+        guard let speedHotkeys else { return rows }
+        let usesSticks = speedHotkeys == .thumbsticks
         if canRewind {
             rows.append(Row(title: "Rewind", buttons: usesSticks ? [.l3] : [.select, .l2], isHeld: true))
         }
@@ -68,7 +71,7 @@ extension ControlsHint {
         controller: GCController,
         profile: ControllerProfile,
         chosenSelect: SelectButton?,
-        speedHotkeys: SpeedHotkeys,
+        speedHotkeys: SpeedHotkeys?,
         canRewind: Bool
     ) {
         let pad = controller.extendedGamepad

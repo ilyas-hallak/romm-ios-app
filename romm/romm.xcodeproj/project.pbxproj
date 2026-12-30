@@ -547,6 +547,24 @@
 				UI/TV/TVTabSwitchController.swift,
 				UI/TV/TVTabView.swift,
 				UI/TV/TopShelf/TVTopShelfPublisher.swift,
+				Data/Preferences/UserDefaultsStreamingPreferencesStore.swift,
+				Domain/Models/StreamQuality.swift,
+				Domain/RepositoryProtocols/PStreamingPreferences.swift,
+				UI/TV/Streaming/StreamDisplay.swift,
+				UI/TV/Streaming/StreamLog.swift,
+				UI/TV/Streaming/StreamPadInput.swift,
+				UI/TV/Streaming/StreamPadMenuReader.swift,
+				"UI/TV/Streaming/StreamPadState+Gamepad.swift",
+				UI/TV/Streaming/StreamSystemServices.swift,
+				UI/TV/Streaming/StreamingCoordinatorProvider.swift,
+				"UI/TV/Streaming/TVDependencies+Streaming.swift",
+				UI/TV/Streaming/TVStreamDialog.swift,
+				UI/TV/Streaming/TVStreamGame.swift,
+				UI/TV/Streaming/TVStreamMenu.swift,
+				UI/TV/Streaming/TVStreamPad.swift,
+				UI/TV/Streaming/TVStreamView.swift,
+				UI/TV/Streaming/TVStreamViewModel.swift,
+				UI/Emulator/Libretro/TV/TVGameControllerEventScope.swift,
 			);
 			target = 44C746D77B0B1B8B8A265368 /* romm-AppStore */;
 		};
@@ -603,6 +621,9 @@
 				UI/TV/TVTabSwitchController.swift,
 				UI/TV/TVTabView.swift,
 				UI/TV/TopShelf/TVTopShelfPublisher.swift,
+				UI/TV/Streaming/TVStreamView.swift,
+				"UI/TV/Streaming/TVDependencies+Streaming.swift",
+				UI/Emulator/Libretro/TV/TVGameControllerEventScope.swift,
 			);
 			target = 5DA7E41F2E43D870003680D9 /* romm */;
 		};

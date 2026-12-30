@@ -681,25 +681,7 @@ struct TVPauseMenuView: View {
         onStep: @escaping (Int) -> Void
     ) -> some View {
         let isFocused = focusedSettingsItem == item
-        return HStack(spacing: 20) {
-            Text(title)
-            Spacer()
-            Image(systemName: "chevron.left")
-                .opacity(isFocused ? 1 : 0.3)
-            Text(value)
-                .fontWeight(.semibold)
-            Image(systemName: "chevron.right")
-                .opacity(isFocused ? 1 : 0.3)
-        }
-        .font(RommTypography.body)
-        .foregroundStyle(.white)
-        .padding(.vertical, 16)
-        .padding(.horizontal, 32)
-        .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: RommRadii.field)
-                .fill(isFocused ? RommColors.accent : Color.white.opacity(0.08))
-        )
+        return TVMenuValueRow(title: title, value: value, isFocused: isFocused)
         .focusable()
         .focused($focusedSettingsItem, equals: item)
         .onMoveCommand { direction in
@@ -1103,9 +1085,38 @@ struct TVPauseMenuView: View {
     }
 }
 
+/// A setting in an in-game menu, its value sits between two arrows.
+struct TVMenuValueRow: View {
+    let title: String
+    let value: String
+    let isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 20) {
+            Text(title)
+            Spacer()
+            Image(systemName: "chevron.left")
+                .opacity(isFocused ? 1 : 0.3)
+            Text(value)
+                .fontWeight(.semibold)
+            Image(systemName: "chevron.right")
+                .opacity(isFocused ? 1 : 0.3)
+        }
+        .font(RommTypography.body)
+        .foregroundStyle(.white)
+        .padding(.vertical, 16)
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: RommRadii.field)
+                .fill(isFocused ? RommColors.accent : Color.white.opacity(0.08))
+        )
+    }
+}
+
 /// A pill-shaped row style for text buttons inside an overlay (Save/Cancel,
 /// Close, Restart/Quit confirmation).
-private struct TVPauseMenuButtonStyle: ButtonStyle {
+struct TVPauseMenuButtonStyle: ButtonStyle {
     let isHighlighted: Bool
 
     func makeBody(configuration: Configuration) -> some View {
@@ -1206,7 +1217,7 @@ private struct TileGridWidthKey: PreferenceKey {
 /// A larger, glassy tile style for the quick menu's 4x2 grid. A custom
 /// style, because `.plain` adds tvOS's own focus platter on top of the
 /// accent fill and darkens the label on it.
-private struct TVQuickMenuTileStyle: ButtonStyle {
+struct TVQuickMenuTileStyle: ButtonStyle {
     let isHighlighted: Bool
     let isDestructive: Bool
     var highlightScale: CGFloat = 1.06

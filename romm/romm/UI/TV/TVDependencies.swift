@@ -59,6 +59,8 @@ final class TVDependencies {
     let platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
     let recentSearchesStore: PTVRecentSearchesStore = UserDefaultsTVRecentSearchesStore()
     let favoriteStatusStore = TVFavoriteStatusStore()
+    let streamingPreferences: PStreamingPreferences = UserDefaultsStreamingPreferencesStore()
+    let streamingCoordinators: StreamingCoordinatorProvider
 
     init(
         apiClient: PRommAPIClient? = nil,
@@ -87,7 +89,15 @@ final class TVDependencies {
         self.collectionsRepository = CollectionsRepository(apiClient: apiClient)
         self.collectionsCache = FileCollectionsCacheRepository(serverURL: { tokenProvider.getServerURL() })
         self.deviceAuthService = deviceAuthService
-        self.heartbeatRepository = HeartbeatRepository(apiClient: apiClient)
+        let heartbeatRepository = HeartbeatRepository(apiClient: apiClient)
+        self.heartbeatRepository = heartbeatRepository
+        let streamingRepository = StreamingSessionRepository(tokenProvider: tokenProvider, heartbeatRepository: heartbeatRepository)
+        self.streamingCoordinators = StreamingCoordinatorProvider(
+            account: {
+                setupRepository.getSetupConfiguration().map { "\($0.username)@\($0.serverURL)" }
+            },
+            make: { StreamingSessionCoordinator(repository: streamingRepository) }
+        )
         self.saveSetupConfigurationUseCase = SaveSetupConfigurationUseCase(setupRepository: setupRepository)
         self.sharedSignInRepository = sharedSignInRepository
         self.downloadQueueManager = DownloadQueueManager(apiClient: apiClient)
