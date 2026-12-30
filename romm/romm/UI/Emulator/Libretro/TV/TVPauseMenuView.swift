@@ -595,7 +595,7 @@ struct TVPauseMenuView: View {
                     }
                 }
                 if offersSelectButton {
-                    settingsValueRow("Select Button", value: selectButton.title, item: .selectButton) { _ in
+                    settingsValueRow("Select Button", value: touchpadSelectButton.title, item: .selectButton) { _ in
                         toggleSelectButton()
                     }
                 }
@@ -761,10 +761,13 @@ struct TVPauseMenuView: View {
     }
 
     /// Only PlayStation pads have a second button to offer.
-    private var offersSelectButton: Bool { selectButtonPreference != nil && pad.hasTouchpad }
+    private var offersSelectButton: Bool { selectButtonPreference != nil && ConnectedPad.isTouchpadConnected }
+
+    /// What the pads that have the choice use, player one's may not be one of them.
+    private var touchpadSelectButton: SelectButton { .resolved(chosen: chosenSelect, hasTouchpad: true) }
 
     private func toggleSelectButton() {
-        chosenSelect = selectButton == .standard ? .touchpad : .standard
+        chosenSelect = touchpadSelectButton == .standard ? .touchpad : .standard
         selectButtonPreference?.chosen = chosenSelect
         session?.reloadControllerPreferences()
     }

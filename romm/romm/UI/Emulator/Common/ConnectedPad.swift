@@ -14,6 +14,11 @@ struct ConnectedPad: Equatable {
 }
 
 extension ConnectedPad {
+    /// Counts every player's pad, unlike the hotkeys the Select button is there for all of them.
+    static var isTouchpadConnected: Bool {
+        GCController.controllers().contains { $0.extendedGamepad?.touchpadClick != nil }
+    }
+
     init(_ controller: GCController) {
         let pad = controller.extendedGamepad
         self.init(

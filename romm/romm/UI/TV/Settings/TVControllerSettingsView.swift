@@ -20,6 +20,7 @@ struct TVControllerSettingsView: View {
     @State private var speedHotkeys: SpeedHotkeys
     @State private var chosenSelect: SelectButton?
     @State private var pad = ConnectedPad.notConnected
+    @State private var offersSelectButton = false
 
     init(
         controllerProfilePreference: PControllerProfilePreference,
@@ -101,11 +102,14 @@ struct TVControllerSettingsView: View {
                 header: "In-Game Hotkeys",
                 footer: speedHotkeysFooter
             ) {
-                if pad.hasTouchpad {
+                if offersSelectButton {
                     TVSettingsPickerRow(
                         title: "Select Button",
                         options: SelectButton.allCases,
-                        selection: Binding(get: { selectButton }, set: { chosenSelect = $0 }),
+                        selection: Binding(
+                            get: { .resolved(chosen: chosenSelect, hasTouchpad: true) },
+                            set: { chosenSelect = $0 }
+                        ),
                         optionTitle: \.title
                     )
                     .onChange(of: chosenSelect) { _, newValue in
@@ -127,7 +131,10 @@ struct TVControllerSettingsView: View {
                 }
             }
         }
-        .onAppear { readConnectedPad() }
+        .onAppear {
+            readPreferences()
+            readConnectedPad()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
             readConnectedPad()
         }
@@ -153,8 +160,18 @@ struct TVControllerSettingsView: View {
 
     private var selectLabel: String { selectButton.hotkeyLabel(hasTouchpad: pad.hasTouchpad) }
 
+    /// The page stays alive behind another tab, where the in-game menu can change all of these.
+    private func readPreferences() {
+        controllerProfile = controllerProfilePreference.profile
+        swapFaceButtons = controllerProfilePreference.isSwapped
+        analogSticksEnabled = analogSticksPreference.isEnabled
+        speedHotkeys = speedHotkeysPreference.current
+        chosenSelect = selectButtonPreference.chosen
+    }
+
     /// The first pad in the list is player one, as in a game.
     private func readConnectedPad() {
         pad = GCController.controllers().first { $0.extendedGamepad != nil }.map(ConnectedPad.init) ?? .notConnected
+        offersSelectButton = ConnectedPad.isTouchpadConnected
     }
 }
