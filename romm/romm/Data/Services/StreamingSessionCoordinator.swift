@@ -217,7 +217,7 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
             }
             if let lost = takeSession() { _ = await release(lost, saving: true, isCurrent: false).value }
             // Going on would forget a game that may hold a container.
-            guard openClaim == nil else { throw StreamingError.unreachable }
+            guard openClaim == nil else { throw await reasonForSilence() }
         }
         try Task.checkCancellation()
         let session = try await claimWhenFree(romId: romId, memoryCard: memoryCard)

@@ -291,7 +291,8 @@ final class TVStreamViewModel {
         leaveTask = Task {
             await coordinator.end(saving: true)
             returnLimitTask?.cancel()
-            await audioSession.giveBack()
+            // Once closed, the sound is given back already.
+            if screen != .closed { await audioSession.giveBack() }
             isLeaving = false
             guard screen != .closed else { return }
             switch coordinator.state {
@@ -451,6 +452,9 @@ final class TVStreamViewModel {
                     leaveRunning()
                 } else if followsSession || beginTask != nil {
                     leave(showing: offeringAgain(.leftApp))
+                } else {
+                    // The start failed meanwhile and can still reserve the server.
+                    await coordinator.end(saving: true)
                 }
             }
             await leaveTask?.value

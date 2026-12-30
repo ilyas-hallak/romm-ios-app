@@ -456,6 +456,7 @@ struct StreamingSessionCoordinatorTests {
 
     @Test func aLostClaimNobodyCanSettleIsNotForgotten() async {
         repository.claims = [.failure(Self.timeout)]
+        repository.reachable = false
         let coordinator = makeCoordinator()
         coordinator.start(romId: 7, memoryCard: nil)
         await over(coordinator)

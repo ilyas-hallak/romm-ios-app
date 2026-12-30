@@ -130,6 +130,16 @@ struct TVStreamViewModelTests {
         #expect(setup.coordinator.calls.last == .end(saving: true))
     }
 
+    @Test func aStartThatFailsWhileTheAppIsAwayGivesTheServerBack() async {
+        let setup = Setup()
+        setup.viewModel.start()
+        setup.viewModel.setInBackground(true)
+        setup.coordinator.state = .failed(.streamingServerUnreachable)
+        await until { setup.viewModel.focusItems.contains(.choice(.tryAgain)) }
+        await setup.clock.pass(.seconds(10), until: { !setup.background.isRunning })
+        #expect(setup.coordinator.calls.last == .end(saving: true))
+    }
+
     /// Another game can use the sound long before the server answers.
     @Test func cancellingGivesTheSoundBackWithoutWaitingForTheServer() async {
         let setup = Setup()
@@ -155,6 +165,7 @@ struct TVStreamViewModelTests {
         setup.coordinator.holdsEnd = false
         await until { !setup.background.isRunning }
         #expect(setup.viewModel.screen == .closed)
+        #expect(setup.audio.returns == 1)
     }
 
     @Test func cancellingAReconnectTellsWhenTheGameCouldNotBeEnded() async {
