@@ -2,7 +2,7 @@
 //  TVPlatformRow.swift
 //  romm
 //
-//  A platform annotated with whether this build ships a core for it, shared
+//  A platform annotated with whether it can be played, shared
 //  between the Home screen's platform shelf and the Platforms tab.
 //
 
@@ -10,12 +10,12 @@ import Foundation
 
 struct TVPlatformRow: Identifiable, Equatable {
     let platform: Platform
-    let hasCore: Bool
+    let isPlayable: Bool
     /// ROMs of this platform already on this Apple TV, for the card's "M on this Apple TV" count.
     let downloadedCount: Int
     var id: Int { platform.id }
 
-    /// Platforms with at least one ROM, annotated with core availability and
+    /// Platforms with at least one ROM, annotated with whether they can be played and
     /// ordered or filtered the same way everywhere this row type is used:
     /// the Home platform shelf and the Platforms tab.
     static func visibleRows(
@@ -29,15 +29,15 @@ struct TVPlatformRow: Identifiable, Equatable {
             .map {
                 TVPlatformRow(
                     platform: $0,
-                    hasCore: platformCores.core(forPlatformSlug: $0.slug) != nil,
+                    isPlayable: platformCores.isPlayable($0.slug),
                     downloadedCount: downloadedCounts[$0.slug] ?? 0
                 )
             }
 
         if showOnlyPlayable {
-            rows = rows.filter(\.hasCore)
+            rows = rows.filter(\.isPlayable)
         } else {
-            rows.sort { $0.hasCore && !$1.hasCore }
+            rows.sort { $0.isPlayable && !$1.isPlayable }
         }
 
         return rows

@@ -38,6 +38,7 @@ final class TVPlatformsViewModel {
         errorMessage = nil
         do {
             let platforms = try await getPlatformsUseCase.execute()
+            await platformCores.refreshStreaming()
             rows = TVPlatformRow.visibleRows(
                 from: platforms,
                 platformCores: platformCores,

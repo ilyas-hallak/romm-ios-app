@@ -121,7 +121,11 @@ struct TVRomDetailHeroView: View {
 
     private var actionRow: some View {
         HStack(spacing: RommSpacing.contentSpacing) {
-            playButton
+            if viewModel.streamPlacement == .mainButton {
+                streamButton
+            } else {
+                playButton
+            }
             continueButton
             favouriteButton
             if viewModel.hasManual {
@@ -139,8 +143,11 @@ struct TVRomDetailHeroView: View {
     /// reaches it without leaving the action row.
     @ViewBuilder
     private var moreButton: some View {
-        if !viewModel.actions.isEmpty || !membership.collections.isEmpty {
+        if !viewModel.actions.isEmpty || !membership.collections.isEmpty || viewModel.streamPlacement == .moreMenu {
             Menu {
+                if viewModel.streamPlacement == .moreMenu {
+                    streamMenuItem
+                }
                 if !membership.collections.isEmpty {
                     collectionsMenu
                 }
@@ -217,6 +224,22 @@ struct TVRomDetailHeroView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(RommColors.accent)
                     .focused(isPlayFocused)
+            }
+        }
+    }
+
+    private var streamButton: some View {
+        Button { viewModel.stream() } label: { Self.actionLabel("Stream") }
+            .buttonStyle(.borderedProminent)
+            .tint(RommColors.accent)
+            .focused(isPlayFocused)
+    }
+
+    /// The game also plays here, so this says what happens to its progress.
+    private var streamMenuItem: some View {
+        Section("Progress from this Apple TV is used when it was synced. Save states are not shared.") {
+            Button { viewModel.stream() } label: {
+                Label("Stream from Server", systemImage: "play.tv")
             }
         }
     }

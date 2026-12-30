@@ -70,7 +70,8 @@ final class TVGameDataLoader {
         states: [StateSchema], scope: StateCoreScope?, saveStore: PSaveStore, romId: Int,
         coverURLResolver: CoverURLResolver
     ) -> [TVStateEntry] {
-        let loadable = StateSyncCoordinator.loadableStates(states, scope: scope)
+        // Without a core nothing plays here, and the states belong to a streamed game.
+        let loadable = scope == nil ? [] : StateSyncCoordinator.loadableStates(states, scope: scope)
         let (slotByStateId, _) = StateSlots.assign(loadable.map {
             StateSlots.Candidate(id: $0.id, fileName: $0.fileName, updatedAt: $0.updatedAt)
         })

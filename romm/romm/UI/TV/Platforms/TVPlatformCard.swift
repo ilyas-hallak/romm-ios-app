@@ -68,7 +68,7 @@ struct TVPlatformCard: View {
                 platformIcon
                     .padding(36)
 
-                if !row.hasCore {
+                if !row.isPlayable {
                     notPlayableLabel
                 }
             }
@@ -84,7 +84,7 @@ struct TVPlatformCard: View {
                 .resizable()
                 .scaledToFit()
         } else {
-            Image(systemName: row.hasCore ? "gamecontroller.fill" : "gamecontroller")
+            Image(systemName: row.isPlayable ? "gamecontroller.fill" : "gamecontroller")
                 .font(.system(size: 48))
                 .foregroundStyle(.white.opacity(0.8))
         }

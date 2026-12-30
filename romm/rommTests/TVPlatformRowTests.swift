@@ -42,8 +42,8 @@ struct TVPlatformRowTests {
         )
 
         #expect(rows.map(\.platform.id) == [1, 3])
-        #expect(rows.first?.hasCore == true)
-        #expect(rows.last?.hasCore == false)
+        #expect(rows.first?.isPlayable == true)
+        #expect(rows.last?.isPlayable == false)
     }
 
     @Test func emptyPlatformsAreAlwaysFilteredOut() {

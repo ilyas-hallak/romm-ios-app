@@ -42,8 +42,8 @@ struct TVPlatformsViewModelTests {
         await viewModel.load()
 
         #expect(viewModel.rows.map(\.platform.id) == [1, 3])
-        #expect(viewModel.rows.first?.hasCore == true)
-        #expect(viewModel.rows.last?.hasCore == false)
+        #expect(viewModel.rows.first?.isPlayable == true)
+        #expect(viewModel.rows.last?.isPlayable == false)
         #expect(viewModel.isLoading == false)
         #expect(viewModel.errorMessage == nil)
     }

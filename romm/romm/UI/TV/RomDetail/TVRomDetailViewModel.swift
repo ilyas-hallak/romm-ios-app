@@ -26,6 +26,8 @@ final class TVRomDetailViewModel {
     private(set) var errorMessage: String?
     /// The running game, presented full screen while set.
     var activePlayback: TVPlayback?
+    /// The streamed game, presented full screen while set.
+    var activeStream: TVStreamGame?
     /// The open manual, presented full screen while set.
     var activeManual: TVManualReaderModel?
 
@@ -56,6 +58,7 @@ final class TVRomDetailViewModel {
     let collectionMembership: TVCollectionMembership
     private let manualRepository: PManualFileRepository
     private let authRepository: PAuthRepository
+    private let streamingOffer: TVStreamingOffer?
 
     /// Filled when `deleteFromThisAppleTV()` runs, so the badge and the menu
     /// update right away instead of waiting for `downloadStatus` to change.
@@ -80,7 +83,8 @@ final class TVRomDetailViewModel {
         getLastSyncUseCase: PGetLastSyncUseCase,
         collectionMembership: TVCollectionMembership,
         manualRepository: PManualFileRepository,
-        authRepository: PAuthRepository
+        authRepository: PAuthRepository,
+        streamingOffer: TVStreamingOffer? = nil
     ) {
         self.rom = rom
         self.selectedRom = rom
@@ -97,6 +101,7 @@ final class TVRomDetailViewModel {
         self.collectionMembership = collectionMembership
         self.manualRepository = manualRepository
         self.authRepository = authRepository
+        self.streamingOffer = streamingOffer
     }
 
     var isFavourite: Bool {
@@ -225,6 +230,24 @@ final class TVRomDetailViewModel {
         playTask = Task { [weak self] in
             await self?.launch(rom)
         }
+    }
+
+    /// Where to offer the selected variant as a stream, nil for not at all.
+    var streamPlacement: TVStreamingOffer.Placement? {
+        guard !isMissingFromServer else { return nil }
+        return streamingOffer?.placement(
+            platformSlug: selectedRom.platformSlug, playsOnThisAppleTV: playbackHandler.hasCore(rom: selectedRom)
+        )
+    }
+
+    func loadStreamingOffer() async {
+        await streamingOffer?.refresh()
+    }
+
+    func stream() {
+        guard streamPlacement != nil else { return }
+        playTask?.cancel()
+        activeStream = TVStreamGame(rom: selectedRom)
     }
 
     func endPlayback() {

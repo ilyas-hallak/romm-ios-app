@@ -61,6 +61,7 @@ final class TVDependencies {
     let favoriteStatusStore = TVFavoriteStatusStore()
     let streamingPreferences: PStreamingPreferences
     let streamingCoordinators: StreamingCoordinatorProvider
+    let streamingOffer: TVStreamingOffer
 
     init(
         apiClient: PRommAPIClient? = nil,
@@ -77,10 +78,6 @@ final class TVDependencies {
         let sharedSignInRepository = sharedSignInRepository ?? SharedSignInRepository()
         CloudSaveSyncSettings.shared.enableByDefaultIfUnset()
 
-        self.platformCores = TVPlatformCores(availability: ExperimentalCoreAvailability(
-            base: BundledLibretroCoreAvailability(),
-            n64Preference: experimentalN64Preference
-        ))
         self.apiClient = apiClient
         self.tokenProvider = tokenProvider
         self.setupRepository = setupRepository
@@ -93,11 +90,25 @@ final class TVDependencies {
         self.heartbeatRepository = heartbeatRepository
         self.streamingPreferences = UserDefaultsStreamingPreferencesStore(serverURL: { tokenProvider.getServerURL() })
         let streamingRepository = StreamingSessionRepository(tokenProvider: tokenProvider, heartbeatRepository: heartbeatRepository)
+        let streamingAccount = {
+            setupRepository.getSetupConfiguration().map { "\($0.username)@\($0.serverURL)" }
+        }
         self.streamingCoordinators = StreamingCoordinatorProvider(
-            account: {
-                setupRepository.getSetupConfiguration().map { "\($0.username)@\($0.serverURL)" }
-            },
+            account: streamingAccount,
             make: { StreamingSessionCoordinator(repository: streamingRepository) }
+        )
+        self.streamingOffer = TVStreamingOffer(
+            preferences: streamingPreferences,
+            getAvailability: GetStreamingAvailabilityUseCase(
+                repository: streamingRepository, heartbeatRepository: heartbeatRepository, account: streamingAccount
+            )
+        )
+        self.platformCores = TVPlatformCores(
+            availability: ExperimentalCoreAvailability(
+                base: BundledLibretroCoreAvailability(),
+                n64Preference: experimentalN64Preference
+            ),
+            streamingOffer: streamingOffer
         )
         self.saveSetupConfigurationUseCase = SaveSetupConfigurationUseCase(setupRepository: setupRepository)
         self.sharedSignInRepository = sharedSignInRepository
@@ -148,7 +159,8 @@ final class TVDependencies {
             getLastSyncUseCase: getLastSyncUseCase,
             collectionMembership: makeTVCollectionMembership(romId: rom.id),
             manualRepository: manualRepository,
-            authRepository: AuthRepository(apiClient: apiClient)
+            authRepository: AuthRepository(apiClient: apiClient),
+            streamingOffer: streamingOffer
         )
     }
 

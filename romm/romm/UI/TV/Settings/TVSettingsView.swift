@@ -58,6 +58,13 @@ struct TVSettingsView: View {
                         experimentalN64Preference: dependencies.experimentalN64Preference
                     )
                 }
+                if dependencies.streamingOffer.belongsInSettings {
+                    TVSettingsLinkRow(title: "Streaming", value: dependencies.streamingOffer.isEnabled ? "On" : "Off") {
+                        TVStreamingSettingsView(
+                            offer: dependencies.streamingOffer, preferences: dependencies.streamingPreferences
+                        )
+                    }
+                }
                 TVSettingsLinkRow(title: "BIOS") {
                     TVBIOSSettingsView(
                         useCase: dependencies.biosSync,
@@ -91,6 +98,7 @@ struct TVSettingsView: View {
                 }
             }
         }
+        .task { await dependencies.streamingOffer.refresh() }
         .onAppear {
             // Refreshes the trailing values after a pushed screen changed a
             // preference, since these stores aren't observable.

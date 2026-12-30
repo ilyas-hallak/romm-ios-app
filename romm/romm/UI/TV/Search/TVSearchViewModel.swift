@@ -116,6 +116,7 @@ final class TVSearchViewModel {
 
         do {
             let roms = try await searchRomsUseCase.execute(query: query)
+            await platformCores.refreshStreaming()
             guard !Task.isCancelled else { return }
             isOffline = false
             // Search is not grouped by meta id, so a ROM whose file is gone
@@ -143,6 +144,6 @@ final class TVSearchViewModel {
 
     private func applyPlatformVisibility(to roms: [Rom]) -> [Rom] {
         guard platformVisibilityPreference.showOnlyPlayablePlatforms else { return roms }
-        return roms.filter { platformCores.core(forPlatformSlug: $0.platformSlug) != nil }
+        return roms.filter { platformCores.isPlayable($0.platformSlug) }
     }
 }

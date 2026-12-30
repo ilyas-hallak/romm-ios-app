@@ -37,6 +37,30 @@ struct TVRomDetailViewModelTests {
         #expect(!viewModel.isMissingFromServer)
     }
 
+    @Test func streamsAGameFromTheServer() async {
+        let rom = Rom(id: Self.romId, name: "Game", platformId: 1, platformSlug: "ps2")
+        let viewModel = makeViewModel(
+            rom: rom, details: makeDetails(isMissingFromServer: false), queue: FakeDetailDownloadQueue(),
+            streamingOffer: .fake(streaming: ["ps2"])
+        )
+        viewModel.stream()
+        #expect(viewModel.activeStream == nil)
+        await viewModel.loadStreamingOffer()
+        viewModel.stream()
+        #expect(viewModel.activeStream?.romId == Self.romId)
+    }
+
+    @Test func doesNotStreamAGameWhoseFileIsMissingFromTheServer() async {
+        let rom = Rom(id: Self.romId, name: "Game", platformId: 1, platformSlug: "ps2")
+        let viewModel = makeViewModel(
+            rom: rom, details: makeDetails(isMissingFromServer: true), queue: FakeDetailDownloadQueue(),
+            streamingOffer: .fake(streaming: ["ps2"])
+        )
+        await viewModel.load()
+        await viewModel.loadStreamingOffer()
+        #expect(viewModel.streamPlacement == nil)
+    }
+
     @Test func reportsWhyTheDownloadFailed() {
         let queue = FakeDetailDownloadQueue()
         queue.statusByRomId[Self.romId] = .failed("ROM 6684 has no file to download")
@@ -360,7 +384,8 @@ struct TVRomDetailViewModelTests {
         localROMRepository: PLocalROMRepository? = nil,
         playbackHandler: FakeDetailPlaybackHandler? = nil,
         statesRepository: FakeDetailStatesRepository? = nil,
-        savesRepository: FakeDetailSavesRepository? = nil
+        savesRepository: FakeDetailSavesRepository? = nil,
+        streamingOffer: TVStreamingOffer? = nil
     ) -> TVRomDetailViewModel {
         let romsRepository = romsRepository ?? FakeDetailRomsRepository(details: details)
         let localROMRepository = localROMRepository ?? FakeDetailLocalROMRepository()
@@ -389,7 +414,8 @@ struct TVRomDetailViewModelTests {
                 updateCollectionUseCase: UpdateCollectionUseCase(collectionsRepository: FakeCollectionsRepository())
             ),
             manualRepository: FakeManualFileRepository(),
-            authRepository: FakeAuthRepository()
+            authRepository: FakeAuthRepository(),
+            streamingOffer: streamingOffer
         )
     }
 

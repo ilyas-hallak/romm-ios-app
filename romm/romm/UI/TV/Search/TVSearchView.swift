@@ -133,7 +133,7 @@ struct TVSearchView: View {
                 LazyVGrid(columns: columns, spacing: RommSpacing.cardSpacing) {
                     ForEach(viewModel.results) { rom in
                         NavigationLink {
-                            TVRomDetailView(viewModel: dependencies.makeRomDetailViewModel(rom: rom))
+                            TVRomDetailView(viewModel: dependencies.makeRomDetailViewModel(rom: rom), dependencies: dependencies)
                         } label: {
                             TVGameCard(
                                 title: rom.name,

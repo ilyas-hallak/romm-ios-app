@@ -82,7 +82,7 @@ final class TVHomeViewModel {
                 orderDir: "desc",
                 filters: RomFilters(missing: false)
             )
-            recentlyAdded = applyPlatformVisibility(to: response.roms)
+            recentlyAdded = await applyPlatformVisibility(to: response.roms)
         } catch {
             recentlyAdded = []
         }
@@ -94,8 +94,9 @@ final class TVHomeViewModel {
             // Older servers don't expose this endpoint yet (404), so the
             // section simply stays hidden instead of surfacing an error.
             let fetched = try await getRecommendationsUseCase.execute().filter(\.rom.isPlayable)
+            await platformCores.refreshStreaming()
             recommendations = platformVisibilityPreference.showOnlyPlayablePlatforms
-                ? fetched.filter { platformCores.core(forPlatformSlug: $0.rom.platformSlug) != nil }
+                ? fetched.filter { platformCores.isPlayable($0.rom.platformSlug) }
                 : fetched
         } catch {
             recommendations = []
@@ -114,8 +115,9 @@ final class TVHomeViewModel {
         )
     }
 
-    private func applyPlatformVisibility(to roms: [Rom]) -> [Rom] {
+    private func applyPlatformVisibility(to roms: [Rom]) async -> [Rom] {
         guard platformVisibilityPreference.showOnlyPlayablePlatforms else { return roms }
-        return roms.filter { platformCores.core(forPlatformSlug: $0.platformSlug) != nil }
+        await platformCores.refreshStreaming()
+        return roms.filter { platformCores.isPlayable($0.platformSlug) }
     }
 }
