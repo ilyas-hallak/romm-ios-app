@@ -36,7 +36,8 @@ struct TVTabView: View {
                             platformVisibilityPreference: dependencies.platformVisibilityPreference
                         ),
                         continuePlaying: continuePlaying,
-                        dependencies: dependencies
+                        dependencies: dependencies,
+                        isSelectedTab: selection == .home
                     )
                 }
             }
@@ -94,7 +95,35 @@ struct TVTabView: View {
         }
         .background(RommColors.background)
         .onAppear {
-            tabSwitcher.onStep = { delta in selection = selection.stepped(by: delta) }
+            tabSwitcher.onStep = { delta in
+                // Coming back to a tab with a pushed screen leaves focus on the
+                // hidden tab bar, where Back quits the app. So no tab is left like that.
+                guard isAtTabRoot else { return }
+                selection = selection.stepped(by: delta)
+            }
         }
+    }
+
+    /// Whether the selected tab shows its first screen with no dialog on top, which
+    /// could push one. Asks UIKit, because no path binding sees destination links.
+    private var isAtTabRoot: Bool {
+        let root = UIApplication.shared.connectedScenes.lazy
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+            .first
+        guard root?.presentedViewController == nil else { return false }
+        // Without the tab bar controller nothing tells how deep the tab is, so stay.
+        guard let tabBarController = root?.firstDescendant(UITabBarController.self) else { return false }
+        // UIKit has crashed inside this animation, so a new one waits for it.
+        guard tabBarController.transitionCoordinator == nil else { return false }
+        let stack = tabBarController.selectedViewController?.firstDescendant(UINavigationController.self)
+        // During a pop the stack already counts one screen less.
+        return stack?.transitionCoordinator == nil && (stack?.viewControllers.count ?? 0) <= 1
+    }
+}
+
+private extension UIViewController {
+    /// This controller or the first one below it of the given type.
+    func firstDescendant<T: UIViewController>(_ type: T.Type) -> T? {
+        (self as? T) ?? children.lazy.compactMap { $0.firstDescendant(type) }.first
     }
 }

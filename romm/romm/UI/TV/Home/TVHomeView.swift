@@ -13,16 +13,20 @@ struct TVHomeView: View {
     @State private var viewModel: TVHomeViewModel
     let continuePlaying: TVContinuePlayingController
     let dependencies: TVDependencies
+    let isSelectedTab: Bool
     @FocusState private var isContinueFocused: Bool
+    /// Whether this visit to the tab already put focus on the Continue button.
+    @State private var hasPlacedFocus = false
 
     /// Wide enough for a 2:3 cover to read clearly at focus distance, narrower
     /// than the platform grid's cards so several fit on one shelf.
     private let shelfCardWidth: CGFloat = 300
 
-    init(viewModel: TVHomeViewModel, continuePlaying: TVContinuePlayingController, dependencies: TVDependencies) {
+    init(viewModel: TVHomeViewModel, continuePlaying: TVContinuePlayingController, dependencies: TVDependencies, isSelectedTab: Bool) {
         _viewModel = State(wrappedValue: viewModel)
         self.continuePlaying = continuePlaying
         self.dependencies = dependencies
+        self.isSelectedTab = isSelectedTab
     }
 
     var body: some View {
@@ -65,10 +69,15 @@ struct TVHomeView: View {
         .task { await viewModel.load() }
         .onAppear {
             // A game started from a detail screen or another tab moves to
-            // the front, so reload before deciding whether the hero's
-            // Continue button gets focus.
+            // the front.
             continuePlaying.reload()
+            // After Back, focus belongs to the card that was opened.
+            guard !hasPlacedFocus else { return }
+            hasPlacedFocus = true
             isContinueFocused = continuePlaying.entries.first != nil
+        }
+        .onChange(of: isSelectedTab) {
+            if !isSelectedTab { hasPlacedFocus = false }
         }
     }
 }
