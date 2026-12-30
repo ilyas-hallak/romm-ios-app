@@ -19,6 +19,11 @@ struct StreamingSessionRepositoryTests {
         #expect(try await repository.availability() == StreamingAvailability(platforms: ["ps2": ps2]))
     }
 
+    @Test func ignoresTheCaseOfAPlatform() async throws {
+        let (repository, _) = makeRepository(200, Self.config(["PS2"]))
+        #expect(try await repository.availability().platform("ps2") != nil)
+    }
+
     @Test(arguments: [
         (200, #"{"enabled":false,"containers":[],"emulator_labels":{}}"#),
         (403, #"{"detail":"Forbidden"}"#),
@@ -103,6 +108,8 @@ struct StreamingSessionRepositoryTests {
         (#"{"status":"ended","termination":{"reason":"maintenance"}}"#, .ended(reason: "maintenance")),
         (#"{"status":"active","host":"https://play.example/streaming/?token=a%2Fb"}"#,
          .ready(StreamRoom(address: URL(string: "https://play.example/streaming/")!, token: StreamToken(value: "a/b")))),
+        (#"{"status":"active","host":"https://play.example/?path=abc&token=t"}"#,
+         .ready(StreamRoom(address: URL(string: "https://play.example/?path=abc")!, token: StreamToken(value: "t")))),
     ])
     func readsTheStatus(body: String, expected: StreamingSessionStatus) async throws {
         let (repository, _) = makeRepository(200, body)
@@ -113,6 +120,12 @@ struct StreamingSessionRepositoryTests {
         let (repository, host) = makeRepository(200, #"{"status":"active","host":"/streaming/?token=t"}"#)
         let address = try #require(URL(string: "https://\(host)/streaming/"))
         #expect(try await repository.status(of: Self.session) == .ready(StreamRoom(address: address, token: StreamToken(value: "t"))))
+    }
+
+    @Test(arguments: ["https://play.example/?stream_token=t", "mailto:a"])
+    func refusesAnAddressItCannotOpen(host: String) async {
+        let (repository, _) = makeRepository(200, #"{"status":"active","host":"\#(host)"}"#)
+        await #expect(throws: StreamingError.invalidRoomAddress) { try await repository.status(of: Self.session) }
     }
 
     @Test func neverPrintsTheToken() {

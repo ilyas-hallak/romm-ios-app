@@ -87,8 +87,12 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
     private func room(_ host: String) -> StreamRoom? {
         guard let url = URL(string: host, relativeTo: serverURL().flatMap(URL.init)),
               var components = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return nil }
-        let token = components.queryItems?.first { $0.name == "token" }?.value
-        components.query = nil
+        let query = components.queryItems ?? []
+        // Older containers use this one and no protocol the app speaks.
+        guard !query.contains(where: { $0.name == "stream_token" }) else { return nil }
+        let token = query.first { $0.name == "token" }?.value
+        let rest = query.filter { $0.name != "token" }
+        components.queryItems = rest.isEmpty ? nil : rest
         components.fragment = nil
         guard components.host != nil, let address = components.url else { return nil }
         return StreamRoom(address: address, token: token.map(StreamToken.init))
@@ -140,7 +144,7 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
     /// session as active to its owner. One container serves several platforms,
     /// so the running game can belong to any of them.
     private func ownSession(claimedAt: String) async -> StreamingSession? {
-        for platform in (try? await availability())?.platforms.keys.sorted() ?? [] {
+        for platform in (try? await availability())?.platformSlugs ?? [] {
             let session = StreamingSession(platform: platform, container: nil, claimedAt: claimedAt)
             if await isActive(session) { return session }
         }

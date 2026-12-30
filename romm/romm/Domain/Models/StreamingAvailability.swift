@@ -11,6 +11,14 @@ nonisolated struct StreamingAvailability: Equatable, Sendable {
 
     static let unavailable = StreamingAvailability(platforms: [:])
 
-    /// By platform slug.
-    let platforms: [String: Platform]
+    private let platforms: [String: Platform]
+
+    /// The server passes slugs on the way its admin wrote them and ignores their case.
+    init(platforms: [String: Platform]) {
+        self.platforms = Dictionary(platforms.map { ($0.lowercased(), $1) }) { first, _ in first }
+    }
+
+    var platformSlugs: [String] { platforms.keys.sorted() }
+
+    func platform(_ slug: String) -> Platform? { platforms[slug.lowercased()] }
 }
