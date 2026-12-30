@@ -66,6 +66,9 @@ struct Rom: Identifiable, Equatable {
     let companies: [String]
     let ageRatings: [String]
     
+    /// Other files of the same game on the server: discs, regions, revisions.
+    let siblingIds: [Int]
+
     var platform: Platform? = nil
 
     /// Cover for lists, tables, grid cards and search rows. Prefers the small variant from the
@@ -113,7 +116,8 @@ struct Rom: Identifiable, Equatable {
         genres: [String] = [],
         franchises: [String] = [],
         companies: [String] = [],
-        ageRatings: [String] = []
+        ageRatings: [String] = [],
+        siblingIds: [Int] = []
     ) {
         self.id = id
         self.name = name
@@ -140,6 +144,7 @@ struct Rom: Identifiable, Equatable {
         self.franchises = franchises
         self.companies = companies
         self.ageRatings = ageRatings
+        self.siblingIds = siblingIds
     }
 }
 

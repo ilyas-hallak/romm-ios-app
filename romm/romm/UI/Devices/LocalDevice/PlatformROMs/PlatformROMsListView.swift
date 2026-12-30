@@ -71,6 +71,7 @@ struct PlatformROMsListView: View {
             ForEach(roms) { rom in
                 ROMCardRow(
                     rom: rom,
+                    title: rom.title(among: roms),
                     isPlayable: canPlay(rom.platformSlug),
                     isLaunching: launchingRomId == rom.id,
                     isDisabled: launchingRomId != nil && launchingRomId != rom.id,
@@ -123,7 +124,7 @@ struct PlatformROMsListView: View {
         }
         .sheet(item: $romPendingLaunch, onDismiss: startChosenLaunch) { pending in
             PreLaunchSheet(
-                romName: pending.rom.name,
+                romName: pending.rom.title(among: roms),
                 romId: pending.rom.id,
                 saveStore: saveStore
             ) { resumeSlot in
@@ -144,7 +145,7 @@ struct PlatformROMsListView: View {
             titleVisibility: .visible,
             presenting: romPendingDelete
         ) { rom in
-            Button("Delete \(rom.name)", role: .destructive) {
+            Button("Delete \(rom.title(among: roms))", role: .destructive) {
                 onDelete(rom)
                 romPendingDelete = nil
             }

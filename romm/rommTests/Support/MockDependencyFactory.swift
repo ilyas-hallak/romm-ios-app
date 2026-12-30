@@ -517,6 +517,11 @@ class MockDependencyFactory: PDependencyFactory {
         )
     }
 
+    let serverData: PServerDataRepository = ServerDataRepository(
+        fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json"),
+        files: NoServerDataFiles(),
+        userDefaults: UserDefaults(suiteName: "MockDependencyFactory.serverData")!
+    )
     lazy var saveStore: PSaveStore = LocalSaveStoreRepository()
     lazy var cloudSaveSyncStore: PCloudSaveSyncStore = CloudSaveSyncSettings.shared
     /// In memory rather than the shared settings: the last run is read back in
@@ -545,6 +550,25 @@ class MockDependencyFactory: PDependencyFactory {
 
     func makeEmulatorSaveStatesUseCase() -> PEmulatorSaveStatesUseCase {
         EmulatorSaveStatesUseCase(saveStore: saveStore)
+    }
+
+    func makeActivateServerDataUseCase() -> PActivateServerDataUseCase {
+        ActivateServerDataUseCase(
+            setupRepository: setupRepository, apiClient: apiClient, serverData: serverData,
+            downloads: IdleDownloads()
+        )
+    }
+
+    func makeMatchLocalGamesUseCase() -> PMatchLocalGamesUseCase {
+        MatchLocalGamesUseCase(
+            localROMRepository: _injectedLocalROMRepository ?? RecordingLocalROMRepository(), romsRepository: romsRepository, serverData: serverData
+        )
+    }
+
+    func makeAssignLocalGameUseCase() -> PAssignLocalGameUseCase {
+        AssignLocalGameUseCase(
+            localROMRepository: _injectedLocalROMRepository ?? RecordingLocalROMRepository(), romsRepository: romsRepository, serverData: serverData
+        )
     }
 
     func makeSyncPreviewUseCase() -> PSyncPreviewUseCase {
@@ -718,4 +742,16 @@ class MockDependencyFactory: PDependencyFactory {
             getDownloadedROMUseCase: makeGetDownloadedROMUseCase()
         )
     }
+}
+
+/// A device without any games from before servers were kept apart.
+nonisolated struct NoServerDataFiles: PServerDataFiles {
+    func legacyRomIds() throws -> Set<Int> { [] }
+    func hasData(serverId: String, romId: Int) -> Bool { false }
+    func hasSaves(serverId: String, romId: Int) -> Bool { false }
+}
+
+struct IdleDownloads: PDownloadCancelling {
+    func cancelAll() {}
+    func clearCompleted() {}
 }

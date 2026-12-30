@@ -89,9 +89,12 @@ struct SyncPreviewUseCaseTests {
         store: PSaveStore,
         client: FakeNegotiateClient = FakeNegotiateClient(),
         device: FakeSyncDevice = FakeSyncDevice(),
-        token: FakeTokenProvider = FakeTokenProvider()
+        token: FakeTokenProvider = FakeTokenProvider(),
+        serverData: PServerDataScope = SingleServerDataScope()
     ) -> SyncPreviewUseCase {
-        SyncPreviewUseCase(saveStore: store, syncDevice: device, apiClient: client, tokenProvider: token)
+        SyncPreviewUseCase(
+            saveStore: store, syncDevice: device, apiClient: client, tokenProvider: token, serverData: serverData
+        )
     }
 
     private func operation(
@@ -114,6 +117,33 @@ struct SyncPreviewUseCaseTests {
         if let serverUpdatedAt { json["server_updated_at"] = ISO8601DateFormatter().string(from: serverUpdatedAt) }
         let data = try! JSONSerialization.data(withJSONObject: json)
         return try! JSONDecoder().decode(SyncOperationSchema.self, from: data)
+    }
+
+    // MARK: - Saves without a server (#227)
+
+    @Test func savesThatAreNotAssignedAreNeitherReportedNorPlanned() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 7, data: Data([1]))
+        try store.writeBattery(romId: 8, data: Data([2]))
+        let client = FakeNegotiateClient()
+        client.operations = [operation(.upload, romId: 7), operation(.upload, romId: 8)]
+
+        let preview = try await makeUseCase(
+            store: store, client: client, serverData: HeldServerData(heldRomId: 7)
+        ).execute(romIds: nil)
+
+        #expect(client.reportedSaves.map(\.romId) == [8])
+        #expect(preview.operations.map(\.romId) == [8])
+    }
+
+    @Test func aSingleGameThatIsNotAssignedSaysSo() async throws {
+        let client = FakeNegotiateClient()
+        await #expect(throws: SyncPreviewError.notAssigned) {
+            try await makeUseCase(
+                store: makeStore(), client: client, serverData: HeldServerData(heldRomId: 7)
+            ).execute(romIds: [7])
+        }
+        #expect(client.negotiateCount == 0)
     }
 
     // MARK: - What gets reported

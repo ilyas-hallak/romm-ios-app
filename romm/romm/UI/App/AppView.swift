@@ -13,7 +13,9 @@ struct AppView: View {
     @State private var appViewModel: AppViewModel
     /// `AppData` is a plain `ObservableObject`, not `@Observable` like `AppViewModel`,
     /// so without this it wouldn't trigger a redraw on its own when `errorMessage` changes.
-    @ObservedObject private var appData: AppData
+    /// A `StateObject`, so it stays the one of the kept `appViewModel` when this
+    /// view is built again. Otherwise the selected tab and the user are lost.
+    @StateObject private var appData: AppData
     @Environment(\.scenePhase) private var scenePhase
 
     /// `appViewModel`'s default is built inside the body, not as a parameter
@@ -23,7 +25,7 @@ struct AppView: View {
     init(appViewModel: AppViewModel? = nil) {
         let viewModel = appViewModel ?? AppViewModel()
         _appViewModel = State(initialValue: viewModel)
-        _appData = ObservedObject(wrappedValue: viewModel.appData)
+        _appData = StateObject(wrappedValue: viewModel.appData)
     }
 
     var body: some View {
@@ -119,6 +121,25 @@ struct AppView: View {
             }
         } message: { alert in
             Text(alert.message)
+        }
+        .alert(
+            "Same Server as Before?",
+            isPresented: Binding(
+                get: { appViewModel.sameServerQuestion != nil },
+                set: { _ in }
+            ),
+            presenting: appViewModel.sameServerQuestion
+        ) { _ in
+            Button("Same Server") {
+                Task { await appViewModel.answerSameServerQuestion(isSame: true) }
+            }
+            Button("Different Server") {
+                Task { await appViewModel.answerSameServerQuestion(isSame: false) }
+            }
+        } message: { question in
+            Text("You were signed in to \(question.previousURL). If this is the same server at a new address, "
+                + "your downloads and saves carry over. For a different server they are kept apart, "
+                + "and they come back when you sign in to the old one again.")
         }
         .sheet(item: Binding(
             get: { IncomingRomFileState.shared.pendingFile },

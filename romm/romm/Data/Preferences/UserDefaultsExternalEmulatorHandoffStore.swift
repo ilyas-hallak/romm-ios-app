@@ -11,13 +11,15 @@ final class UserDefaultsExternalEmulatorHandoffStore: PExternalEmulatorHandoffSt
     private let pasteboardCopyKeyPrefix = "externalEmulator.pasteboardCopy."
     private let handoffIntroKeyPrefix = "externalEmulator.handoffIntroSeen."
     private let userDefaults: UserDefaults
+    private let serverData: PServerDataScope
 
-    init(userDefaults: UserDefaults = .standard) {
+    init(userDefaults: UserDefaults = .standard, serverData: PServerDataScope = ServerDataRepository.shared) {
         self.userDefaults = userDefaults
+        self.serverData = serverData
     }
 
     func hasHandedOff(romId: Int, to target: ExternalEmulatorID) -> Bool {
-        romIds(forKey: key(for: target)).contains(romId)
+        contains(romId: romId, inKey: key(for: target))
     }
 
     func markHandedOff(romId: Int, to target: ExternalEmulatorID) {
@@ -33,13 +35,13 @@ final class UserDefaultsExternalEmulatorHandoffStore: PExternalEmulatorHandoffSt
         // so a cached content hash is no longer trustworthy either.
         for kind in ExternalGameIdentifierKind.allCases {
             var identifiers = gameIdentifiers(for: kind)
-            guard identifiers.removeValue(forKey: String(romId)) != nil else { continue }
+            guard identifiers.removeValue(forKey: serverData.key(for: romId).path) != nil else { continue }
             userDefaults.set(identifiers, forKey: identifierKey(for: kind))
         }
     }
 
     func hasCopiedToPasteboard(romId: Int, to target: ExternalEmulatorID) -> Bool {
-        romIds(forKey: pasteboardCopyKey(for: target)).contains(romId)
+        contains(romId: romId, inKey: pasteboardCopyKey(for: target))
     }
 
     func markCopiedToPasteboard(romId: Int, to target: ExternalEmulatorID) {
@@ -47,7 +49,7 @@ final class UserDefaultsExternalEmulatorHandoffStore: PExternalEmulatorHandoffSt
     }
 
     func cachedGameIdentifier(romId: Int, kind: ExternalGameIdentifierKind) -> String? {
-        gameIdentifiers(for: kind)[String(romId)]
+        gameIdentifiers(for: kind)[serverData.key(for: romId).path]
     }
 
     func cacheGameIdentifier(_ identifier: String, romId: Int, kind: ExternalGameIdentifierKind) {
@@ -55,7 +57,7 @@ final class UserDefaultsExternalEmulatorHandoffStore: PExternalEmulatorHandoffSt
         // for it to go stale.
         guard kind != .fileName else { return }
         var identifiers = gameIdentifiers(for: kind)
-        identifiers[String(romId)] = identifier
+        identifiers[serverData.key(for: romId).path] = identifier
         userDefaults.set(identifiers, forKey: identifierKey(for: kind))
     }
 
@@ -95,13 +97,26 @@ final class UserDefaultsExternalEmulatorHandoffStore: PExternalEmulatorHandoffSt
         Set(userDefaults.array(forKey: key) as? [Int] ?? [])
     }
 
+    /// Every server gets a list of its own, ids mean different games there.
+    private func location(of romId: Int, inKey key: String) -> (key: String, romId: Int) {
+        let data = serverData.key(for: romId)
+        return (data.serverId.map { "\(key).\($0)" } ?? key, data.romId)
+    }
+
+    private func contains(romId: Int, inKey key: String) -> Bool {
+        let (key, romId) = location(of: romId, inKey: key)
+        return romIds(forKey: key).contains(romId)
+    }
+
     private func insert(romId: Int, intoKey key: String) {
+        let (key, romId) = location(of: romId, inKey: key)
         var ids = romIds(forKey: key)
         guard ids.insert(romId).inserted else { return }
         userDefaults.set(Array(ids), forKey: key)
     }
 
     private func remove(romId: Int, fromKey key: String) {
+        let (key, romId) = location(of: romId, inKey: key)
         var ids = romIds(forKey: key)
         guard ids.remove(romId) != nil else { return }
         userDefaults.set(Array(ids), forKey: key)

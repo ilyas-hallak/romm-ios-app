@@ -111,6 +111,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
     /// Resolves a ROM's platform slug to gate the GBA RTC footer trim;
     /// local-only, no network, so cheap to call per download.
     private let getDownloadedROMUseCase: PGetDownloadedROMUseCase
+    private let serverData: PServerDataScope
     /// Routes every state slot through the same decision logic
     /// `CloudSaveSyncService` uses, so the two never grow different ideas of
     /// "changed".
@@ -133,7 +134,8 @@ final class SaveSyncRunner: PSaveSyncRunner {
         completeSyncSessionUseCase: PCompleteSyncSessionUseCase,
         externalSaveFolderStore: PExternalSaveFolderStore,
         recordRunUseCase: PRecordSaveSyncRunUseCase,
-        getDownloadedROMUseCase: PGetDownloadedROMUseCase
+        getDownloadedROMUseCase: PGetDownloadedROMUseCase,
+        serverData: PServerDataScope = SingleServerDataScope()
     ) {
         self.saveStore = saveStore
         self.uploadSaveUseCase = uploadSaveUseCase
@@ -142,6 +144,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         self.externalSaveFolderStore = externalSaveFolderStore
         self.recordRunUseCase = recordRunUseCase
         self.getDownloadedROMUseCase = getDownloadedROMUseCase
+        self.serverData = serverData
         self.stateSyncCoordinator = stateSyncCoordinator ?? StateSyncCoordinator(
             saveStore: saveStore,
             listStatesUseCase: listServerStatesUseCase,
@@ -172,7 +175,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         var negotiatedCompleted = 0
         var negotiatedFailed = 0
 
-        for op in preview.uploads {
+        for op in preview.uploads where serverData.canSync(romId: op.romId) {
             let outcome = await runBatteryUpload(op, deviceId: preview.deviceId, sessionId: preview.sessionId)
             apply(outcome, to: &report)
             tally(outcome, completed: &negotiatedCompleted, failed: &negotiatedFailed)
@@ -182,7 +185,9 @@ final class SaveSyncRunner: PSaveSyncRunner {
         // is ever applied, matching the picking `SyncPreviewUseCase` already
         // does. Redone here too so this runner stays correct independent of
         // whatever preview it is handed (see issue #208).
-        let downloadsByRomId = Dictionary(grouping: preview.downloads, by: \.romId)
+        let downloadsByRomId = Dictionary(
+            grouping: preview.downloads.filter { serverData.canSync(romId: $0.romId) }, by: \.romId
+        )
         let downloads = downloadsByRomId.values.compactMap {
             BatteryDownloadPicker.pickNewest($0, updatedAt: \.serverUpdatedAt)
         }
@@ -195,7 +200,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         // States are not part of the negotiate plan (see SyncPreviewUseCase),
         // so every ROM this device holds anything for is checked slot by slot.
         let romIds = stateRomIds ?? (try? saveStore.listRomIds()) ?? []
-        for romId in romIds {
+        for romId in romIds where serverData.canSync(romId: romId) {
             for outcome in await runStatesSync(romId: romId) {
                 apply(outcome, to: &report)
             }
@@ -403,7 +408,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
             // can tell "everything already up there" apart from an app this
             // run never looked at.
             var appOutcomes: [StepOutcome] = []
-            for file in scan.matched {
+            for file in scan.matched where serverData.canSync(romId: file.romId) {
                 let existing: [SaveSchema]
                 if let cached = serverSavesByRomId[file.romId] {
                     existing = cached
@@ -411,6 +416,8 @@ final class SaveSyncRunner: PSaveSyncRunner {
                     existing = (try? await listServerSavesUseCase.execute(romId: file.romId)) ?? []
                     serverSavesByRomId[file.romId] = existing
                 }
+                // Listing them can take long enough to sign in elsewhere.
+                guard serverData.canSync(romId: file.romId) else { continue }
                 if let outcome = await runExternalUpload(file: file, emulator: emulator, grant: grant, existing: existing, deviceId: deviceId) {
                     appOutcomes.append(outcome)
                 }
