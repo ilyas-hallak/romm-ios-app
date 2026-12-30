@@ -61,6 +61,9 @@ struct SyncPreviewOperation: Identifiable, Equatable {
     /// The server's content hash for this save, already known from the plan so
     /// a download never has to be refetched just to compare it.
     var serverContentHash: String? = nil
+    /// A download that settles a conflict: the save here was already synced, so
+    /// the server's takes its place whatever the dates say.
+    var replacesSyncedSave = false
 
     static func == (lhs: SyncPreviewOperation, rhs: SyncPreviewOperation) -> Bool {
         lhs.id == rhs.id
@@ -81,6 +84,8 @@ enum SyncPreviewError: Error, LocalizedError, Equatable {
     case deviceRegistrationFailed
     /// Negotiation itself failed.
     case negotiationFailed(String)
+    /// It is not known whether this game's saves belong to this server.
+    case notAssigned
 
     var errorDescription: String? {
         switch self {
@@ -94,6 +99,8 @@ enum SyncPreviewError: Error, LocalizedError, Equatable {
             return String(localized: "This device could not be registered with the server.")
         case .negotiationFailed(let message):
             return message
+        case .notAssigned:
+            return String(localized: "It is not clear yet whether this game's saves belong to this server. You can assign them under Save Sync.")
         }
     }
 }

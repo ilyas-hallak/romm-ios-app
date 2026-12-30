@@ -5,6 +5,8 @@ protocol PEmulatorSaveStatesUseCase {
     func readBattery(romId: Int) throws -> Data?
     func writeBattery(romId: Int, data: Data) throws
     func batteryModifiedAt(romId: Int) -> Date?
+    func batteryChosenAt(romId: Int) -> Date?
+    func backupBattery(romId: Int, data: Data) throws
 
     // State
     func listStates(romId: Int) throws -> [SaveStateEntry]
@@ -49,6 +51,12 @@ final class EmulatorSaveStatesUseCase: PEmulatorSaveStatesUseCase {
     }
     func batteryModifiedAt(romId: Int) -> Date? {
         saveStore.batteryModifiedAt(romId: romId)
+    }
+    func batteryChosenAt(romId: Int) -> Date? {
+        saveStore.batteryChosenAt(romId: romId)
+    }
+    func backupBattery(romId: Int, data: Data) throws {
+        try saveStore.backupBattery(romId: romId, data: data, origin: .local)
     }
     func listStates(romId: Int) throws -> [SaveStateEntry] {
         try saveStore.listStates(romId: romId)

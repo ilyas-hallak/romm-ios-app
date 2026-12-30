@@ -11,7 +11,7 @@ final class BatteryConflictViewModel: Identifiable {
     var id: Int { romId }
 
     /// One side's stats for display. `deviceName` is only ever set on the
-    /// server side, when the save names the device that uploaded it.
+    /// server side, when RomM knows the name of the device that uploaded it.
     struct Side {
         let date: Date?
         let sizeBytes: Int?
@@ -20,7 +20,8 @@ final class BatteryConflictViewModel: Identifiable {
 
     enum State {
         case loading
-        case ready(local: Side, server: Side)
+        /// `server` is `nil` when the server has no save for this game.
+        case ready(local: Side, server: Side?)
         case failed(String)
     }
 
@@ -29,7 +30,8 @@ final class BatteryConflictViewModel: Identifiable {
     var errorMessage: String?
 
     let romId: Int
-    private let saveId: Int
+    /// `nil` stands for the newest save the server has.
+    private var saveId: Int?
 
     private let saveStore: PSaveStore
     private let listSavesUseCase: PListServerSavesUseCase
@@ -38,7 +40,7 @@ final class BatteryConflictViewModel: Identifiable {
 
     init(
         romId: Int,
-        saveId: Int,
+        saveId: Int?,
         saveStore: PSaveStore,
         listSavesUseCase: PListServerSavesUseCase,
         resolver: PBatteryConflictResolver,
@@ -60,15 +62,20 @@ final class BatteryConflictViewModel: Identifiable {
             deviceName: nil
         )
         do {
-            guard let server = try await listSavesUseCase.execute(romId: romId).first(where: { $0.id == saveId }) else {
-                state = .failed(String(localized: "The server save is no longer available."))
+            let saves = try await listSavesUseCase.execute(romId: romId)
+            let match = saveId.map { id in saves.first { $0.id == id } } ?? saves.max { $0.updatedAt < $1.updatedAt }
+            guard let server = match else {
+                state = saveId == nil
+                    ? .ready(local: localSide, server: nil)
+                    : .failed(String(localized: "The server save is no longer available."))
                 return
             }
+            saveId = server.id
             let originName = server.deviceSyncs?.first { $0.deviceId == server.originDeviceId }?.deviceName
             let serverSide = Side(
                 date: server.updatedAt,
                 sizeBytes: server.fileSizeBytes,
-                deviceName: originName ?? server.originDeviceId
+                deviceName: originName
             )
             state = .ready(local: localSide, server: serverSide)
         } catch {
@@ -85,8 +92,8 @@ final class BatteryConflictViewModel: Identifiable {
     /// Resolves the conflict in favor of the server's row, then reports back
     /// through `onResolved` so the caller can refresh.
     func keepServer() async {
-        guard case .ready(_, let server) = state else { return }
-        await resolve { try await self.resolver.keepServer(romId: self.romId, saveId: self.saveId, serverUpdatedAt: server.date) }
+        guard case .ready(_, let server?) = state, let saveId else { return }
+        await resolve { try await self.resolver.keepServer(romId: self.romId, saveId: saveId, serverUpdatedAt: server.date) }
     }
 
     private func resolve(_ action: @escaping () async throws -> Void) async {

@@ -11,6 +11,8 @@ enum AuthError: Error, LocalizedError {
     case invalidCredentials
     case networkError
     case unauthorized
+    /// Signed in, but not allowed to read this.
+    case forbidden
     
     var errorDescription: String? {
         switch self {
@@ -20,6 +22,8 @@ enum AuthError: Error, LocalizedError {
             return "Network connection error"
         case .unauthorized:
             return "Unauthorized access"
+        case .forbidden:
+            return "Access denied"
         }
     }
 }

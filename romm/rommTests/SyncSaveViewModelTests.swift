@@ -154,7 +154,8 @@ struct SyncSaveViewModelTests {
             saveStore: store,
             syncDevice: syncDevice,
             recordSyncUseCase: recordSyncUseCase,
-            getLastSyncUseCase: getLastSyncUseCase
+            getLastSyncUseCase: getLastSyncUseCase,
+            restoreBackupUseCase: RestoreBatteryBackupUseCase(saveStore: store)
         )
     }
 

@@ -136,6 +136,8 @@ nonisolated struct DownloadJobRomSnapshot: Codable, Equatable, Identifiable {
     let urlCover: String?
     let fileName: String?
     let sizeBytes: Int?
+    /// Optional so a queue file written before this field existed still decodes.
+    let siblingIds: [Int]?
 
     init(
         id: Int,
@@ -144,7 +146,8 @@ nonisolated struct DownloadJobRomSnapshot: Codable, Equatable, Identifiable {
         platformSlug: String? = nil,
         urlCover: String? = nil,
         fileName: String? = nil,
-        sizeBytes: Int? = nil
+        sizeBytes: Int? = nil,
+        siblingIds: [Int]? = nil
     ) {
         self.id = id
         self.name = name
@@ -153,6 +156,7 @@ nonisolated struct DownloadJobRomSnapshot: Codable, Equatable, Identifiable {
         self.urlCover = urlCover
         self.fileName = fileName
         self.sizeBytes = sizeBytes
+        self.siblingIds = siblingIds
     }
 
     /// `Rom` is main actor bound, so building a snapshot from one and rebuilding
@@ -167,7 +171,8 @@ nonisolated struct DownloadJobRomSnapshot: Codable, Equatable, Identifiable {
             platformSlug: rom.platformSlug,
             urlCover: rom.listCoverURL,
             fileName: rom.fileName,
-            sizeBytes: rom.sizeBytes
+            sizeBytes: rom.sizeBytes,
+            siblingIds: rom.siblingIds
         )
     }
 
@@ -180,7 +185,8 @@ nonisolated struct DownloadJobRomSnapshot: Codable, Equatable, Identifiable {
             urlCover: urlCover,
             sizeBytes: sizeBytes,
             fileName: fileName,
-            platformSlug: platformSlug
+            platformSlug: platformSlug,
+            siblingIds: siblingIds ?? []
         )
     }
 }

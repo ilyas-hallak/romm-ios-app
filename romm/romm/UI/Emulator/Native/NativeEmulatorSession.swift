@@ -233,6 +233,8 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     private let saveStates: PEmulatorSaveStatesUseCase
     private let romId: Int
     private let cloudSync: CloudSaveSyncService?
+    private let offlinePlay: POfflinePlayUseCase?
+    var offersSaveStates: Bool { offlinePlay == nil }
     private let logger = Logger.ui
     let screenPositionPreference: PEmulatorScreenPositionPreference
     private let faceButtonPreference: PGamepadFaceButtonPreference?
@@ -293,12 +295,13 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         viewController.emulatorCore
     }
 
-    init(gameURL: URL, gameType: GameType, romId: Int, saveStates: PEmulatorSaveStatesUseCase, screenPositionPreference: PEmulatorScreenPositionPreference, controllerSkinURL: URL? = nil, faceButtonPreference: PGamepadFaceButtonPreference? = nil, menuShortcutPreference: PEmulatorMenuShortcutPreference? = nil, cloudSync: CloudSaveSyncService? = nil) {
+    init(gameURL: URL, gameType: GameType, romId: Int, saveStates: PEmulatorSaveStatesUseCase, screenPositionPreference: PEmulatorScreenPositionPreference, controllerSkinURL: URL? = nil, faceButtonPreference: PGamepadFaceButtonPreference? = nil, menuShortcutPreference: PEmulatorMenuShortcutPreference? = nil, cloudSync: CloudSaveSyncService? = nil, offlinePlay: POfflinePlayUseCase? = nil) {
         self.gameURL = gameURL
         self.gameType = gameType
         self.romId = romId
         self.saveStates = saveStates
         self.cloudSync = cloudSync
+        self.offlinePlay = offlinePlay
         self.screenPositionPreference = screenPositionPreference
         self.faceButtonPreference = faceButtonPreference
         self.menuInput = NativeMenuInput(
@@ -376,10 +379,19 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     func start(resumeSlot: Int? = nil) {
         Task { [weak self] in
             guard let self else { return }
+            do {
+                try self.coreSaveOwnership.takeOver()
+            } catch {
+                self.logger.error("The save next to the ROM could not be put aside: \(error.localizedDescription)")
+                self.onResumeFailed?("This game cannot start, its save file is in use by another account. "
+                    + error.localizedDescription)
+                return
+            }
+            let adopted = self.batteryFile.adoptNewerCoreFile(adapt: self.adaptBatteryForCore)
             await self.cloudSync?.pullBeforeLaunch()
             // The player may have quit while the pull was still running.
             guard self.phase == .launching else { return }
-            self.loadBatteryIfAvailable()
+            self.loadBatteryIfAvailable(adopted: adopted)
             // First: DeltaCore picks its output volume as the core comes up, and
             // would mute itself if another app still held the audio by then.
             EmulatorAudioSession.activate()
@@ -459,8 +471,8 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
             viewController.pauseEmulation()
             core.stop()
         }, then: {
-            guard pushesBattery else { return }
-            self.pushBatteryAfterStop()
+            if pushesBattery { self.pushBatteryAfterStop() }
+            self.offlinePlay?.end(romId: self.romId)
         })
     }
 
@@ -836,17 +848,26 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
 
     // MARK: - Battery
 
+    private var coreSaveURL: URL { Game(fileURL: gameURL, type: gameType).gameSaveURL }
+
+    private var coreSaveOwnership: CoreSaveOwnership {
+        CoreSaveOwnership(saveURL: coreSaveURL, key: ServerDataRepository.shared.key(for: romId))
+    }
+
     private var batteryFile: CoreBatteryFile {
         CoreBatteryFile(
-            url: Game(fileURL: gameURL, type: gameType).gameSaveURL,
+            url: coreSaveURL,
             romId: romId,
             saveStates: saveStates
         )
     }
 
-    private func loadBatteryIfAvailable() {
-        guard case .adoptedCoreFile(let data) = batteryFile.stage(adapt: adaptBatteryForCore) else { return }
+    private func loadBatteryIfAvailable(adopted: Data?) {
+        _ = batteryFile.stage(adapt: adaptBatteryForCore)
+        // Unless the pull has replaced it.
+        guard let data = adopted, (try? saveStates.readBattery(romId: romId)) == data else { return }
         logger.info("Kept the core's newer battery save over the stored one")
+        offlinePlay?.recordProgress(romId: romId)
         cloudSync?.pushBattery(data: data)
     }
 
@@ -893,6 +914,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
     /// earlier, offline for example, gets retried.
     private func pushBatteryAfterStop() {
         guard let battery = batteryFile.collect() else { return }
+        offlinePlay?.recordProgress(romId: romId)
         cloudSync?.pushBattery(data: battery.data)
     }
 
@@ -902,6 +924,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
         guard let core = emulatorCore, core.state != .stopped else { return }
         core.save()
         guard let battery = batteryFile.collect(), battery.isNew else { return }
+        offlinePlay?.recordProgress(romId: romId)
         cloudSync?.pushBattery(data: battery.data)
     }
 }

@@ -9,6 +9,7 @@ struct SyncSaveSheet: View {
     var factory: PDependencyFactory = DefaultDependencyFactory.shared
 
     @State private var conflictViewModel: BatteryConflictViewModel?
+    @State private var backupToRestore: BatteryBackup?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -23,7 +24,19 @@ struct SyncSaveSheet: View {
                     statusSection
                     syncSection
                 }
+                if !viewModel.backups.isEmpty { backupsSection }
                 advancedSection
+            }
+            .confirmationDialog(
+                "Restore This Backup?",
+                isPresented: Binding(get: { backupToRestore != nil }, set: { if !$0 { backupToRestore = nil } }),
+                titleVisibility: .visible,
+                presenting: backupToRestore
+            ) { backup in
+                Button("Restore") { Task { await viewModel.restore(backup) } }
+                Button("Cancel", role: .cancel) { }
+            } message: { _ in
+                Text("The current battery save is backed up first. The save on the server stays as it is.")
             }
             .navigationTitle(viewModel.rom.name)
             .navigationBarTitleDisplayMode(.inline)
@@ -83,16 +96,14 @@ struct SyncSaveSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 statusRow(
                     icon: "exclamationmark.triangle.fill", tint: .orange, title: "Battery Save", detail: Text("Conflict"),
-                    explanation: "Changed on this device and on the server since the last sync. Not synced for now."
+                    explanation: "\(viewModel.conflictReason ?? "Changed on this device and on the server since the last sync.") Not synced for now."
                 )
-                if let saveId = viewModel.conflictSaveId {
-                    Button("Resolve…") {
-                        conflictViewModel = factory.makeBatteryConflictViewModel(
-                            romId: viewModel.rom.id, saveId: saveId
-                        ) { await viewModel.load() }
-                    }
-                    .font(.callout)
+                Button("Resolve…") {
+                    conflictViewModel = factory.makeBatteryConflictViewModel(
+                        romId: viewModel.rom.id, saveId: viewModel.conflictSaveId
+                    ) { await viewModel.load() }
                 }
+                .font(.callout)
             }
         case .noSaveYet:
             statusRow(icon: "icloud.slash", tint: .secondary, title: "Battery Save", detail: Text("No save yet"))
@@ -172,6 +183,39 @@ struct SyncSaveSheet: View {
                     }
                 }
             }
+        }
+    }
+
+    // MARK: - Backups
+
+    private var backupsSection: some View {
+        Section {
+            ForEach(viewModel.backups) { backup in
+                Button { backupToRestore = backup } label: { backupRow(backup) }
+                    .foregroundStyle(.primary)
+            }
+        } header: {
+            Text("Backups")
+        } footer: {
+            Text("Battery saves that were replaced on this device. Tap one to restore it.")
+        }
+    }
+
+    private func backupRow(_ backup: BatteryBackup) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: backup.origin == .server ? "cloud" : "iphone")
+                .foregroundStyle(.tint)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(backup.date, format: .dateTime.day().month(.abbreviated).year().hour().minute())
+                Text(backup.origin == .server ? "From the server" : "From this device")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(backup.sizeBytes.formatted(.byteCount(style: .file)))
+                .font(.callout)
+                .foregroundStyle(.secondary)
         }
     }
 

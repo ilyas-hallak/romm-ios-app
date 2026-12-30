@@ -110,7 +110,7 @@ struct LocalSaveStoreRepositoryBackupTests {
 
     @Test func pruneKeepsOnlyNewestTenBackups() throws {
         let (store, root) = makeStore()
-        let dir = SaveStorePaths.backupsDir(root: root, romId: 1)
+        let dir = SaveStorePaths.backupsDir(root: root, key: ServerDataKey(accountId: nil, romId: 1))
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         for day in 1...11 {
             let old = BatteryBackupNaming.fileName(at: Date(timeIntervalSince1970: Double(day) * 86_400), origin: .local)
@@ -179,7 +179,7 @@ struct BatteryConflictResolverTests {
         #expect(fakes.confirm.calls.first?.deviceId == "device-1")
 
         // The discarded local version was backed up first.
-        let backupsDir = SaveStorePaths.backupsDir(root: root, romId: 1)
+        let backupsDir = SaveStorePaths.backupsDir(root: root, key: ServerDataKey(accountId: nil, romId: 1))
         let backups = try FileManager.default.contentsOfDirectory(atPath: backupsDir.path)
         #expect(backups.count == 1)
         #expect(backups.first?.contains("-local.sav") == true)
@@ -229,7 +229,7 @@ struct BatteryConflictResolverTests {
         #expect(try store.readBattery(romId: 1) == Data(repeating: 0xAB, count: 512))
         #expect(fakes.download.calls.isEmpty)
         #expect(fakes.confirm.calls.isEmpty)
-        #expect(try backupCount(in: SaveStorePaths.backupsDir(root: root, romId: 1)) == 0)
+        #expect(try backupCount(in: SaveStorePaths.backupsDir(root: root, key: ServerDataKey(accountId: nil, romId: 1))) == 0)
     }
 
     @Test func keepServerSkipsBackupWhenLocalIsBlank() async throws {
@@ -241,7 +241,7 @@ struct BatteryConflictResolverTests {
 
         try await resolver.keepServer(romId: 1, saveId: 42, serverUpdatedAt: nil)
 
-        let backupsDir = SaveStorePaths.backupsDir(root: root, romId: 1)
+        let backupsDir = SaveStorePaths.backupsDir(root: root, key: ServerDataKey(accountId: nil, romId: 1))
         #expect(try backupCount(in: backupsDir) == 0)
     }
 
@@ -275,7 +275,7 @@ struct BatteryConflictResolverTests {
 
         try await resolver.keepThisDevice(romId: 1, saveId: 42)
 
-        let backupsDir = SaveStorePaths.backupsDir(root: root, romId: 1)
+        let backupsDir = SaveStorePaths.backupsDir(root: root, key: ServerDataKey(accountId: nil, romId: 1))
         let backups = try FileManager.default.contentsOfDirectory(atPath: backupsDir.path)
         #expect(backups.count == 1)
         #expect(backups.first?.contains("-server.sav") == true)
@@ -299,7 +299,7 @@ struct BatteryConflictResolverTests {
 
         try await resolver.keepThisDevice(romId: 1, saveId: 42)
 
-        let backupsDir = SaveStorePaths.backupsDir(root: root, romId: 1)
+        let backupsDir = SaveStorePaths.backupsDir(root: root, key: ServerDataKey(accountId: nil, romId: 1))
         #expect(try backupCount(in: backupsDir) == 0)
         #expect(fakes.upload.calls.count == 1)
     }
@@ -319,7 +319,7 @@ struct BatteryConflictResolverTests {
         // never be allowed to clobber the server's row.
         #expect(fakes.download.calls.isEmpty)
         #expect(fakes.upload.calls.isEmpty)
-        #expect(try backupCount(in: SaveStorePaths.backupsDir(root: root, romId: 1)) == 0)
+        #expect(try backupCount(in: SaveStorePaths.backupsDir(root: root, key: ServerDataKey(accountId: nil, romId: 1))) == 0)
     }
 
     @Test func keepThisDeviceAbortsWhenDeviceIdIsNil() async throws {
@@ -336,7 +336,7 @@ struct BatteryConflictResolverTests {
 
         #expect(fakes.download.calls.isEmpty)
         #expect(fakes.upload.calls.isEmpty)
-        #expect(try backupCount(in: SaveStorePaths.backupsDir(root: root, romId: 1)) == 0)
+        #expect(try backupCount(in: SaveStorePaths.backupsDir(root: root, key: ServerDataKey(accountId: nil, romId: 1))) == 0)
     }
 
     @Test func keepThisDeviceAbortsWhenNoLocalBattery() async throws {
@@ -381,8 +381,15 @@ private final class FailingBackupSaveStore: PSaveStore {
     func batteryModifiedAt(romId: Int) -> Date? { wrapping.batteryModifiedAt(romId: romId) }
     func setBatteryModifiedAt(romId: Int, date: Date) throws { try wrapping.setBatteryModifiedAt(romId: romId, date: date) }
 
+    func confirmedBatteryHash(romId: Int) throws -> String? { try wrapping.confirmedBatteryHash(romId: romId) }
+    func confirmBattery(romId: Int, contentHash: String) throws { try wrapping.confirmBattery(romId: romId, contentHash: contentHash) }
+    func listBatteryBackups(romId: Int) throws -> [BatteryBackup] { try wrapping.listBatteryBackups(romId: romId) }
+    func readBatteryBackup(romId: Int, fileName: String) throws -> Data { try wrapping.readBatteryBackup(romId: romId, fileName: fileName) }
+    func isBatteryUndecided(romId: Int) -> Bool { wrapping.isBatteryUndecided(romId: romId) }
+    func setBatteryUndecided(romId: Int, _ isUndecided: Bool) throws { try wrapping.setBatteryUndecided(romId: romId, isUndecided) }
+    func batteryChosenAt(romId: Int) -> Date? { wrapping.batteryChosenAt(romId: romId) }
+    func markBatteryChosen(romId: Int) throws { try wrapping.markBatteryChosen(romId: romId) }
     func listRomIds() throws -> [Int] { try wrapping.listRomIds() }
-    func deleteSaves(romId: Int) throws { try wrapping.deleteSaves(romId: romId) }
     func listStates(romId: Int) throws -> [SaveStateEntry] { try wrapping.listStates(romId: romId) }
     func readState(romId: Int, slot: Int) throws -> Data? { try wrapping.readState(romId: romId, slot: slot) }
     func writeState(romId: Int, slot: Int, data: Data) throws { try wrapping.writeState(romId: romId, slot: slot, data: data) }

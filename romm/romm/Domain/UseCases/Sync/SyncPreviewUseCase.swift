@@ -23,21 +23,28 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
     private let syncDevice: PSyncDeviceRepository
     private let apiClient: PRommAPIClient
     private let tokenProvider: PTokenProvider
+    private let serverData: PServerDataScope
 
     init(
         saveStore: PSaveStore,
         syncDevice: PSyncDeviceRepository,
         apiClient: PRommAPIClient,
-        tokenProvider: PTokenProvider
+        tokenProvider: PTokenProvider,
+        serverData: PServerDataScope = SingleServerDataScope()
     ) {
         self.saveStore = saveStore
         self.syncDevice = syncDevice
         self.apiClient = apiClient
         self.tokenProvider = tokenProvider
+        self.serverData = serverData
     }
 
     func execute(romIds: [Int]?) async throws -> SyncPreview {
         guard tokenProvider.getServerURL() != nil else { throw SyncPreviewError.notConnected }
+        let askedServer = SyncServerScope(serverData)
+        if let romIds, !romIds.isEmpty, !romIds.contains(where: serverData.canSync) {
+            throw SyncPreviewError.notAssigned
+        }
         switch await syncDevice.syncAPIAvailability() {
         case .available: break
         case .serverTooOld(let version): throw SyncPreviewError.serverTooOld(version: version)
@@ -64,6 +71,11 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
         logger.info("Sync preview: \(response.operations.count) operations "
             + "(up=\(response.totalUpload ?? 0) down=\(response.totalDownload ?? 0) "
             + "conflict=\(response.totalConflict ?? 0) noop=\(response.totalNoOp ?? 0))")
+
+        for op in response.operations {
+            guard let romId = op.romId, askedServer.canSync(romId: romId) else { continue }
+            saveStore.confirmBatteryIfIdentical(romId: romId, serverContentHash: op.serverContentHash)
+        }
 
         return SyncPreview(
             deviceId: negotiated.deviceId,
@@ -109,7 +121,7 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
     /// without which the server pairs nothing. Scoped to `romIds` when given.
     private func collectBatterySaves(romIds: [Int]?) -> [ClientSaveState] {
         let allRomIds = (try? saveStore.listRomIds()) ?? []
-        let scopedRomIds = romIds.map { allRomIds.filter($0.contains) } ?? allRomIds
+        let scopedRomIds = (romIds.map { allRomIds.filter($0.contains) } ?? allRomIds).filter(serverData.canSync)
         return scopedRomIds.compactMap { romId in
             guard let data = try? saveStore.readBattery(romId: romId), !data.isEmpty else { return nil }
             return ClientSaveState(
@@ -144,11 +156,18 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
     /// runner apply, so all three paths agree on what counts as a real
     /// download.
     private func previewOperations(from operations: [SyncOperationSchema]) -> [SyncPreviewOperation] {
-        let eligible = operations.filter { $0.romId != nil && $0.fileName?.hasSuffix(".state") != true }
+        let eligible = operations.filter { $0.romId.map(serverData.canSync) == true && $0.fileName?.hasSuffix(".state") != true }
         // The filter above guarantees romId is non-nil for every row here.
         let byRomId = Dictionary(grouping: eligible, by: { $0.romId! })
 
         return byRomId.flatMap { romId, opsForRom -> [SyncPreviewOperation] in
+            if saveStore.isBatteryUndecided(romId: romId) {
+                return [undecidedOperation(romId: romId, in: opsForRom)]
+            }
+            if let conflict = BatteryConflict(in: opsForRom, romId: romId, saveStore: saveStore) {
+                return [settledOperation(conflict, romId: romId)]
+            }
+
             let download = qualifyingDownload(romId: romId, in: opsForRom)
 
             // A download that qualifies above is, by definition, newer than
@@ -165,6 +184,39 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
                 .filter { $0.slot == nil || $0.slot == SaveSlot.battery }
                 .compactMap(Self.previewOperation)
         }
+    }
+
+    /// Whatever the server planned, the player decides about this one.
+    private func undecidedOperation(romId: Int, in opsForRom: [SyncOperationSchema]) -> SyncPreviewOperation {
+        let newest = opsForRom.filter { $0.saveId != nil }
+            .max { ($0.serverUpdatedAt ?? .distantPast) < ($1.serverUpdatedAt ?? .distantPast) }
+        return SyncPreviewOperation(
+            romId: romId,
+            direction: .conflict,
+            serverFileName: newest?.fileName,
+            slot: newest?.slot,
+            emulator: newest?.emulator,
+            reason: BatteryConflict.differentSaves,
+            serverUpdatedAt: newest?.serverUpdatedAt,
+            saveId: newest?.saveId,
+            serverContentHash: newest?.serverContentHash
+        )
+    }
+
+    /// One the player does not have to be asked about is an ordinary download.
+    private func settledOperation(_ conflict: BatteryConflict, romId: Int) -> SyncPreviewOperation {
+        SyncPreviewOperation(
+            romId: romId,
+            direction: conflict.mayTakeServer ? .download : .conflict,
+            serverFileName: conflict.newest?.fileName,
+            slot: conflict.newest?.slot,
+            emulator: conflict.newest?.emulator,
+            reason: conflict.reason,
+            serverUpdatedAt: conflict.newest?.serverUpdatedAt,
+            saveId: conflict.newest?.saveId,
+            serverContentHash: conflict.newest?.serverContentHash,
+            replacesSyncedSave: conflict.mayTakeServer
+        )
     }
 
     /// The newest download candidate for this ROM that would actually be

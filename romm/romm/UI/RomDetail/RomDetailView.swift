@@ -64,38 +64,7 @@ struct RomDetailView: View {
         self.rom = rom
     }
     
-    // Create ROM object for currently selected variant (original or sibling)
-    private var currentSelectedRom: Rom {
-        guard let romDetails = viewModel.romDetails else { return rom }
-        
-        // Use the best available file name (fsName > fileName > name)
-        let bestFileName = romDetails.fsName ?? romDetails.fileName ?? romDetails.name
-        
-        // Create a Rom object from current RomDetails for SFTP upload
-        // IMPORTANT: Always use original ROM ID for API compatibility, even for siblings
-        return Rom(
-            id: rom.id, // Use original ROM ID, not sibling ID
-            name: romDetails.name,
-            slug: rom.slug, // Keep original slug
-            summary: romDetails.summary,
-            platformId: romDetails.platformId,
-            urlCover: romDetails.urlCover,
-            coverURLSmall: romDetails.coverURLSmall, // Keep the covers from the own server
-            coverURLLarge: romDetails.coverURLLarge,
-            releaseYear: rom.releaseYear, // Keep original release year
-            isFavourite: romDetails.isFavourite,
-            hasRetroAchievements: romDetails.hasRetroAchievements,
-            isPlayable: rom.isPlayable, // Keep original playable status
-            sizeBytes: romDetails.sizeBytes,
-            createdAt: rom.createdAt, // Keep original created at
-            rating: rom.rating, // Keep original rating
-            languages: rom.languages, // Keep original languages
-            regions: rom.regions, // Keep original regions
-            fileName: bestFileName, // Use best available file name
-            platformSlug: rom.platformSlug // Keep original platform slug
-        )
-    }
-
+    private var selectedRom: Rom { viewModel.selectedVersion(of: rom) }
 
     var body: some View {
         ScrollView {
@@ -171,12 +140,12 @@ struct RomDetailView: View {
                     .onChange(of: selectedTab) { _, newTab in
                         if newTab == .manual && viewModel.manual == nil && !viewModel.isLoadingManual {
                             Task {
-                                await viewModel.loadManual(for: rom.id)
+                                await viewModel.loadManual(for: selectedRom.id)
                             }
                         } else if newTab == .game && viewModel.saves.isEmpty && viewModel.states.isEmpty && !viewModel.isLoadingSaves && !viewModel.isLoadingStates {
                             Task {
-                                async let savesTask = viewModel.loadSaves(for: rom.id)
-                                async let statesTask = viewModel.loadStates(for: rom.id)
+                                async let savesTask = viewModel.loadSaves(for: selectedRom.id)
+                                async let statesTask = viewModel.loadStates(for: selectedRom.id)
                                 _ = await (savesTask, statesTask)
                             }
                         }
@@ -208,16 +177,16 @@ struct RomDetailView: View {
                         }
                     }
                     .sheet(isPresented: $showingSFTPUpload) {
-                        SFTPUploadView(rom: currentSelectedRom)
+                        SFTPUploadView(rom: selectedRom)
                     }
                     .sheet(isPresented: $showingCollectionPicker) {
                         CollectionPickerView(
-                            rom: rom,
+                            rom: selectedRom,
                             isPresented: $showingCollectionPicker,
                             onCollectionChanged: {
                                 // Reload ROM details when collections change
                                 Task {
-                                    await viewModel.loadRomDetails(romId: rom.id)
+                                    await viewModel.loadRomDetails(romId: selectedRom.id)
                                 }
                             }
                         )
@@ -285,7 +254,7 @@ struct RomDetailView: View {
                 pendingResumeSlot = nil
                 OrientationLock.set(.portrait, rotateTo: .portrait)
                 // A session may have written a new save state or battery save.
-                Task { await viewModel.loadRomDetails(romId: rom.id) }
+                Task { await viewModel.loadRomDetails(romId: selectedRom.id) }
             }) { decision in
                 EmulatorRouterView(decision: decision, resumeSlot: pendingResumeSlot)
                     .ignoresSafeArea()
@@ -302,11 +271,11 @@ struct RomDetailView: View {
                     return
                 }
                 shouldLaunchAfterPreLaunch = false
-                viewModel.present(decision, rom: currentSelectedRom)
+                viewModel.present(decision, rom: selectedRom)
             }) {
                 PreLaunchSheet(
-                    romName: currentSelectedRom.name,
-                    romId: rom.id,
+                    romName: selectedRom.name,
+                    romId: selectedRom.id,
                     saveStore: saveStore
                 ) { resumeSlot in
                     pendingResumeSlot = resumeSlot
@@ -319,11 +288,12 @@ struct RomDetailView: View {
             #endif
             .onAppear {
                 Task {
-                    await viewModel.loadRomDetails(romId: rom.id)
+                    await viewModel.loadRomDetails(romId: selectedRom.id)
                 }
-                viewModel.refreshDownloadState(romId: rom.id)
+                viewModel.refreshDownloadState(romId: selectedRom.id)
                 viewModel.refreshPlayTarget()
             }
+            .offlineSaveGate(viewModel.offlineSaveGate, romName: selectedRom.name)
             .toast(
                 isPresented: $viewModel.showAddedToast,
                 message: "Added to downloads",
@@ -460,15 +430,15 @@ struct RomDetailView: View {
             // Primary action: queue a download to this device. Once the ROM is on
             // the device a compact Play button joins the same row, so users don't
             // have to detour through the Downloads tab to start a game.
-            let downloadState = viewModel.downloadButtonState(forRomId: currentSelectedRom.id)
+            let downloadState = viewModel.downloadButtonState(forRomId: selectedRom.id)
             HStack(spacing: 12) {
                 Button(action: {
                     // The view model decides whether this tap cancels, is
                     // ignored, or starts a download; only the flight animation
                     // (needs this view's geometry) stays here.
-                    if viewModel.downloadButtonTapped(rom: currentSelectedRom) == .startedDownload {
+                    if viewModel.downloadButtonTapped(rom: selectedRom) == .startedDownload {
                         appData.launchDownloadFlight(
-                            coverURL: currentSelectedRom.listCoverURL,
+                            coverURL: selectedRom.listCoverURL,
                             from: downloadButtonFrame,
                             // No public API exposes the tab-bar's minimized state, so
                             // derive it from the live scroll offset (see onScrollGeometryChange).
@@ -584,9 +554,9 @@ struct RomDetailView: View {
 
             // Secondary actions: open the downloaded file in another app, or send it to a device.
             HStack(spacing: 12) {
-                if viewModel.isDownloaded {
+                if downloadState == .downloaded {
                     Button(action: {
-                        viewModel.prepareOpenIn(romId: rom.id)
+                        viewModel.prepareOpenIn(romId: selectedRom.id)
                     }) {
                         Label("Open In…", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity)
@@ -644,12 +614,12 @@ struct RomDetailView: View {
         Task {
             // An external emulator owns the whole launch, including its own
             // save states, so the resume dialog below never applies to it.
-            if await viewModel.playExternally(rom: currentSelectedRom) { return }
-            guard let decision = await viewModel.resolveLaunch(rom: currentSelectedRom) else { return }
-            let states = (try? saveStore.listStates(romId: rom.id)) ?? []
+            if await viewModel.playExternally(rom: selectedRom) { return }
+            guard let decision = await viewModel.resolveLaunch(rom: selectedRom) else { return }
+            let states = (try? saveStore.listStates(romId: selectedRom.id)) ?? []
             guard decision.supportsSaveStates, !states.isEmpty else {
                 pendingResumeSlot = nil
-                viewModel.present(decision, rom: currentSelectedRom)
+                viewModel.present(decision, rom: selectedRom)
                 return
             }
             preLaunchDecision = decision

@@ -11,6 +11,8 @@ enum LaunchDecision: Identifiable {
     case web(rom: Rom)
     #if !APP_STORE
     case native(rom: Rom, gameType: DeltaGameType)
+    /// A web player game that runs on this device because the server is gone.
+    case offline(rom: Rom, gameType: DeltaGameType)
     case libretro(rom: Rom, core: LibretroCore)
     #endif
 
@@ -19,18 +21,26 @@ enum LaunchDecision: Identifiable {
         case .web(let rom): return "web-\(rom.id)"
         #if !APP_STORE
         case .native(let rom, _): return "native-\(rom.id)"
+        case .offline(let rom, _): return "offline-\(rom.id)"
         case .libretro(let rom, _): return "libretro-\(rom.id)"
         #endif
         }
     }
 
+    var runsOnThisDevice: Bool {
+        if case .web = self { return false }
+        return true
+    }
+
     /// EmulatorJS runs on the server, out of the app's reach, so a ROM booting
-    /// there can neither be resumed nor snapshotted.
+    /// there can neither be resumed nor snapshotted. Offline play leaves them
+    /// out, since the web player could not load a state made here.
     var supportsSaveStates: Bool {
         switch self {
         case .web: return false
         #if !APP_STORE
         case .native, .libretro: return true
+        case .offline: return false
         #endif
         }
     }
@@ -57,7 +67,8 @@ enum EmulatorLaunchError: LocalizedError {
         case .romNotAvailable:
             return "ROM file is not available. Please download it first or check your server connection."
         case .serverUnreachable:
-            return "Cannot reach ROMM server. Please check your connection."
+            return "Your RomM server can't be reached. This game runs in the web player, "
+                + "which needs a connection to the server."
         case .unknown(let message):
             return message
         }
@@ -73,21 +84,51 @@ final class LaunchEmulatorUseCase: PLaunchEmulatorUseCase {
     private let checkEmulatorSupport: PCheckEmulatorSupportUseCase
     private let enginePreference: PEmulatorEnginePreference
     private let platformSupport: PPlatformEngineSupport
+    private let apiClient: PRommAPIClient
+    private let localROMRepository: PLocalROMRepository
     private let logger = Logger.emulator
 
     init(
         tokenProvider: PTokenProvider,
         checkEmulatorSupport: PCheckEmulatorSupportUseCase,
         enginePreference: PEmulatorEnginePreference,
-        platformSupport: PPlatformEngineSupport
+        platformSupport: PPlatformEngineSupport,
+        apiClient: PRommAPIClient,
+        localROMRepository: PLocalROMRepository
     ) {
         self.tokenProvider = tokenProvider
         self.checkEmulatorSupport = checkEmulatorSupport
         self.enginePreference = enginePreference
         self.platformSupport = platformSupport
+        self.apiClient = apiClient
+        self.localROMRepository = localROMRepository
     }
 
+    /// Falls back to a native core when the server is gone, but only where the
+    /// save works in both. The setting stays as it is.
     func execute(rom: Rom) async -> EmulatorLaunchResult {
+        let result = chooseEngine(for: rom)
+        if case .success(.web) = result, await !apiClient.isServerReachable() {
+            #if !APP_STORE
+            if let gameType = offlineGameType(for: rom) {
+                logger.info("[LaunchEmulator] server does not answer, playing on this device")
+                return .success(.offline(rom: rom, gameType: gameType))
+            }
+            #endif
+            logger.warning("[LaunchEmulator] FAIL: web player needs the server, which does not answer")
+            return .failure(.serverUnreachable)
+        }
+        return result
+    }
+
+    #if !APP_STORE
+    private func offlineGameType(for rom: Rom) -> DeltaGameType? {
+        guard (try? localROMRepository.getDownloadedROM(byId: rom.id)) != nil else { return nil }
+        return rom.platformSlug.flatMap(PlatformSlugToGameType.mapForOfflinePlay)
+    }
+    #endif
+
+    private func chooseEngine(for rom: Rom) -> EmulatorLaunchResult {
         logger.info("[LaunchEmulator] execute called for rom id=\(rom.id) name=\(rom.name) "
             + "platformSlug=\(rom.platformSlug ?? "nil")")
         guard tokenProvider.getServerURL() != nil else {
@@ -108,6 +149,10 @@ final class LaunchEmulatorUseCase: PLaunchEmulatorUseCase {
         logger.info("[LaunchEmulator] platformSlug='\(platformSlug)', preference=\(pref.rawValue), "
             + "supported=\(supported.map { $0.rawValue })")
         let chosen: EmulatorEngine = {
+            #if !APP_STORE
+            // The web player runs on the server, which does not have this game.
+            if rom.id < 0, supported.contains(.native) { return .native }
+            #endif
             switch pref {
             case .web:
                 if supported.contains(.web) { return .web }

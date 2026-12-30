@@ -249,16 +249,17 @@ struct SettingsView: View {
 extension SettingsView {
     @ViewBuilder
     private var logoutButtons: some View {
-        if profileViewModel.logoutSummary?.hasDownloads == true {
-            Button("Log out and keep downloads") {
-                Task { await profileViewModel.logout(deletingDownloads: false) }
+        if let summary = profileViewModel.logoutSummary, summary.hasAnythingToDelete {
+            let data = summary.hasDownloads ? "downloads" : "saves"
+            Button("Log out and keep \(data)") {
+                Task { await profileViewModel.logout(deletingData: false) }
             }
-            Button("Log out and delete downloads", role: .destructive) {
-                Task { await profileViewModel.logout(deletingDownloads: true) }
+            Button("Log out and delete \(data)", role: .destructive) {
+                Task { await profileViewModel.logout(deletingData: true) }
             }
         } else {
             Button("Logout", role: .destructive) {
-                Task { await profileViewModel.logout(deletingDownloads: false) }
+                Task { await profileViewModel.logout(deletingData: false) }
             }
         }
         Button("Cancel", role: .cancel) { }

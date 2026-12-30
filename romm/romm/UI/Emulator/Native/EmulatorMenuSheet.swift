@@ -48,10 +48,13 @@ struct EmulatorMenuSheet: View {
             return (slot, date)
         }.max(by: { $0.date < $1.date })?.slot ?? 0
         self._selectedSlot = SwiftUI.State(initialValue: mostRecent)
+        let offersSaveStates = session?.offersSaveStates ?? true
         let initial: MenuItem = session?.hasState(slot: mostRecent) == true ? .load : .save
         self._focus = SwiftUI.State(initialValue: EmulatorMenuFocus(
-            rows: [[.quit, .done], [.slot], [.fastForward], [.load, .save, .undoSave, .undoLoad]],
-            initial: initial,
+            rows: offersSaveStates
+                ? [[.quit, .done], [.slot], [.fastForward], [.load, .save, .undoSave, .undoLoad]]
+                : [[.quit, .done], [.fastForward]],
+            initial: offersSaveStates ? initial : .fastForward,
             adjustableItems: [.slot]
         ))
         self._isFastForwarding = SwiftUI.State(initialValue: session?.isFastForwarding ?? false)
@@ -67,13 +70,15 @@ struct EmulatorMenuSheet: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(spacing: 0) {
-                            detailHeader
+                            if offersSaveStates { detailHeader } else { offlineHint }
                             fastForwardButton
                                 .padding(.horizontal, 16)
                                 .padding(.bottom, 10)
-                            actionButtons
-                                .padding(.horizontal, 16)
-                                .padding(.bottom, 12)
+                            if offersSaveStates {
+                                actionButtons
+                                    .padding(.horizontal, 16)
+                                    .padding(.bottom, 12)
+                            }
                             // Still gated on a real display, unlike the libretro menu
                             // which always shows the section. Settings carries the
                             // discoverability.
@@ -107,8 +112,10 @@ struct EmulatorMenuSheet: View {
                             EmulatorControllerDebugToggle()
                                 .padding(16)
                             #endif
-                            Divider().background(Color.white.opacity(0.1))
-                            slotList
+                            if offersSaveStates {
+                                Divider().background(Color.white.opacity(0.1))
+                                slotList
+                            }
                         }
                     }
                     .onChange(of: focus.focused) { _, item in
@@ -116,7 +123,7 @@ struct EmulatorMenuSheet: View {
                     }
                 }
             }
-            .navigationTitle("Save States")
+            .navigationTitle(offersSaveStates ? "Save States" : "Menu")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarBackground(Color.black.opacity(0.9), for: .navigationBar)
@@ -175,6 +182,16 @@ struct EmulatorMenuSheet: View {
         case .undoLoad where canUndoLoad: undoLoad()
         default: break
         }
+    }
+
+    private var offersSaveStates: Bool { session?.offersSaveStates ?? true }
+
+    private var offlineHint: some View {
+        Text("Playing offline. Save in the game itself, save states are not available until the server is back.")
+            .font(.footnote)
+            .foregroundColor(.white.opacity(0.7))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
     }
 
     private var detailHeader: some View {

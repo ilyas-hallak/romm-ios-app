@@ -36,6 +36,9 @@ class AppViewModel {
     /// Non-nil while a server-version change alert should be shown to the user.
     var serverVersionAlert: ServerVersionAlert?
 
+    /// Non-nil while sign-in waits for the user to say whose local data this is.
+    var signInQuestion: SignInQuestion?
+
     /// Shown once on the setup screen after a sign out that left something behind.
     var setupNotice: String?
 
@@ -60,6 +63,9 @@ class AppViewModel {
     private let getHeartbeatUseCase: GetHeartbeatUseCase
     private let getCurrentUserUseCase: GetCurrentUserUseCase
     private let resolveServerEndpointUseCase: PResolveServerEndpointUseCase
+    private let activateServerDataUseCase: PActivateServerDataUseCase
+    private let matchLocalGamesUseCase: PMatchLocalGamesUseCase
+    private let serverData: PServerDataRepository
 
     /// Launch, coming back to the foreground and a network change can all ask
     /// at once, they share the one check that is running.
@@ -88,6 +94,9 @@ class AppViewModel {
         self.getHeartbeatUseCase = factory.makeGetHeartbeatUseCase()
         self.getCurrentUserUseCase = factory.makeGetCurrentUserUseCase()
         self.resolveServerEndpointUseCase = factory.makeResolveServerEndpointUseCase()
+        self.activateServerDataUseCase = factory.makeActivateServerDataUseCase()
+        self.matchLocalGamesUseCase = factory.makeMatchLocalGamesUseCase()
+        self.serverData = factory.serverData
 
         // Listen for restart setup requests
         notificationCenter.addObserver(
@@ -148,10 +157,7 @@ class AppViewModel {
                 // Before the first request, so it already goes to an address that answers.
                 await resolveServerEndpoint()
                 updateAppConfig(config)
-                appState = .authenticated
-                await loadCurrentUser()
-                // Verify the server version right after launch, not only on foreground.
-                await checkServerVersionOnForeground()
+                await continueSignIn(with: await activateServerDataUseCase.execute())
             } else {
                 logger.info("Setup not complete, showing setup")
                 appState = .setup
@@ -159,6 +165,41 @@ class AppViewModel {
         } else {
             logger.info("No configuration found, showing setup")
             appState = .setup
+        }
+    }
+
+    func answerSignInQuestion(_ answer: SignInAnswer) async {
+        guard signInQuestion != nil else { return }
+        signInQuestion = nil
+        await continueSignIn(with: await activateServerDataUseCase.answer(answer))
+    }
+
+    private func continueSignIn(with activation: ServerDataActivation) async {
+        switch activation {
+        case .activated(let isSwitch): await enterApp(isSwitch: isSwitch)
+        case .needsAnswer(let question): signInQuestion = question
+        }
+    }
+
+    /// Local games are matched before the first screen for a different account,
+    /// since that can change which of them are listed. Otherwise it can wait,
+    /// the app has to start without a connection.
+    private func enterApp(isSwitch: Bool) async {
+        if isSwitch {
+            await matchLocalGamesUseCase.execute(includingDetached: true)
+            serverData.applyRejections()
+        }
+        appState = .authenticated
+        if let user = await loadCurrentUser(), !activateServerDataUseCase.confirmAccount(user) {
+            logger.warning("Signed in as someone else than expected, starting over")
+            appState = .loading
+            return
+        }
+        await activateServerDataUseCase.confirmDevice()
+        // Verify the server version right after launch, not only on foreground.
+        await checkServerVersionOnForeground()
+        if !isSwitch {
+            await matchLocalGamesUseCase.execute()
         }
     }
 
@@ -205,6 +246,7 @@ class AppViewModel {
 
         do {
             try clearSetupConfigurationUseCase.execute()
+            serverData.signOut()
             resetAuthenticationState()
             clearServerVersionUseCase.execute()
             acknowledgedServerVersion = nil
@@ -231,11 +273,15 @@ class AppViewModel {
     }
 
     /// Keeps app-wide user data, including RetroAchievements progress, current.
-    private func loadCurrentUser() async {
+    @discardableResult
+    private func loadCurrentUser() async -> User? {
         do {
-            appData.updateUser(try await getCurrentUserUseCase.execute())
+            let user = try await getCurrentUserUseCase.execute()
+            appData.updateUser(user)
+            return user
         } catch {
             logger.warning("Unable to load current user: \(error.localizedDescription)")
+            return nil
         }
     }
 
@@ -247,6 +293,7 @@ class AppViewModel {
 
     private func handleRestartSetupRequest(notice: String?) {
         logger.info("Handling restart setup request from notification")
+        serverData.signOut()
         resetAuthenticationState()
         clearServerVersionUseCase.execute()
         appData.updateConfiguration(nil)
@@ -277,6 +324,7 @@ class AppViewModel {
         // Clear configuration and redirect to setup
         do {
             try clearSetupConfigurationUseCase.execute()
+            serverData.signOut()
             resetAuthenticationState()
             clearServerVersionUseCase.execute()
             acknowledgedServerVersion = nil
@@ -295,8 +343,17 @@ class AppViewModel {
     func appDidBecomeActive() async {
         if appState == .authenticated {
             await resolveServerEndpoint()
+            await settleAccount()
         }
         await checkServerVersionOnForeground()
+    }
+
+    /// The server was out of reach at launch, so nothing has been synced yet.
+    /// A wrong guess is sorted out at the next launch, a game may be running.
+    private func settleAccount() async {
+        guard serverData.currentAccount != nil, !serverData.isSettled else { return }
+        guard let user = await loadCurrentUser() else { return }
+        _ = activateServerDataUseCase.confirmAccount(user)
     }
 
     private func resolveServerEndpoint() async {
@@ -426,6 +483,7 @@ class AppViewModel {
     private func performVersionLogout(message: String?) {
         do {
             try clearSetupConfigurationUseCase.execute()
+            serverData.signOut()
             resetAuthenticationState()
             clearServerVersionUseCase.execute()
             acknowledgedServerVersion = nil

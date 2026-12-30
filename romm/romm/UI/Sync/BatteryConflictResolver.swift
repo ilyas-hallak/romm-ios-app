@@ -28,7 +28,8 @@ protocol PBatteryConflictResolver {
     func keepServer(romId: Int, saveId: Int, serverUpdatedAt: Date?) async throws
     /// Downloads and backs up the server's version (unless blank), then
     /// uploads the local battery, overriding the server's conflict guard.
-    func keepThisDevice(romId: Int, saveId: Int) async throws
+    /// `saveId` is `nil` when the server has no save for this game.
+    func keepThisDevice(romId: Int, saveId: Int?) async throws
 }
 
 /// Resolves a battery save conflict once the user has picked a winner for it.
@@ -80,10 +81,12 @@ final class BatteryConflictResolver: PBatteryConflictResolver {
             romId: romId, saveId: saveId, deviceId: deviceId,
             serverUpdatedAt: serverUpdatedAt, platformSlug: platformSlug
         ) { _ in true }
+        try saveStore.markBatteryChosen(romId: romId)
+        try saveStore.setBatteryUndecided(romId: romId, false)
         logger.info("Conflict resolved for ROM \(romId): kept server (save \(saveId))")
     }
 
-    func keepThisDevice(romId: Int, saveId: Int) async throws {
+    func keepThisDevice(romId: Int, saveId: Int?) async throws {
         guard let deviceId = await syncDevice.deviceId() else {
             throw BatteryConflictResolutionError.noDeviceId
         }
@@ -98,9 +101,11 @@ final class BatteryConflictResolver: PBatteryConflictResolver {
         // save takes its place: once the upload below lands, this row's
         // current content is gone from the server's own history for this
         // slot (autocleanup may prune it).
-        let serverData = try await downloadSaveUseCase.execute(id: saveId, deviceId: deviceId, sessionId: nil)
-        if !BatterySaveBlank.isBlank(serverData) {
-            try saveStore.backupBattery(romId: romId, data: serverData, origin: .server)
+        if let saveId {
+            let serverData = try await downloadSaveUseCase.execute(id: saveId, deviceId: deviceId, sessionId: nil)
+            if !BatterySaveBlank.isBlank(serverData) {
+                try saveStore.backupBattery(romId: romId, data: serverData, origin: .server)
+            }
         }
 
         // A fresh POST rather than a PUT on the known row: the row only just
@@ -109,18 +114,23 @@ final class BatteryConflictResolver: PBatteryConflictResolver {
         // `overwrite` is safe here because the user just picked this device
         // as the winner; `autocleanup` keeps the discarded row as history
         // instead of deleting it outright.
-        _ = try await uploadSaveUseCase.execute(
+        // Without a known row the guard stays on, one may have appeared since.
+        let uploaded = try await uploadSaveUseCase.execute(
             romId: romId,
             emulator: nil,
             slot: SaveSlot.battery,
             deviceId: deviceId,
             sessionId: nil,
             autocleanup: true,
-            overwrite: true,
+            overwrite: saveId == nil ? nil : true,
             fileName: BatterySaveFileName.fallback(romId: romId),
             fileData: local,
             screenshotData: nil
         )
+        // A server row in another slot can be newer than the local file, and the
+        // next pull would then undo this choice.
+        try? saveStore.setBatteryModifiedAt(romId: romId, date: uploaded.updatedAt)
+        try? saveStore.confirmBattery(romId: romId, contentHash: SaveContentHash.of(local))
         logger.info("Conflict resolved for ROM \(romId): kept this device")
     }
 

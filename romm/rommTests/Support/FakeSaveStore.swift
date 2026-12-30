@@ -10,16 +10,20 @@ final class FakeSaveStore: PSaveStore, @unchecked Sendable {
     var batteryModifiedAtByRomId: [Int: Date] = [:]
 
     func listRomIds() throws -> [Int] { romIds }
-    func deleteSaves(romId: Int) throws {
-        romIds.removeAll { $0 == romId }
-        batteryData[romId] = nil
-        batteryModifiedAtByRomId[romId] = nil
-    }
     func readBattery(romId: Int) throws -> Data? { batteryData[romId] }
     func writeBattery(romId: Int, data: Data) throws { batteryData[romId] = data }
     func batteryModifiedAt(romId: Int) -> Date? { batteryModifiedAtByRomId[romId] }
     func setBatteryModifiedAt(romId: Int, date: Date) throws { batteryModifiedAtByRomId[romId] = date }
+    func confirmedBatteryHash(romId: Int) throws -> String? { nil }
+    func confirmBattery(romId: Int, contentHash: String) throws {}
     func backupBattery(romId: Int, data: Data, origin: BatteryBackupOrigin) throws {}
+
+    func listBatteryBackups(romId: Int) throws -> [BatteryBackup] { [] }
+    func readBatteryBackup(romId: Int, fileName: String) throws -> Data { throw URLError(.fileDoesNotExist) }
+    func isBatteryUndecided(romId: Int) -> Bool { false }
+    func setBatteryUndecided(romId: Int, _ isUndecided: Bool) throws {}
+    func batteryChosenAt(romId: Int) -> Date? { nil }
+    func markBatteryChosen(romId: Int) throws {}
 
     func listStates(romId: Int) throws -> [SaveStateEntry] { [] }
     func readState(romId: Int, slot: Int) throws -> Data? { nil }

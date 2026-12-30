@@ -111,6 +111,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
     /// Resolves a ROM's platform slug to gate the GBA RTC footer trim;
     /// local-only, no network, so cheap to call per download.
     private let getDownloadedROMUseCase: PGetDownloadedROMUseCase
+    private let serverData: PServerDataScope
     /// Routes every state slot through the same decision logic
     /// `CloudSaveSyncService` uses, so the two never grow different ideas of
     /// "changed".
@@ -133,7 +134,8 @@ final class SaveSyncRunner: PSaveSyncRunner {
         completeSyncSessionUseCase: PCompleteSyncSessionUseCase,
         externalSaveFolderStore: PExternalSaveFolderStore,
         recordRunUseCase: PRecordSaveSyncRunUseCase,
-        getDownloadedROMUseCase: PGetDownloadedROMUseCase
+        getDownloadedROMUseCase: PGetDownloadedROMUseCase,
+        serverData: PServerDataScope = SingleServerDataScope()
     ) {
         self.saveStore = saveStore
         self.uploadSaveUseCase = uploadSaveUseCase
@@ -142,6 +144,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         self.externalSaveFolderStore = externalSaveFolderStore
         self.recordRunUseCase = recordRunUseCase
         self.getDownloadedROMUseCase = getDownloadedROMUseCase
+        self.serverData = serverData
         self.stateSyncCoordinator = stateSyncCoordinator ?? StateSyncCoordinator(
             saveStore: saveStore,
             listStatesUseCase: listServerStatesUseCase,
@@ -172,7 +175,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         var negotiatedCompleted = 0
         var negotiatedFailed = 0
 
-        for op in preview.uploads {
+        for op in preview.uploads where serverData.canSync(romId: op.romId) {
             let outcome = await runBatteryUpload(op, deviceId: preview.deviceId, sessionId: preview.sessionId)
             apply(outcome, to: &report)
             tally(outcome, completed: &negotiatedCompleted, failed: &negotiatedFailed)
@@ -182,7 +185,9 @@ final class SaveSyncRunner: PSaveSyncRunner {
         // is ever applied, matching the picking `SyncPreviewUseCase` already
         // does. Redone here too so this runner stays correct independent of
         // whatever preview it is handed (see issue #208).
-        let downloadsByRomId = Dictionary(grouping: preview.downloads, by: \.romId)
+        let downloadsByRomId = Dictionary(
+            grouping: preview.downloads.filter { serverData.canSync(romId: $0.romId) }, by: \.romId
+        )
         let downloads = downloadsByRomId.values.compactMap {
             BatteryDownloadPicker.pickNewest($0, updatedAt: \.serverUpdatedAt)
         }
@@ -195,7 +200,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         // States are not part of the negotiate plan (see SyncPreviewUseCase),
         // so every ROM this device holds anything for is checked slot by slot.
         let romIds = stateRomIds ?? (try? saveStore.listRomIds()) ?? []
-        for romId in romIds {
+        for romId in romIds where serverData.canSync(romId: romId) {
             for outcome in await runStatesSync(romId: romId) {
                 apply(outcome, to: &report)
             }
@@ -256,6 +261,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
     /// the existing row handed back, see the sync API spec), so this never
     /// checks content hashes before uploading.
     private func runBatteryUpload(_ op: SyncPreviewOperation, deviceId: String, sessionId: String?) async -> StepOutcome {
+        guard !saveStore.isBatteryUndecided(romId: op.romId) else { return .skipped }
         guard let data = try? saveStore.readBattery(romId: op.romId), !data.isEmpty,
               !BatterySaveBlank.isBlank(data) else {
             return .skipped
@@ -299,6 +305,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         } catch {
             return .failed("ROM \(op.romId): battery upload failed (\(error.localizedDescription))")
         }
+        try? saveStore.confirmBattery(romId: op.romId, contentHash: SaveContentHash.of(data))
         return .uploaded
     }
 
@@ -307,6 +314,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
     /// server save: two saves of the same ROM can share a name, and the id
     /// is the only thing that unambiguously names one row.
     private func runBatteryDownload(_ op: SyncPreviewOperation, deviceId: String) async -> StepOutcome {
+        guard !saveStore.isBatteryUndecided(romId: op.romId) else { return .skipped }
         guard let saveId = op.saveId else {
             return .skipped
         }
@@ -314,7 +322,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         // A null slot is archival (pre-slot servers, or rows negotiate already
         // excludes from pairing), never a candidate. Any other slot (battery,
         // autosave, a web upload's default, ...) is fair game: see issue #208.
-        guard op.slot != nil else {
+        guard op.slot != nil || op.replacesSyncedSave else {
             return .skipped
         }
 
@@ -326,6 +334,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         if let serverContentHash = op.serverContentHash,
            let localData = try? saveStore.readBattery(romId: op.romId),
            SaveContentHash.of(localData) == serverContentHash {
+            try? saveStore.confirmBattery(romId: op.romId, contentHash: serverContentHash)
             return .skipped
         }
 
@@ -335,9 +344,11 @@ final class SaveSyncRunner: PSaveSyncRunner {
         // local battery never blocks the download regardless of timestamps.
         let localMTime = saveStore.batteryModifiedAt(romId: op.romId)
         let localIsBlank = BatteryLocalBattery.isBlankOrMissing(in: saveStore, romId: op.romId)
-        guard BatteryDownloadDecision.shouldApply(
+        if op.replacesSyncedSave {
+            guard localIsBlank || saveStore.isBatteryOnServer(romId: op.romId) else { return .conflict }
+        } else if !BatteryDownloadDecision.shouldApply(
             candidateUpdatedAt: op.serverUpdatedAt, localModifiedAt: localMTime, localIsBlank: localIsBlank
-        ) else {
+        ) {
             return .skipped
         }
 
@@ -352,6 +363,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
                 // it keeps replanning the same download forever.
                 BatteryDownloadDecision.mayReplaceLocal(downloaded: trimmed, localIsBlank: localIsBlank)
             }
+            if result.wrote, op.replacesSyncedSave { try saveStore.markBatteryChosen(romId: op.romId) }
             return result.wrote ? .downloaded : .skipped
         } catch {
             return .failed("ROM \(op.romId): battery download failed (\(error.localizedDescription))")
@@ -403,7 +415,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
             // can tell "everything already up there" apart from an app this
             // run never looked at.
             var appOutcomes: [StepOutcome] = []
-            for file in scan.matched {
+            for file in scan.matched where serverData.canSync(romId: file.romId) {
                 let existing: [SaveSchema]
                 if let cached = serverSavesByRomId[file.romId] {
                     existing = cached
@@ -411,6 +423,8 @@ final class SaveSyncRunner: PSaveSyncRunner {
                     existing = (try? await listServerSavesUseCase.execute(romId: file.romId)) ?? []
                     serverSavesByRomId[file.romId] = existing
                 }
+                // Listing them can take long enough to sign in elsewhere.
+                guard serverData.canSync(romId: file.romId) else { continue }
                 if let outcome = await runExternalUpload(file: file, emulator: emulator, grant: grant, existing: existing, deviceId: deviceId) {
                     appOutcomes.append(outcome)
                 }

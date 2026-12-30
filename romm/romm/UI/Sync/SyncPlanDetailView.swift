@@ -77,10 +77,10 @@ struct SyncPlanDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if operation.direction == .conflict, let saveId = operation.saveId {
+                if operation.direction == .conflict {
                     Button("Resolve…") {
                         conflictViewModel = factory.makeBatteryConflictViewModel(
-                            romId: operation.romId, saveId: saveId
+                            romId: operation.romId, saveId: operation.saveId
                         ) { await onResolved() }
                     }
                     .font(.caption)

@@ -28,7 +28,6 @@ class RomDetailViewModel {
     var manualPDFData: Data?
     var isLoadingManual: Bool = false
     var romCollectionsCount: Int = 0
-    var selectedSiblingId: Int? = nil // Currently selected sibling (nil = current ROM)
     var originalRomDetails: RomDetails? = nil // Store original ROM with all siblings
     var siblingDetails: [Int: String] = [:] // Cache sibling names (id -> display name)
     var saves: [SaveSchema] = []
@@ -41,6 +40,7 @@ class RomDetailViewModel {
     var canPlayEmulator: Bool = false
     var showingEmulatorFeatureHint: Bool = false
     var launchDecision: LaunchDecision? = nil
+    let offlineSaveGate: OfflineSaveGate
     var isLaunchingEmulator: Bool = false
 
     // Local download (playing happens in the Downloads tab)
@@ -113,6 +113,7 @@ class RomDetailViewModel {
         self.getCollectionsUseCase = factory.makeGetCollectionsUseCase()
         self.platformEngineSupport = factory.makePlatformEngineSupport()
         self.launchEmulatorUseCase = factory.makeLaunchEmulatorUseCase()
+        self.offlineSaveGate = OfflineSaveGate(factory: factory)
         self.updateLastPlayedUseCase = factory.makeUpdateLastPlayedUseCase()
         self.recordLocalLastPlayedUseCase = factory.makeRecordLocalLastPlayedUseCase()
         self.getDownloadedROMUseCase = factory.makeGetDownloadedROMUseCase()
@@ -133,7 +134,7 @@ class RomDetailViewModel {
             
             let (details, collections) = try await (detailsTask, collectionsTask)
 
-            romDetails = details
+            show(details)
 
             // A failed check shouldn't read as "not favourite": keep the last known
             // status, but only if it belongs to this ROM and not to a sibling.
@@ -202,6 +203,8 @@ class RomDetailViewModel {
                         id: romDetails.id,
                         name: romDetails.name,
                         fileName: romDetails.fileName,
+                        fsNameNoExt: romDetails.fsNameNoExt,
+                        fsName: romDetails.fsName,
                         summary: romDetails.summary,
                         urlCover: romDetails.urlCover,
                         coverURLSmall: romDetails.coverURLSmall,
@@ -220,7 +223,13 @@ class RomDetailViewModel {
                         sha1Hash: romDetails.sha1Hash,
                         md5Hash: romDetails.md5Hash,
                         crcHash: romDetails.crcHash,
-                        platformDisplayName: romDetails.platformDisplayName
+                        franchises: romDetails.franchises,
+                        companies: romDetails.companies,
+                        gameModes: romDetails.gameModes,
+                        ageRatings: romDetails.ageRatings,
+                        averageRating: romDetails.averageRating,
+                        platformDisplayName: romDetails.platformDisplayName,
+                        siblings: romDetails.siblings
                     )
                 }
 
@@ -237,11 +246,16 @@ class RomDetailViewModel {
         isLoadingManual = true
         
         do {
-            manual = try await loadManualUseCase.execute(for: romId)
+            let loaded = try await loadManualUseCase.execute(for: romId)
+            // Load PDF data
+            let pdfData = loaded == nil ? nil : try await loadManualUseCase.getManualPDFData(for: romId)
+            guard isStillShown(romId) else {
+                isLoadingManual = false
+                return
+            }
+            manual = loaded
             
             if manual != nil {
-                // Load PDF data
-                let pdfData = try await loadManualUseCase.getManualPDFData(for: romId)
                 
                 // Validate PDF data
                 if let data = pdfData, !data.isEmpty {
@@ -276,8 +290,10 @@ class RomDetailViewModel {
         isLoadingSaves = true
         
         do {
-            saves = try await apiClient.getSaves(romId: romId).sorted { $0.updatedAt > $1.updatedAt }
+            let loaded = try await apiClient.getSaves(romId: romId).sorted { $0.updatedAt > $1.updatedAt }
             isLoadingSaves = false
+            guard isStillShown(romId) else { return }
+            saves = loaded
             logger.info("Loaded \(saves.count) saves for ROM \(romId)")
         } catch {
             isLoadingSaves = false
@@ -292,8 +308,10 @@ class RomDetailViewModel {
         isLoadingStates = true
         
         do {
-            states = try await apiClient.getStates(romId: romId).sorted { $0.updatedAt > $1.updatedAt }
+            let loaded = try await apiClient.getStates(romId: romId).sorted { $0.updatedAt > $1.updatedAt }
             isLoadingStates = false
+            guard isStillShown(romId) else { return }
+            states = loaded
             logger.info("Loaded \(states.count) states for ROM \(romId)")
         } catch {
             isLoadingStates = false
@@ -310,17 +328,59 @@ class RomDetailViewModel {
         guard let siblingId = siblingId else {
             // Switch back to original ROM
             if let originalDetails = originalRomDetails {
-                romDetails = originalDetails
-                selectedSiblingId = nil
+                show(originalDetails)
+                // The favorite and collections still belong to the sibling.
+                await loadRomDetails(romId: originalDetails.id)
             }
             return
         }
-        
-        // Load details for the selected sibling
+
         await loadRomDetails(romId: siblingId)
-        
-        // After loading, set the selected sibling ID to track which one we switched to
-        selectedSiblingId = siblingId
+    }
+
+    /// The version picked on the screen. Every version is a ROM of its own on
+    /// the server, so downloads, saves and states have to go by its id.
+    func selectedVersion(of rom: Rom) -> Rom {
+        guard let romDetails else { return rom }
+        return Rom(
+            id: romDetails.id,
+            name: romDetails.name,
+            slug: rom.slug,
+            summary: romDetails.summary,
+            platformId: romDetails.platformId,
+            urlCover: romDetails.urlCover,
+            coverURLSmall: romDetails.coverURLSmall,
+            coverURLLarge: romDetails.coverURLLarge,
+            releaseYear: rom.releaseYear,
+            isFavourite: romDetails.isFavourite,
+            hasRetroAchievements: romDetails.hasRetroAchievements,
+            isPlayable: rom.isPlayable,
+            sizeBytes: romDetails.sizeBytes,
+            createdAt: rom.createdAt,
+            rating: rom.rating,
+            languages: rom.languages,
+            regions: rom.regions,
+            fileName: romDetails.fsName ?? romDetails.fileName ?? romDetails.name,
+            platformSlug: rom.platformSlug,
+            siblingIds: romDetails.siblings.map(\.id)
+        )
+    }
+
+    /// Drops what was loaded for another version, so it is not shown for this one.
+    private func show(_ details: RomDetails) {
+        if let shownId = romDetails?.id, shownId != details.id {
+            manual = nil
+            manualPDFData = nil
+            saves = []
+            states = []
+        }
+        romDetails = details
+        refreshDownloadState(romId: details.id)
+    }
+
+    /// A slow answer can arrive after the user has switched to another version.
+    private func isStillShown(_ romId: Int) -> Bool {
+        romDetails.map { $0.id == romId } ?? true
     }
     
     var availableRomOptions: [(id: Int, name: String)] {
@@ -399,6 +459,10 @@ class RomDetailViewModel {
 
         switch result {
         case .success(let decision):
+            guard await offlineSaveGate.mayStart(decision, romId: rom.id) else {
+                isLaunchingEmulator = false
+                return nil
+            }
             return decision
         case .failure(let error):
             logger.error("Failed to launch emulator: \(error.localizedDescription)")

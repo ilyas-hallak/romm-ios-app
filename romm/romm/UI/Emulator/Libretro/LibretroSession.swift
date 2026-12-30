@@ -163,10 +163,13 @@ final class LibretroSession: NSObject {
 
         Task { [weak self] in
             guard let self else { return }
+            // A file without an id can only stem from before saves were kept apart.
+            if self.serverDataKey.accountId == nil { self.legacySRAMFile.migrate() }
+            let adopted = self.batteryFile.adoptNewerCoreFile()
             await self.cloudSync?.pullBeforeLaunch()
             // The player may have quit while the pull was still running.
             guard !self.isStopped else { return }
-            self.stageBatteryForCore()
+            self.stageBatteryForCore(adopted: adopted)
             self.startCore()
             // After the core is up: port two is a call into it, and a pad that
             // joined before the game started still has to be picked up.
@@ -191,10 +194,11 @@ final class LibretroSession: NSObject {
     /// `Saves/<romId>/battery.sav` but the libretro core reads
     /// `LibretroSaves/<romId>-<stem>.srm`, two different files, so the save
     /// never reaches the running game.
-    private func stageBatteryForCore() {
+    private func stageBatteryForCore(adopted: Data?) {
         isBatteryStaged = true
-        legacySRAMFile.migrate()
-        guard case .adoptedCoreFile(let data) = batteryFile.stage() else { return }
+        _ = batteryFile.stage()
+        // Unless the pull has replaced it.
+        guard let data = adopted, (try? saveStates.readBattery(romId: romId)) == data else { return }
         print("[Libretro] kept the newer .srm over the stored battery (\(data.count) bytes)")
         cloudSync?.pushBattery(data: data)
     }
@@ -214,11 +218,13 @@ final class LibretroSession: NSObject {
         )
     }
 
+    private var serverDataKey: ServerDataKey { ServerDataRepository.shared.key(for: romId) }
+
     /// All cores share one save directory, so the rom id keeps two games with
     /// the same file name apart.
     private var sramURL: URL {
         let stem = gameURL.deletingPathExtension().lastPathComponent
-        return libretroSaveDirectory().appendingPathComponent("\(romId)-\(stem).srm")
+        return libretroSaveDirectory().appendingPathComponent("\(serverDataKey.fileNamePrefix)-\(stem).srm")
     }
 
     // MARK: - HW-Render Meilenstein 1 (TEMPORAER)

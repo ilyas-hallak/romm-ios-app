@@ -276,7 +276,8 @@ struct CloudSaveSyncServiceTests {
         settings: FakeCloudSaveSyncSettings = FakeCloudSaveSyncSettings(),
         apiClient: PRommAPIClient = NegotiateFailingAPIClient(),
         updateState: PUpdateStateUseCase = UnusedUpdateStateUseCase(),
-        stateSync: PStateSyncCoordinator? = nil
+        stateSync: PStateSyncCoordinator? = nil,
+        serverData: PServerDataScope = SingleServerDataScope()
     ) -> CloudSaveSyncService {
         CloudSaveSyncService(
             config: config,
@@ -295,8 +296,137 @@ struct CloudSaveSyncServiceTests {
             recordSyncUseCase: fakes.recordSync,
             recordRunUseCase: fakes.recordRun,
             apiClient: apiClient,
-            syncDevice: fakes.syncDevice
+            syncDevice: fakes.syncDevice,
+            serverData: serverData
         )
+    }
+
+    /// The save of a game whose server is not known must not reach whatever
+    /// game this server has under the same id (#227).
+    @Test func aGameThatIsNotAssignedIsNeitherPulledNorPushed() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([0x01]))
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+        fakes.listSaves.savesByRomId[1] = [
+            FakeListServerSavesUseCase.makeSchema(id: 5, romId: 1, fileName: "battery.sav", updatedAt: .distantFuture)
+        ]
+        fakes.downloadSave.dataForId[5] = Data([0x02])
+        let service = makeService(
+            store: store, fakes: fakes, config: makeConfig(), serverData: HeldServerData(heldRomId: 1)
+        )
+
+        await service.pullBeforeLaunch()
+        service.pushBattery(data: Data([0x03]))
+        try await Task.sleep(for: .milliseconds(50))
+
+        #expect(try store.readBattery(romId: 1) == Data([0x01]))
+        #expect(fakes.uploadSave.calls.isEmpty)
+    }
+
+    /// Played on this device while the server was gone (#185): only the player
+    /// may say which save wins.
+    @Test func anUndecidedBatteryIsNeitherPulledNorPushed() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([0x01]))
+        try store.setBatteryModifiedAt(romId: 1, date: .distantPast)
+        try store.setBatteryUndecided(romId: 1, true)
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+        fakes.downloadSave.dataForId[5] = Data([0x02])
+        let client = NegotiateStubAPIClient(responses: [SyncAction.download, .upload].map { action in
+            makeNegotiateResponse(operations: [negotiateOperationJSON(
+                action: action, romId: 1, fileName: "battery.sav", saveId: 5, slot: SaveSlot.battery, serverUpdatedAt: Date()
+            )])
+        })
+        let service = makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: client)
+
+        await service.pullBeforeLaunch()
+        await service.pushBatteryAsync(data: Data([0x01]))
+
+        #expect(try store.readBattery(romId: 1) == Data([0x01]))
+        #expect(fakes.uploadSave.calls.isEmpty)
+        #expect(fakes.updateSave.calls.isEmpty)
+        #expect(store.isBatteryUndecided(romId: 1))
+    }
+
+    // MARK: - Which saves the server is known to hold (#216)
+
+    private func negotiated(_ action: SyncAction, serverHash: String? = nil) -> NegotiateStubAPIClient {
+        var operation = negotiateOperationJSON(
+            action: action, romId: 1, fileName: "battery.sav", saveId: 5, slot: SaveSlot.battery
+        )
+        operation["server_content_hash"] = serverHash
+        return NegotiateStubAPIClient(response: makeNegotiateResponse(operations: [operation]))
+    }
+
+    @Test func aPullThatLeavesTheUploadOpenDoesNotConfirmTheSave() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([0x01, 0x02]))
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+
+        await makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: negotiated(.upload)).pullBeforeLaunch()
+
+        #expect(!store.isBatteryOnServer(romId: 1))
+    }
+
+    @Test func aPullConfirmsASaveTheServerHasByteForByte() async throws {
+        let store = makeStore()
+        let data = Data([0x01, 0x02])
+        try store.writeBattery(romId: 1, data: data)
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+
+        let client = negotiated(.noOp, serverHash: SaveContentHash.of(data))
+        await makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: client).pullBeforeLaunch()
+
+        #expect(store.isBatteryOnServer(romId: 1))
+    }
+
+    @Test func onlyASuccessfulPushConfirmsTheSave() async throws {
+        let store = makeStore()
+        let data = Data([0x01, 0x02])
+        try store.writeBattery(romId: 1, data: data)
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+        let service = makeService(store: store, fakes: fakes, config: makeConfig())
+
+        fakes.uploadSave.error = URLError(.notConnectedToInternet)
+        await service.pushBatteryAsync(data: data)
+        #expect(!store.isBatteryOnServer(romId: 1))
+
+        fakes.uploadSave.error = nil
+        await service.pushBatteryAsync(data: data)
+        #expect(store.isBatteryOnServer(romId: 1))
+
+        try store.writeBattery(romId: 1, data: Data([0x03]))
+        #expect(!store.isBatteryOnServer(romId: 1))
+    }
+
+    /// Without a connection a push waits for its timeout, long enough to sign
+    /// in to another server, where the same id is a different game (#227).
+    @Test(arguments: [true, false])
+    func aPushStillWaitingNeverReachesTheNextServer(isNegotiated: Bool) async throws {
+        let device = try TestDevice()
+        device.signIn(to: "https://home.example")
+        let client = NegotiateStubAPIClient(calls: [{
+            device.signIn(to: "https://friend.example")
+            guard isNegotiated else { throw URLError(.timedOut) }
+            return makeNegotiateResponse(operations: [
+                negotiateOperationJSON(action: .upload, romId: 1, fileName: "battery.sav", slot: SaveSlot.battery)
+            ])
+        }])
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "home-device"
+        let (scope, store) = device.syncAccess()
+        let service = makeService(
+            store: store, fakes: fakes, config: makeConfig(), apiClient: client, serverData: scope
+        )
+
+        await service.pushBatteryAsync(data: Data([0x01]))
+
+        #expect(fakes.uploadSave.calls.isEmpty)
     }
 
     /// Two slots saved seconds apart must not build on the same snapshot,
@@ -1060,6 +1190,165 @@ struct CloudSaveSyncServiceTests {
         #expect(fakes.uploadSave.calls.isEmpty)
     }
 
+    // MARK: - Conflicts when a game starts
+
+    private static let bothChanged = "Both sides changed since last sync"
+
+    /// A conflict over save 5 in the battery slot.
+    private func conflict(
+        _ reason: String?, updatedAt: Date = Date(timeIntervalSinceNow: 3_600), others: [[String: Any]] = []
+    ) -> SyncNegotiateResponse {
+        var operation = negotiateOperationJSON(
+            action: .conflict, romId: 1, fileName: "web.srm", saveId: 5, slot: SaveSlot.battery,
+            serverUpdatedAt: updatedAt
+        )
+        operation["reason"] = reason
+        return makeNegotiateResponse(operations: [operation] + others)
+    }
+
+    private struct ConflictSetup {
+        let store: LocalSaveStoreRepository
+        let fakes: Fakes
+        let service: CloudSaveSyncService
+        func backups() throws -> [Data] {
+            try store.listBatteryBackups(romId: 1).map { try store.readBatteryBackup(romId: 1, fileName: $0.fileName) }
+        }
+    }
+
+    private func setUpConflict(isSynced: Bool, server: Data = Data([0x02]), responses: [SyncNegotiateResponse]) throws -> ConflictSetup {
+        let store = makeStore(), fakes = Fakes(), local = Data([0x01])
+        try store.writeBattery(romId: 1, data: local)
+        if isSynced { try store.confirmBattery(romId: 1, contentHash: SaveContentHash.of(local)) }
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+        fakes.downloadSave.dataForId = [5: server, 6: Data([0x06])]
+        let client = NegotiateStubAPIClient(responses: responses)
+        return ConflictSetup(store: store, fakes: fakes, service: makeService(
+            store: store, fakes: fakes, config: makeConfig(), apiClient: client
+        ))
+    }
+
+    /// Played here, uploaded, played on in the web player: nothing is lost by
+    /// taking the server's save, and new progress goes up again.
+    @Test func aConflictOverASyncedSaveTakesTheServersAndSyncsOn() async throws {
+        let upload = makeNegotiateResponse(operations: [negotiateOperationJSON(
+            action: .upload, romId: 1, fileName: "web.srm", saveId: 5, slot: SaveSlot.battery
+        )])
+        let game = try setUpConflict(isSynced: true, responses: [conflict(Self.bothChanged), upload])
+
+        await game.service.pullBeforeLaunch()
+
+        #expect(try game.store.readBattery(romId: 1) == Data([0x02]))
+        #expect(try game.backups() == [Data([0x01])])
+        #expect(!game.store.isBatteryUndecided(romId: 1))
+        #expect(game.store.batteryChosenAt(romId: 1) != nil)
+        #expect(game.fakes.confirmDownload.calls.map(\.id) == [5])
+
+        await game.service.pushBatteryAsync(data: Data([0x03]))
+        #expect(game.fakes.updateSave.calls.map(\.fileData) == [Data([0x03])])
+    }
+
+    @Test(arguments: [
+        (false, "Both sides changed since last sync"),
+        (true, "The client's version was kept as a branch"),
+        (true, "Something a newer server says"),
+        (true, nil)
+    ] as [(Bool, String?)])
+    func anyOtherConflictIsLeftToThePlayer(isSynced: Bool, reason: String?) async throws {
+        let upload = makeNegotiateResponse(operations: [negotiateOperationJSON(
+            action: .upload, romId: 1, fileName: "web.srm", saveId: 5, slot: SaveSlot.battery
+        )])
+        let game = try setUpConflict(isSynced: isSynced, responses: [conflict(reason), upload])
+
+        await game.service.pullBeforeLaunch()
+        await game.service.pushBatteryAsync(data: Data([0x01]))
+
+        #expect(try game.store.readBattery(romId: 1) == Data([0x01]))
+        #expect(game.store.isBatteryUndecided(romId: 1))
+        #expect(game.fakes.updateSave.calls.isEmpty && game.fakes.uploadSave.calls.isEmpty)
+        #expect(game.fakes.recordRun.outcomes.last?.conflicts == 1)
+        #expect(game.fakes.recordSync.calls.isEmpty, "a game with an open conflict is not synced")
+    }
+
+    /// A newer save in another slot used to replace the local one by date.
+    @Test func aNewerSaveInAnotherSlotDoesNotHideTheConflict() async throws {
+        let autosave = negotiateOperationJSON(
+            action: .download, romId: 1, fileName: "auto.srm", saveId: 6, slot: "autosave",
+            serverUpdatedAt: Date(timeIntervalSinceNow: 7_200)
+        )
+        let unsynced = try setUpConflict(isSynced: false, responses: [conflict(Self.bothChanged, others: [autosave])])
+        await unsynced.service.pullBeforeLaunch()
+        #expect(try unsynced.store.readBattery(romId: 1) == Data([0x01]))
+        #expect(unsynced.store.isBatteryUndecided(romId: 1))
+
+        let synced = try setUpConflict(isSynced: true, responses: [conflict(Self.bothChanged, others: [autosave])])
+        await synced.service.pullBeforeLaunch()
+        #expect(try synced.store.readBattery(romId: 1) == Data([0x06]))
+    }
+
+    /// Played here with sync off, then in the web player: RomM sees two slots
+    /// and plans an upload and a download instead of a conflict.
+    @Test(arguments: [true, false])
+    func aNewerSaveInAnotherSlotNeverReplacesAnUnsyncedOne(isSynced: Bool) async throws {
+        let plan = makeNegotiateResponse(operations: [
+            negotiateOperationJSON(action: .upload, romId: 1, fileName: "web.srm", slot: SaveSlot.battery),
+            negotiateOperationJSON(
+                action: .download, romId: 1, fileName: "auto.srm", saveId: 6, slot: "autosave",
+                serverUpdatedAt: Date(timeIntervalSinceNow: 3_600)
+            )
+        ])
+        let game = try setUpConflict(isSynced: isSynced, responses: [plan, plan])
+
+        await game.service.pullBeforeLaunch()
+
+        #expect(try game.store.readBattery(romId: 1) == Data([isSynced ? 0x06 : 0x01]))
+        #expect(game.store.isBatteryUndecided(romId: 1) == !isSynced)
+    }
+
+    /// The save here can stem from another slot than the one in conflict.
+    @Test func anOlderServerSaveIsNeverTakenUnasked() async throws {
+        let older = Date(timeIntervalSinceNow: -3_600)
+        let game = try setUpConflict(isSynced: true, responses: [conflict(Self.bothChanged, updatedAt: older)])
+
+        await game.service.pullBeforeLaunch()
+
+        #expect(try game.store.readBattery(romId: 1) == Data([0x01]))
+        #expect(game.store.isBatteryUndecided(romId: 1))
+    }
+
+    @Test func aBlankServerSaveNeverSettlesAConflict() async throws {
+        let game = try setUpConflict(
+            isSynced: true, server: Data(repeating: 0xFF, count: 16), responses: [conflict(Self.bothChanged)]
+        )
+
+        await game.service.pullBeforeLaunch()
+
+        #expect(try game.store.readBattery(romId: 1) == Data([0x01]))
+        #expect(try game.backups().isEmpty)
+    }
+
+    /// The server's save changed while the game ran: the next start asks.
+    @Test func aConflictAfterPlayingIsAskedAboutNextTime() async throws {
+        let game = try setUpConflict(isSynced: false, responses: [conflict(Self.bothChanged)])
+
+        await game.service.pushBatteryAsync(data: Data([0x01]))
+
+        #expect(game.store.isBatteryUndecided(romId: 1))
+        #expect(game.fakes.recordRun.outcomes.last?.conflicts == 1)
+    }
+
+    /// Whatever a pull replaces can be brought back.
+    @Test func aPullSetsTheSaveItReplacesAside() async throws {
+        let game = try setUpConflict(isSynced: true, responses: [makeNegotiateResponse(operations: [negotiateOperationJSON(
+            action: .download, romId: 1, fileName: "web.srm", saveId: 5, slot: SaveSlot.battery,
+            serverUpdatedAt: Date(timeIntervalSinceNow: 3_600)
+        )])])
+
+        await game.service.pullBeforeLaunch()
+
+        #expect(try game.store.readBattery(romId: 1) == Data([0x02]))
+        #expect(try game.backups() == [Data([0x01])])
+    }
+
     /// When the push's own negotiate call fails (old server, network hiccup),
     /// it must still push through the legacy `batteryTarget()` path rather
     /// than silently dropping the save.
@@ -1108,6 +1397,7 @@ struct CloudSaveSyncServiceTests {
     @Test func applyDownloadAppliesAGenuinelyNewerRowFromAForeignSlotButDoesNotLearnItsId() async throws {
         let store = makeStore()
         try store.writeBattery(romId: 1, data: Data([0xAA]))
+        try store.confirmBattery(romId: 1, contentHash: SaveContentHash.of(Data([0xAA])))
         let oldLocalTime = Date(timeIntervalSince1970: 1_600_000_000)
         try store.setBatteryModifiedAt(romId: 1, date: oldLocalTime)
         let fakes = Fakes()
@@ -1248,6 +1538,7 @@ struct CloudSaveSyncServiceTests {
     @Test func applyDownloadDoesNotOverwriteANonBlankLocalBatteryWithABlankCandidate() async throws {
         let store = makeStore()
         try store.writeBattery(romId: 1, data: Data([0x01, 0x02, 0x03]))
+        try store.confirmBattery(romId: 1, contentHash: SaveContentHash.of(Data([0x01, 0x02, 0x03])))
         try store.setBatteryModifiedAt(romId: 1, date: Date(timeIntervalSince1970: 1_000))
 
         let fakes = Fakes()

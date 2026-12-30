@@ -15,9 +15,11 @@ private final class FakeNegotiateClient: StubRommAPIClient, @unchecked Sendable 
     private(set) var reportedDeviceId: String?
     private(set) var reportedRomIds: [Int]?
     private(set) var negotiateCount = 0
+    var whileNegotiating: (() -> Void)?
 
     override func negotiateSync(_ body: SyncNegotiateRequest) async throws -> SyncNegotiateResponse {
         negotiateCount += 1
+        whileNegotiating?()
         if let errorToThrow { throw errorToThrow }
         if let first = errorOnFirstCall {
             errorOnFirstCall = nil
@@ -89,9 +91,12 @@ struct SyncPreviewUseCaseTests {
         store: PSaveStore,
         client: FakeNegotiateClient = FakeNegotiateClient(),
         device: FakeSyncDevice = FakeSyncDevice(),
-        token: FakeTokenProvider = FakeTokenProvider()
+        token: FakeTokenProvider = FakeTokenProvider(),
+        serverData: PServerDataScope = SingleServerDataScope()
     ) -> SyncPreviewUseCase {
-        SyncPreviewUseCase(saveStore: store, syncDevice: device, apiClient: client, tokenProvider: token)
+        SyncPreviewUseCase(
+            saveStore: store, syncDevice: device, apiClient: client, tokenProvider: token, serverData: serverData
+        )
     }
 
     private func operation(
@@ -114,6 +119,153 @@ struct SyncPreviewUseCaseTests {
         if let serverUpdatedAt { json["server_updated_at"] = ISO8601DateFormatter().string(from: serverUpdatedAt) }
         let data = try! JSONSerialization.data(withJSONObject: json)
         return try! JSONDecoder().decode(SyncOperationSchema.self, from: data)
+    }
+
+    /// RomM only plans a download here, but the save on this device never went up.
+    @Test(arguments: [
+        ("Save exists on client but not on server", SyncAction.upload, SyncPreviewOperation.Direction.conflict),
+        ("The channel moved on from the client's version", .download, .download),
+        ("Client holds a version removed on the server", .download, .download),
+        ("Server save is newer (no sync history)", .download, .conflict)
+    ])
+    func aNewerServerSaveOnlyReplacesOneTheServerHad(
+        reason: String, action: SyncAction, expected: SyncPreviewOperation.Direction
+    ) async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([1]))
+        let client = FakeNegotiateClient()
+        client.operations = [
+            operation(action, reason: reason, saveId: 4, serverUpdatedAt: Date(timeIntervalSinceNow: 1_800)),
+            operation(.download, slot: "autosave", saveId: 5, serverUpdatedAt: Date(timeIntervalSinceNow: 3_600))
+        ]
+
+        let preview = try await makeUseCase(store: store, client: client).execute(romIds: [1])
+
+        #expect(preview.operations.map(\.direction) == [expected])
+        #expect(preview.operations.map(\.saveId) == [5])
+    }
+
+    /// "Sync Now" follows the same rule as a game start.
+    @Test(arguments: [true, false])
+    func aConflictOverASyncedSaveIsADownload(isSynced: Bool) async throws {
+        let store = makeStore(), local = Data([1])
+        try store.writeBattery(romId: 1, data: local)
+        if isSynced { try store.confirmBattery(romId: 1, contentHash: SaveContentHash.of(local)) }
+        let client = FakeNegotiateClient()
+        client.operations = [
+            operation(.conflict, reason: "Both sides changed since last sync", saveId: 4,
+                      serverUpdatedAt: Date(timeIntervalSince1970: 100)),
+            operation(.download, fileName: "auto.srm", slot: "autosave", saveId: 5, serverUpdatedAt: .distantFuture)
+        ]
+
+        let preview = try await makeUseCase(store: store, client: client).execute(romIds: [1])
+
+        #expect(preview.operations.map(\.direction) == [isSynced ? .download : .conflict])
+        #expect(preview.operations.map(\.replacesSyncedSave) == [isSynced])
+        #expect(preview.operations.map(\.saveId) == [5])
+    }
+
+    @Test(arguments: [SyncAction.upload, .download, .noOp, .conflict])
+    func anUndecidedBatteryIsAConflictWhateverTheServerPlans(action: SyncAction) async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([1]))
+        try store.setBatteryUndecided(romId: 1, true)
+        let client = FakeNegotiateClient()
+        client.operations = [
+            operation(action, saveId: 4, serverUpdatedAt: Date(timeIntervalSince1970: 100)),
+            operation(.download, fileName: "web.sav", slot: "autosave", saveId: 5, serverUpdatedAt: Date(timeIntervalSince1970: 200))
+        ]
+
+        let preview = try await makeUseCase(store: store, client: client).execute(romIds: [1])
+
+        #expect(preview.operations.map(\.direction) == [.conflict])
+        #expect(preview.conflicts.first?.saveId == 5)
+    }
+
+    @Test func anUndecidedBatteryTheServerDoesNotKnowIsStillAsked() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([1]))
+        try store.setBatteryUndecided(romId: 1, true)
+        let client = FakeNegotiateClient()
+        client.operations = [operation(.upload)]
+
+        let preview = try await makeUseCase(store: store, client: client).execute(romIds: [1])
+
+        #expect(preview.conflicts.count == 1)
+        #expect(preview.conflicts.first?.saveId == nil)
+    }
+
+    @Test func anIdenticalServerCopySettlesAnUndecidedBattery() async throws {
+        let store = makeStore()
+        let data = Data([1])
+        try store.writeBattery(romId: 1, data: data)
+        try store.setBatteryUndecided(romId: 1, true)
+        let client = FakeNegotiateClient()
+        client.operations = [operation(.noOp, saveId: 4, serverContentHash: SaveContentHash.of(data))]
+
+        #expect(try await makeUseCase(store: store, client: client).execute(romIds: [1]).isUpToDate)
+        #expect(!store.isBatteryUndecided(romId: 1))
+    }
+
+    // MARK: - Which saves the server is known to hold (#216)
+
+    @Test func onlyAnIdenticalServerCopyConfirmsASave() async throws {
+        let store = makeStore()
+        let data = Data([1, 2])
+        for romId in [1, 2, 3] { try store.writeBattery(romId: romId, data: data) }
+        let client = FakeNegotiateClient()
+        client.operations = [
+            operation(.noOp, romId: 1, serverContentHash: SaveContentHash.of(data)),
+            operation(.noOp, romId: 2, serverContentHash: SaveContentHash.of(Data([9]))),
+            operation(.upload, romId: 3)
+        ]
+
+        _ = try await makeUseCase(store: store, client: client).execute(romIds: nil)
+
+        #expect([1, 2, 3].map(store.isBatteryOnServer) == [true, false, false])
+    }
+
+    @MainActor @Test func aPlanThatArrivesAfterASwitchConfirmsNothingForTheNextServer() async throws {
+        let device = try TestDevice()
+        let data = Data([1, 2])
+        device.signIn(to: "https://friend.example")
+        try device.saves.writeBattery(romId: 1, data: data)
+        device.signIn(to: "https://home.example")
+
+        let client = FakeNegotiateClient()
+        client.operations = [operation(.noOp, serverContentHash: SaveContentHash.of(data))]
+        client.whileNegotiating = { device.signIn(to: "https://friend.example") }
+        _ = try await makeUseCase(store: device.saves, client: client, serverData: device.serverData)
+            .execute(romIds: nil)
+
+        #expect(!device.saves.isBatteryOnServer(romId: 1))
+    }
+
+    // MARK: - Saves without a server (#227)
+
+    @Test func savesThatAreNotAssignedAreNeitherReportedNorPlanned() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 7, data: Data([1]))
+        try store.writeBattery(romId: 8, data: Data([2]))
+        let client = FakeNegotiateClient()
+        client.operations = [operation(.upload, romId: 7), operation(.upload, romId: 8)]
+
+        let preview = try await makeUseCase(
+            store: store, client: client, serverData: HeldServerData(heldRomId: 7)
+        ).execute(romIds: nil)
+
+        #expect(client.reportedSaves.map(\.romId) == [8])
+        #expect(preview.operations.map(\.romId) == [8])
+    }
+
+    @Test func aSingleGameThatIsNotAssignedSaysSo() async throws {
+        let client = FakeNegotiateClient()
+        await #expect(throws: SyncPreviewError.notAssigned) {
+            try await makeUseCase(
+                store: makeStore(), client: client, serverData: HeldServerData(heldRomId: 7)
+            ).execute(romIds: [7])
+        }
+        #expect(client.negotiateCount == 0)
     }
 
     // MARK: - What gets reported

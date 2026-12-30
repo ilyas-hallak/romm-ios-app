@@ -46,6 +46,14 @@ struct FetchServerLastPlayedUseCaseTests {
         #expect(result == [1: Date(timeIntervalSince1970: 100)])
     }
 
+    @Test func gamesOfAnotherServerAreNotAskedFor() async throws {
+        let repository = StubRomsRepository()
+        let useCase = FetchServerLastPlayedUseCase(romsRepository: repository)
+
+        _ = try await useCase.execute(romIds: [-7, 20])
+        #expect(repository.requestedIds == [20])
+    }
+
     @Test func emptyInputReturnsEmptyWithoutCallingTheRepository() async throws {
         let repository = StubRomsRepository()
         let useCase = FetchServerLastPlayedUseCase(romsRepository: repository)

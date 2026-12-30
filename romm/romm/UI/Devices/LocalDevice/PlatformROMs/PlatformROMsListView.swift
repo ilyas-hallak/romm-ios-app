@@ -44,6 +44,9 @@ struct PlatformROMsListView: View {
     /// Play destination and handoff state, the same object the ROM detail screen
     /// uses, so Play lands in the app the user picked from here as well.
     @State private var externalPlay: ExternalPlayCoordinator
+    @State private var launchError: String?
+    @State private var offlineSaveGate: OfflineSaveGate
+    @State private var launchingRomName = ""
     private let factory: PDependencyFactory
     private let launchUseCase: PLaunchEmulatorUseCase
     private let updateLastPlayedUseCase: PUpdateLastPlayedUseCase
@@ -56,6 +59,7 @@ struct PlatformROMsListView: View {
         self.onDelete = onDelete
         self.factory = factory
         self.launchUseCase = factory.makeLaunchEmulatorUseCase()
+        self._offlineSaveGate = State(initialValue: OfflineSaveGate(factory: factory))
         self.updateLastPlayedUseCase = factory.makeUpdateLastPlayedUseCase()
         self.recordLocalLastPlayedUseCase = factory.makeRecordLocalLastPlayedUseCase()
         self.saveStore = factory.saveStore
@@ -71,11 +75,13 @@ struct PlatformROMsListView: View {
             ForEach(roms) { rom in
                 ROMCardRow(
                     rom: rom,
+                    title: rom.title(among: roms),
                     isPlayable: canPlay(rom.platformSlug),
                     isLaunching: launchingRomId == rom.id,
                     isDisabled: launchingRomId != nil && launchingRomId != rom.id,
                     hasSaveGame: hasSaveGame(romId: rom.id),
                     hasSaveState: hasSaveState(romId: rom.id),
+                    hasOpenConflict: saveStore.isBatteryUndecided(romId: rom.id),
                     lastSync: viewModel.lastSync(romId: rom.id),
                     onPlay: {
                         guard canPlay(rom.platformSlug), launchingRomId == nil else { return }
@@ -123,7 +129,7 @@ struct PlatformROMsListView: View {
         }
         .sheet(item: $romPendingLaunch, onDismiss: startChosenLaunch) { pending in
             PreLaunchSheet(
-                romName: pending.rom.name,
+                romName: pending.rom.title(among: roms),
                 romId: pending.rom.id,
                 saveStore: saveStore
             ) { resumeSlot in
@@ -144,7 +150,7 @@ struct PlatformROMsListView: View {
             titleVisibility: .visible,
             presenting: romPendingDelete
         ) { rom in
-            Button("Delete \(rom.name)", role: .destructive) {
+            Button("Delete \(rom.title(among: roms))", role: .destructive) {
                 onDelete(rom)
                 romPendingDelete = nil
             }
@@ -160,6 +166,14 @@ struct PlatformROMsListView: View {
         .sheet(item: $share.shareSheetItem, onDismiss: share.cleanupTemporaryFiles) { item in
             ShareSheet(activityItems: item.urls)
         }
+        .alert(
+            "Can't Start Game",
+            isPresented: Binding(get: { launchError != nil }, set: { if !$0 { launchError = nil } })
+        ) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(launchError ?? "")
+        }
         .alert("Files Not Found", isPresented: $share.showFileNotFoundAlert) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -169,6 +183,7 @@ struct PlatformROMsListView: View {
         // would still route to the previous target.
         .onAppear { externalPlay.refreshPlayTarget() }
         .externalPlayHandoff(externalPlay)
+        .offlineSaveGate(offlineSaveGate, romName: launchingRomName)
     }
 
     /// The sort applies across every platform, chosen here since this is
@@ -210,8 +225,18 @@ struct PlatformROMsListView: View {
         }
 
         let start = Date()
-        let result = await launchUseCase.execute(rom: rom.toRom())
-        guard case .success(let decision) = result else {
+        let decision: LaunchDecision
+        switch await launchUseCase.execute(rom: rom.toRom()) {
+        case .success(let chosen):
+            decision = chosen
+        case .failure(let error):
+            launchingRomId = nil
+            launchError = error.localizedDescription
+            return
+        }
+
+        launchingRomName = rom.title(among: roms)
+        guard await offlineSaveGate.mayStart(decision, romId: rom.id) else {
             launchingRomId = nil
             return
         }

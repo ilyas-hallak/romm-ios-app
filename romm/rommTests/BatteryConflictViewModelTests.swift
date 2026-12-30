@@ -19,7 +19,7 @@ private final class FakeBatteryConflictResolver: PBatteryConflictResolver, @unch
         if let errorToThrow { throw errorToThrow }
     }
 
-    func keepThisDevice(romId: Int, saveId: Int) async throws {
+    func keepThisDevice(romId: Int, saveId: Int?) async throws {
         keepThisDeviceCallCount += 1
         if let errorToThrow { throw errorToThrow }
     }
@@ -47,7 +47,7 @@ private final class GatedBatteryConflictResolver: PBatteryConflictResolver, @unc
 
     func keepServer(romId: Int, saveId: Int, serverUpdatedAt: Date?) async throws {}
 
-    func keepThisDevice(romId: Int, saveId: Int) async throws {
+    func keepThisDevice(romId: Int, saveId: Int?) async throws {
         keepThisDeviceCallCount += 1
         await gate.wait()
     }
@@ -104,6 +104,44 @@ struct BatteryConflictViewModelTests {
         )
     }
 
+    // MARK: - Without a known server save
+
+    private func makeOfflineViewModel(
+        saves: [SaveSchema], resolver: PBatteryConflictResolver? = nil
+    ) -> BatteryConflictViewModel {
+        let listSaves = FakeListServerSavesUseCase()
+        listSaves.saves = saves
+        return BatteryConflictViewModel(
+            romId: 1, saveId: nil, saveStore: makeStore(romId: 1, batteryData: Data([1])),
+            listSavesUseCase: listSaves, resolver: resolver ?? FakeBatteryConflictResolver(), onResolved: {}
+        )
+    }
+
+    @Test func withoutAnIdTheNewestServerSaveIsOffered() async {
+        let viewModel = makeOfflineViewModel(saves: [
+            makeSaveSchema(id: 1, romId: 1, updatedAt: Date(timeIntervalSince1970: 100), fileSizeBytes: 10),
+            makeSaveSchema(id: 2, romId: 1, updatedAt: Date(timeIntervalSince1970: 200), fileSizeBytes: 20)
+        ])
+
+        await viewModel.load()
+
+        guard case .ready(_, let server?) = viewModel.state else { Issue.record("expected a server side"); return }
+        #expect(server.sizeBytes == 20)
+    }
+
+    @Test func aServerWithoutASaveCannotBeKept() async {
+        let resolver = FakeBatteryConflictResolver()
+        let viewModel = makeOfflineViewModel(saves: [], resolver: resolver)
+
+        await viewModel.load()
+        await viewModel.keepServer()
+        await viewModel.keepThisDevice()
+
+        guard case .ready(_, nil) = viewModel.state else { Issue.record("expected no server side"); return }
+        #expect(resolver.keepServerCallCount == 0)
+        #expect(resolver.keepThisDeviceCallCount == 1)
+    }
+
     // MARK: - load()
 
     @Test func loadPopulatesBothSides() async throws {
@@ -115,7 +153,7 @@ struct BatteryConflictViewModelTests {
 
         await viewModel.load()
 
-        guard case .ready(let local, let server) = viewModel.state else {
+        guard case .ready(let local, let server?) = viewModel.state else {
             Issue.record("expected .ready, got \(viewModel.state)")
             return
         }
@@ -136,14 +174,14 @@ struct BatteryConflictViewModelTests {
 
         await viewModel.load()
 
-        guard case .ready(_, let server) = viewModel.state else {
+        guard case .ready(_, let server?) = viewModel.state else {
             Issue.record("expected .ready, got \(viewModel.state)")
             return
         }
         #expect(server.deviceName == "Ilyas' iPhone")
     }
 
-    @Test func loadFallsBackToTheOriginDeviceIdWhenNoDeviceNameIsKnown() async throws {
+    @Test func loadShowsNoDeviceWhenItsNameIsUnknown() async throws {
         let store = makeStore()
         let listSavesUseCase = FakeListServerSavesUseCase()
         listSavesUseCase.saves = [makeSaveSchema(
@@ -154,11 +192,11 @@ struct BatteryConflictViewModelTests {
 
         await viewModel.load()
 
-        guard case .ready(_, let server) = viewModel.state else {
+        guard case .ready(_, let server?) = viewModel.state else {
             Issue.record("expected .ready, got \(viewModel.state)")
             return
         }
-        #expect(server.deviceName == "device-xyz")
+        #expect(server.deviceName == nil)
     }
 
     @Test func loadFailsWhenTheServerSaveIsGone() async throws {

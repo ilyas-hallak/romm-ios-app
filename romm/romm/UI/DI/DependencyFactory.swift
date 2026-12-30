@@ -33,6 +33,7 @@ protocol PDependencyFactory {
     var fileValidationService: PFileValidationService { get }
     var tokenProvider: PTokenProvider { get }
     var saveStore: PSaveStore { get }
+    var serverData: PServerDataRepository { get }
     
     // Use Cases
     func makeGetCurrentUserUseCase() -> GetCurrentUserUseCase
@@ -121,6 +122,7 @@ protocol PDependencyFactory {
     func makeGetLastSyncUseCase() -> PGetLastSyncUseCase
     func makeGetLocalDataSummaryUseCase() -> PGetLocalDataSummaryUseCase
     func makeDeleteLocalGameDataUseCase() -> PDeleteLocalGameDataUseCase
+    @MainActor func makeWebPlayerDataRepository() -> PWebPlayerDataRepository
     func makeRecordSaveSyncRunUseCase() -> PRecordSaveSyncRunUseCase
     func makeGetLastSaveSyncRunUseCase() -> PGetLastSaveSyncRunUseCase
     func makeFindStateChannelUseCase() -> PFindStateChannelUseCase
@@ -140,6 +142,7 @@ protocol PDependencyFactory {
     // Emulator Use Cases
     func makeCheckEmulatorSupportUseCase() -> PCheckEmulatorSupportUseCase
     func makeLaunchEmulatorUseCase() -> PLaunchEmulatorUseCase
+    func makeOfflinePlayUseCase() -> POfflinePlayUseCase
     func makeGetDownloadedROMUseCase() -> PGetDownloadedROMUseCase
     #if !APP_STORE
     func makeResolveROMFileUseCase() -> PResolveROMFileUseCase
@@ -149,6 +152,9 @@ protocol PDependencyFactory {
     #if !APP_STORE
     func makeEmulatorSaveStatesUseCase() -> PEmulatorSaveStatesUseCase
     #endif
+    func makeActivateServerDataUseCase() -> PActivateServerDataUseCase
+    func makeMatchLocalGamesUseCase() -> PMatchLocalGamesUseCase
+    func makeAssignLocalGameUseCase() -> PAssignLocalGameUseCase
     func makeSyncPreviewUseCase() -> PSyncPreviewUseCase
     func makeScanExternalSavesUseCase() -> PScanExternalSavesUseCase
     var externalSaveFolderStore: PExternalSaveFolderStore { get }
@@ -160,6 +166,7 @@ protocol PDependencyFactory {
     @MainActor func makeSaveSyncRunner() -> PSaveSyncRunner
     #if !APP_STORE
     @MainActor func makeLibretroEmulatorViewModel(rom: Rom, core: LibretroCore) -> LibretroEmulatorViewModel
+    @MainActor func makeGetWebPlayerStorageUseCase() -> PGetWebPlayerStorageUseCase
     #endif
 
     // Emulator Engine
@@ -199,7 +206,7 @@ protocol PDependencyFactory {
 
     // Battery conflict resolution
     @MainActor func makeBatteryConflictResolver() -> PBatteryConflictResolver
-    @MainActor func makeBatteryConflictViewModel(romId: Int, saveId: Int, onResolved: @escaping () async -> Void) -> BatteryConflictViewModel
+    @MainActor func makeBatteryConflictViewModel(romId: Int, saveId: Int?, onResolved: @escaping () async -> Void) -> BatteryConflictViewModel
 }
 
 class DefaultDependencyFactory: PDependencyFactory {
@@ -586,15 +593,20 @@ class DefaultDependencyFactory: PDependencyFactory {
         PlatformEngineSupport()
     }
 
+    func makeOfflinePlayUseCase() -> POfflinePlayUseCase { OfflinePlayUseCase(saveStore: saveStore) }
+
     func makeLaunchEmulatorUseCase() -> PLaunchEmulatorUseCase {
         LaunchEmulatorUseCase(
             tokenProvider: tokenProvider,
             checkEmulatorSupport: makeCheckEmulatorSupportUseCase(),
             enginePreference: enginePreference,
-            platformSupport: makePlatformEngineSupport()
+            platformSupport: makePlatformEngineSupport(),
+            apiClient: apiClient,
+            localROMRepository: localROMRepository
         )
     }
 
+    let serverData: PServerDataRepository = ServerDataRepository.shared
     lazy var saveStore: PSaveStore = LocalSaveStoreRepository()
     lazy var cloudSaveSyncStore: PCloudSaveSyncStore = CloudSaveSyncSettings.shared
     lazy var saveSyncOutcomeStore: PSaveSyncOutcomeStore = CloudSaveSyncSettings.shared
@@ -605,7 +617,8 @@ class DefaultDependencyFactory: PDependencyFactory {
     lazy var viewModePreferenceRepository: PViewModePreferenceRepository = UserDefaultsViewModePreferenceStore()
     lazy var syncDeviceRepository: PSyncDeviceRepository = SyncDeviceRepository(
         apiClient: apiClient,
-        heartbeat: heartbeatRepository
+        heartbeat: heartbeatRepository,
+        serverData: serverData
     )
 
     func makeGetDownloadedROMUseCase() -> PGetDownloadedROMUseCase {
@@ -632,12 +645,32 @@ class DefaultDependencyFactory: PDependencyFactory {
     }
     #endif
 
+    func makeActivateServerDataUseCase() -> PActivateServerDataUseCase {
+        ActivateServerDataUseCase(
+            setupRepository: setupRepository, authRepository: authRepository, apiClient: apiClient,
+            serverData: serverData, downloads: DownloadQueueManager.shared
+        )
+    }
+
+    func makeMatchLocalGamesUseCase() -> PMatchLocalGamesUseCase {
+        MatchLocalGamesUseCase(
+            localROMRepository: localROMRepository, romsRepository: romsRepository, serverData: serverData
+        )
+    }
+
+    func makeAssignLocalGameUseCase() -> PAssignLocalGameUseCase {
+        AssignLocalGameUseCase(
+            localROMRepository: localROMRepository, romsRepository: romsRepository, serverData: serverData
+        )
+    }
+
     func makeSyncPreviewUseCase() -> PSyncPreviewUseCase {
         SyncPreviewUseCase(
             saveStore: saveStore,
             syncDevice: syncDeviceRepository,
             apiClient: apiClient,
-            tokenProvider: tokenProvider
+            tokenProvider: tokenProvider,
+            serverData: serverData
         )
     }
 
@@ -661,9 +694,10 @@ class DefaultDependencyFactory: PDependencyFactory {
     }
 
     @MainActor func makeCloudSaveSyncService(romId: Int, emulator: String, batteryFileName: String, platformSlug: String?) -> CloudSaveSyncService {
-        CloudSaveSyncService(
+        let sync = makeSyncAccess()
+        return CloudSaveSyncService(
             config: .init(romId: romId, emulator: emulator, batteryFileName: batteryFileName, platformSlug: platformSlug),
-            saveStore: saveStore,
+            saveStore: sync.saveStore,
             listSavesUseCase: ListServerSavesUseCase(repository: savesRepository),
             uploadSaveUseCase: UploadSaveUseCase(repository: savesRepository),
             updateSaveUseCase: UpdateSaveUseCase(repository: savesRepository),
@@ -673,17 +707,20 @@ class DefaultDependencyFactory: PDependencyFactory {
             uploadStateUseCase: UploadStateUseCase(repository: statesRepository),
             updateStateUseCase: UpdateStateUseCase(repository: statesRepository),
             downloadStateUseCase: DownloadStateUseCase(repository: statesRepository),
-            stateSyncCoordinator: makeStateSyncCoordinator(),
+            stateSyncCoordinator: makeStateSyncCoordinator(saveStore: sync.saveStore),
             recordRunUseCase: makeRecordSaveSyncRunUseCase(),
             apiClient: apiClient,
-            syncDevice: syncDeviceRepository
+            syncDevice: syncDeviceRepository,
+            serverData: sync.serverData,
+            matchLocalGamesUseCase: makeMatchLocalGamesUseCase()
         )
     }
     #endif
 
     @MainActor func makeSaveSyncRunner() -> PSaveSyncRunner {
-        SaveSyncRunner(
-            saveStore: saveStore,
+        let sync = makeSyncAccess()
+        return SaveSyncRunner(
+            saveStore: sync.saveStore,
             uploadSaveUseCase: makeUploadSaveUseCase(),
             downloadSaveUseCase: makeDownloadSaveUseCase(),
             confirmSaveDownloadUseCase: makeConfirmSaveDownloadUseCase(),
@@ -692,16 +729,24 @@ class DefaultDependencyFactory: PDependencyFactory {
             uploadStateUseCase: makeUploadStateUseCase(),
             updateStateUseCase: makeUpdateStateUseCase(),
             downloadStateUseCase: makeDownloadStateUseCase(),
-            stateSyncCoordinator: makeStateSyncCoordinator(),
+            stateSyncCoordinator: makeStateSyncCoordinator(saveStore: sync.saveStore),
             completeSyncSessionUseCase: makeCompleteSyncSessionUseCase(),
             externalSaveFolderStore: externalSaveFolderStore,
             recordRunUseCase: makeRecordSaveSyncRunUseCase(),
-            getDownloadedROMUseCase: makeGetDownloadedROMUseCase()
+            getDownloadedROMUseCase: makeGetDownloadedROMUseCase(),
+            serverData: sync.serverData
         )
     }
 
+    /// What one sync works with. It stops being usable once the account
+    /// changes.
+    private func makeSyncAccess() -> (serverData: PServerDataScope, saveStore: PSaveStore) {
+        let scope = SyncServerScope(serverData)
+        return (scope, LocalSaveStoreRepository(rootDirectory: SaveStorePaths.defaultRootDirectory(), serverData: scope))
+    }
+
     /// Snapshots on RomM 5.5 and newer, the legacy states API below.
-    private func makeStateSyncCoordinator() -> PStateSyncCoordinator {
+    private func makeStateSyncCoordinator(saveStore: PSaveStore) -> PStateSyncCoordinator {
         let legacy = StateSyncCoordinator(
             saveStore: saveStore,
             listStatesUseCase: makeListServerStatesUseCase(),
@@ -790,13 +835,19 @@ class DefaultDependencyFactory: PDependencyFactory {
     func makeGetLocalDataSummaryUseCase() -> PGetLocalDataSummaryUseCase {
         GetLocalDataSummaryUseCase(
             localROMRepository: localROMRepository,
-            saveStore: saveStore,
-            syncStore: cloudSaveSyncStore
+            deviceSaves: makeDeviceSavesRepository(),
+            serverData: serverData
         )
     }
 
     func makeDeleteLocalGameDataUseCase() -> PDeleteLocalGameDataUseCase {
-        DeleteLocalGameDataUseCase(localROMRepository: localROMRepository, saveStore: saveStore)
+        DeleteLocalGameDataUseCase(localROMRepository: localROMRepository, deviceSaves: makeDeviceSavesRepository())
+    }
+
+    @MainActor func makeWebPlayerDataRepository() -> PWebPlayerDataRepository { WebPlayerDataRepository() }
+
+    private func makeDeviceSavesRepository() -> PDeviceSavesRepository {
+        DeviceSavesRepository(localROMRepository: localROMRepository)
     }
 
     func makeGetROMShareFilesUseCase() -> PGetROMShareFilesUseCase {
@@ -814,13 +865,14 @@ class DefaultDependencyFactory: PDependencyFactory {
             rom: rom,
             previewUseCase: makeSyncPreviewUseCase(),
             syncRunner: makeSaveSyncRunner(),
-            stateSyncCoordinator: makeStateSyncCoordinator(),
+            stateSyncCoordinator: makeStateSyncCoordinator(saveStore: saveStore),
             listSavesUseCase: makeListServerSavesUseCase(),
             downloadSaveUseCase: makeDownloadSaveUseCase(),
             saveStore: saveStore,
             syncDevice: syncDeviceRepository,
             recordSyncUseCase: makeRecordSyncUseCase(),
-            getLastSyncUseCase: makeGetLastSyncUseCase()
+            getLastSyncUseCase: makeGetLastSyncUseCase(),
+            restoreBackupUseCase: RestoreBatteryBackupUseCase(saveStore: saveStore)
         )
     }
 
@@ -830,7 +882,7 @@ class DefaultDependencyFactory: PDependencyFactory {
 
     @MainActor func makeBatteryConflictResolver() -> PBatteryConflictResolver {
         BatteryConflictResolver(
-            saveStore: saveStore,
+            saveStore: makeSyncAccess().saveStore,
             uploadSaveUseCase: makeUploadSaveUseCase(),
             downloadSaveUseCase: makeDownloadSaveUseCase(),
             confirmSaveDownloadUseCase: makeConfirmSaveDownloadUseCase(),
@@ -839,7 +891,7 @@ class DefaultDependencyFactory: PDependencyFactory {
         )
     }
 
-    @MainActor func makeBatteryConflictViewModel(romId: Int, saveId: Int, onResolved: @escaping () async -> Void) -> BatteryConflictViewModel {
+    @MainActor func makeBatteryConflictViewModel(romId: Int, saveId: Int?, onResolved: @escaping () async -> Void) -> BatteryConflictViewModel {
         BatteryConflictViewModel(
             romId: romId,
             saveId: saveId,
@@ -851,6 +903,10 @@ class DefaultDependencyFactory: PDependencyFactory {
     }
 
     #if !APP_STORE
+    @MainActor func makeGetWebPlayerStorageUseCase() -> PGetWebPlayerStorageUseCase {
+        GetWebPlayerStorageUseCase(serverData: serverData, session: WebPlayerSession())
+    }
+
     @MainActor func makeLibretroEmulatorViewModel(rom: Rom, core: LibretroCore) -> LibretroEmulatorViewModel {
         LibretroEmulatorViewModel(
             rom: rom,

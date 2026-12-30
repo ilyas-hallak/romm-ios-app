@@ -29,17 +29,28 @@ struct CoreBatteryFile {
     /// Hands the stored save to the core before it starts. `adapt` turns the
     /// stored bytes into the layout this core expects.
     func stage(adapt: (Data) -> Data = { $0 }) -> StageOutcome {
+        if let adopted = adoptNewerCoreFile(adapt: adapt) { return .adoptedCoreFile(adopted) }
         guard let stored = try? saveStates.readBattery(romId: romId) else { return .nothingStored }
         let forCore = adapt(stored)
         let coreData = try? Data(contentsOf: url)
         if coreData == forCore { return .staged }
-        if let coreData, isCoreFileNewer {
-            try? saveStates.writeBattery(romId: romId, data: coreData)
-            return .adoptedCoreFile(coreData)
+        if let coreData, !BatterySaveBlank.isBlank(coreData) {
+            // The store may never have seen this one.
+            guard (try? saveStates.backupBattery(romId: romId, data: coreData)) != nil else { return .staged }
         }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? forCore.write(to: url, options: .atomic)
         return .staged
+    }
+
+    /// Takes the core's file into the store when it is ahead. Done before a
+    /// sync too, which could otherwise mistake the stored save for the latest.
+    func adoptNewerCoreFile(adapt: (Data) -> Data = { $0 }) -> Data? {
+        guard isCoreFileNewer, !wasDecidedAgainst,
+              let stored = try? saveStates.readBattery(romId: romId),
+              let coreData = try? Data(contentsOf: url), coreData != adapt(stored) else { return nil }
+        try? saveStates.writeBattery(romId: romId, data: coreData)
+        return coreData
     }
 
     /// Copies what the core last wrote into the store, or returns `nil` when
@@ -53,10 +64,20 @@ struct CoreBatteryFile {
         return Collected(data: data, isNew: isNew)
     }
 
+    /// The player chose the server's save after the core wrote this one.
+    private var wasDecidedAgainst: Bool {
+        guard let chosenAt = saveStates.batteryChosenAt(romId: romId), let coreDate else { return false }
+        return coreDate <= chosenAt
+    }
+
+    private var coreDate: Date? {
+        // Not `resourceValues`, a URL keeps those from an earlier call.
+        try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+    }
+
     /// An unknown timestamp on either side keeps the store in charge, as it
     /// always was.
     private var isCoreFileNewer: Bool {
-        let coreDate = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         guard let coreDate, let storeDate = saveStates.batteryModifiedAt(romId: romId) else { return false }
         return coreDate > storeDate
     }

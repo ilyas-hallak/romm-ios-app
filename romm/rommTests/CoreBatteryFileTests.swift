@@ -63,6 +63,34 @@ struct CoreBatteryFileTests {
         #expect(try store.readBattery(romId: romId) == Data([0x0B]))
     }
 
+    /// The game saved right before a crash, then a sync brought a newer save.
+    @Test func stageSetsACoreSaveNobodySawAside() throws {
+        let now = Date(), unseen = Data([0x0B])
+        try writeCoreFile(unseen, modifiedAt: now.addingTimeInterval(-600))
+        try writeStore(Data([0x0A]), modifiedAt: now)
+
+        _ = file.stage()
+
+        let backups = try store.listBatteryBackups(romId: romId)
+        #expect(try backups.map { try store.readBatteryBackup(romId: romId, fileName: $0.fileName) } == [unseen])
+    }
+
+    @Test func backupsMadeAtTheSameMomentAreAllKept() throws {
+        for value in UInt8(1)...8 { try store.backupBattery(romId: romId, data: Data([value]), origin: .local) }
+
+        #expect(try store.listBatteryBackups(romId: romId).count == 8)
+    }
+
+    /// Every pull sets the replaced save aside, the core's file is the same one.
+    @Test func theSameSaveIsSetAsideOnlyOnce() throws {
+        try store.backupBattery(romId: romId, data: Data([0x0B]), origin: .local)
+        try store.backupBattery(romId: romId, data: Data([0x0C]), origin: .local)
+        try store.backupBattery(romId: romId, data: Data([0x0B]), origin: .local)
+
+        let backups = try store.listBatteryBackups(romId: romId)
+        #expect(try backups.map { try store.readBatteryBackup(romId: romId, fileName: $0.fileName) } == [Data([0x0B]), Data([0x0C])])
+    }
+
     /// A save pulled from the server, or one restored on purpose, is newer
     /// than what the core has lying around and has to win.
     @Test func stageOverwritesAnOlderCoreFile() throws {

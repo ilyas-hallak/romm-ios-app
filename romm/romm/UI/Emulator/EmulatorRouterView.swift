@@ -21,6 +21,8 @@ struct EmulatorRouterView: View {
         #if !APP_STORE
         case .native(let rom, let gameType):
             NativeEmulatorView(rom: rom, gameType: gameType, resumeSlot: resumeSlot)
+        case .offline(let rom, let gameType):
+            NativeEmulatorView(rom: rom, gameType: gameType, isOfflinePlay: true)
         #endif
         case .libretro(let rom, let core):
             LibretroEmulatorView(rom: rom, core: core, resumeSlot: resumeSlot)
