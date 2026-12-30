@@ -1,0 +1,409 @@
+import Foundation
+import Observation
+
+/// Owns the claimed session. Nothing else may release it or keep it alive, so
+/// no way out can forget the server, which has only one seat.
+@MainActor
+@Observable
+final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
+    private static let heartbeatInterval = Duration.seconds(30)
+    private static let launchPollInterval = Duration.seconds(1)
+    /// Without those that report unpacking, which takes as long as it takes.
+    private static let maximumLaunchPolls = 600
+    private static let savingPollInterval = Duration.seconds(3)
+    private static let maximumSavingPolls = 20
+    /// About a minute offline, where every poll fails at once.
+    private static let missedPollPauses: [Duration] = [1, 2, 4, 8, 15, 15, 15].map { .seconds($0) }
+    /// The holder can change while the server answers, so one refusal right
+    /// after a release says little.
+    private static let busyPollsAfterRelease = 2
+    private static let claimRetries: [Duration] = [.seconds(2), .seconds(5)]
+    private static let releaseRetries: [Duration] = [.seconds(1), .seconds(3)]
+
+    private struct Unreleased {
+        let session: StreamingSession
+        let saving: Bool
+        /// From the run that `state` tells about, so `end` still decides about saving.
+        var isCurrent: Bool
+    }
+
+    private(set) var state = StreamingSessionState.idle
+
+    @ObservationIgnored private let repository: PStreamingSessionRepository
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private var session: StreamingSession?
+    /// Could not be given back yet, the next `end` or start tries again.
+    @ObservationIgnored private var unreleased: [Unreleased] = []
+    /// False while a running game is only being opened. It may run fine on
+    /// another device, so failing to open it here must not end it there.
+    @ObservationIgnored private var ownsSession = false
+    /// A claim without a clear answer. The server may have reserved for it,
+    /// although there is no `session`.
+    @ObservationIgnored private var openClaim: (romId: Int, memoryCard: MemoryCardDecision?)?
+    @ObservationIgnored private var work: Task<Void, Never>?
+    /// Still running after a failure, the next start waits for it.
+    @ObservationIgnored private var pendingRelease: Task<Bool, Never>?
+    @ObservationIgnored private var ending: Task<Void, Never>?
+    /// For a moment the server still reports a session it was given back.
+    @ObservationIgnored private var lastReleased: StreamingSession?
+
+    init(
+        repository: PStreamingSessionRepository,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        self.repository = repository
+        self.sleep = sleep
+    }
+
+    @discardableResult
+    func start(romId: Int, memoryCard: MemoryCardDecision?) -> Bool {
+        begin(.reserving) { coordinator in
+            try await coordinator.claimAndPlay(romId: romId, memoryCard: memoryCard)
+        }
+    }
+
+    @discardableResult
+    func continuePlaying(_ running: RunningStream) -> Bool {
+        guard canBegin else { return false }
+        // Before the first step, `end` can come earlier than that.
+        session = running.session
+        ownsSession = false
+        openClaim = nil
+        unreleased.removeAll { $0.session.claimedAt == running.session.claimedAt }
+        return begin(.launching(isUnpacking: false)) { coordinator in
+            try await coordinator.play(running.session)
+        }
+    }
+
+    @discardableResult
+    func replace(_ running: RunningStream, withRomId romId: Int) -> Bool {
+        guard canBegin else { return false }
+        openClaim = nil
+        unreleased.removeAll { $0.session.claimedAt == running.session.claimedAt }
+        unreleased.append(Unreleased(session: running.session, saving: true, isCurrent: false))
+        return begin(.savingPreviousGame) { coordinator in
+            guard await coordinator.release(running.session, saving: true, isCurrent: false).value else { throw StreamingError.unreachable }
+            try await coordinator.claimAndPlay(romId: romId, memoryCard: nil)
+        }
+    }
+
+    func end(saving: Bool) async {
+        switch state {
+        case .idle: return
+        case .releasing: await ending?.value
+        case .ended, .failed:
+            _ = await pendingRelease?.value
+            // Another call may have gone on meanwhile.
+            if case .releasing = state { return await end(saving: saving) }
+            guard canBegin, !unreleased.isEmpty || openClaim != nil else { return }
+            await giveBack(saving: saving)
+        case .reserving, .savingPreviousGame, .launching, .ready: await giveBack(saving: saving)
+        }
+    }
+
+    private func giveBack(saving: Bool) async {
+        state = .releasing
+        work?.cancel()
+        let task = Task {
+            // A claim on its way is waited for, the server may have reserved already.
+            await work?.value
+            let running = await findLostSession()
+            await releaseLeftovers(saving: saving)
+            var isReleased = unreleased.isEmpty && openClaim == nil
+            if let session = takeSession() {
+                // Only a game started here may be thrown away.
+                isReleased = await release(session, saving: saving || !ownsSession, isCurrent: ownsSession).value && isReleased
+            }
+            state = if let running, running.session.claimedAt != lastReleased?.claimedAt { .failed(.alreadyPlaying(running)) }
+                else if isReleased { .ended(byServer: false, reason: nil) }
+                else { .failed(.notReleased) }
+            ending = nil
+        }
+        ending = task
+        await task.value
+    }
+
+    /// Asks for the session of a claim without a clear answer. Returns a running
+    /// game that can be it or an older one, which only the player can tell.
+    private func findLostSession() async -> RunningStream? {
+        guard let openClaim else { return nil }
+        do {
+            // Without the old answer about the memory card, it may be another one by now.
+            session = try await claim(romId: openClaim.romId, memoryCard: nil)
+            ownsSession = true
+        } catch StreamingError.alreadyPlaying(let running) {
+            self.openClaim = nil
+            return running
+        } catch StreamingError.busy {
+            self.openClaim = nil
+        } catch {
+            // Still unknown, or `claim` found that nothing is reserved.
+        }
+        return nil
+    }
+
+    private func releaseLeftovers(saving: Bool) async {
+        for leftover in unreleased {
+            let saving = leftover.isCurrent ? saving : leftover.saving
+            _ = await release(leftover.session, saving: saving, isCurrent: leftover.isCurrent).value
+        }
+    }
+
+    // MARK: - Flow
+
+    private func begin(
+        _ first: StreamingSessionState,
+        _ steps: @escaping @MainActor (StreamingSessionCoordinator) async throws -> Void
+    ) -> Bool {
+        guard canBegin else { return false }
+        state = first
+        work = Task {
+            _ = await pendingRelease?.value
+            pendingRelease = nil
+            for index in unreleased.indices { unreleased[index].isCurrent = false }
+            do {
+                try Task.checkCancellation()
+                try await steps(self)
+            } catch {
+                // Cancelled only by `end`, which goes on from here.
+                if !Task.isCancelled { fail(error) }
+            }
+        }
+        return true
+    }
+
+    private var canBegin: Bool {
+        switch state {
+        case .idle, .ended, .failed: true
+        case .reserving, .savingPreviousGame, .launching, .ready, .releasing: false
+        }
+    }
+
+    private func claimAndPlay(romId: Int, memoryCard: MemoryCardDecision?) async throws {
+        await releaseLeftovers(saving: true)
+        // One for another game can sit in another container.
+        if let openClaim, openClaim.romId != romId {
+            _ = await findLostSession()
+            if let lost = takeSession() { _ = await release(lost, saving: true, isCurrent: false).value }
+        }
+        try Task.checkCancellation()
+        let session = try await claimWhenFree(romId: romId, memoryCard: memoryCard)
+        self.session = session
+        ownsSession = true
+        lastReleased = nil
+        try await play(session)
+    }
+
+    private func play(_ session: StreamingSession) async throws {
+        try Task.checkCancellation()
+        guard let room = try await waitUntilReady(session) else { return }
+        try Task.checkCancellation()
+        ownsSession = true
+        state = .ready(room)
+        try await keepAlive(session)
+    }
+
+    private func claimWhenFree(romId: Int, memoryCard: MemoryCardDecision?) async throws -> StreamingSession {
+        var memoryCard = memoryCard
+        var busyPolls = lastReleased == nil ? 0 : Self.busyPollsAfterRelease
+        for _ in 0..<Self.maximumSavingPolls {
+            try Task.checkCancellation()
+            do {
+                return try await claim(romId: romId, memoryCard: memoryCard)
+            } catch StreamingError.savingPreviousGame {
+            } catch StreamingError.alreadyPlaying(let running) where running.session.claimedAt == lastReleased?.claimedAt {
+            } catch StreamingError.busy where busyPolls > 0 {
+                busyPolls -= 1
+            }
+            try Task.checkCancellation()
+            // The game before can leave another card than the one the player decided about.
+            memoryCard = nil
+            state = .savingPreviousGame
+            try await sleep(Self.savingPollInterval)
+        }
+        throw StreamingError.savingPreviousGame
+    }
+
+    /// Without a clear answer the server may have reserved the container, asking
+    /// again tells. What it calls the player's
+    /// running game then can also be an older one, so that stays the player's choice.
+    private func claim(romId: Int, memoryCard: MemoryCardDecision?) async throws -> StreamingSession {
+        for pause in Self.claimRetries + [nil] {
+            do {
+                let session = try await uncancelledClaim(romId: romId, memoryCard: memoryCard)
+                openClaim = nil
+                return session
+            } catch {
+                if Self.leavesClaimOpen(error) { openClaim = (romId, memoryCard) }
+                if openClaim?.romId == romId, Self.provesNothingIsReserved(error) { openClaim = nil }
+                // Once cancelled, `end` asks instead.
+                guard openClaim != nil, Self.isWorthAsking(after: error), let pause, !Task.isCancelled else { throw error }
+                await Task { [sleep] in try? await sleep(pause) }.value
+            }
+        }
+        throw StreamingError.unreachable
+    }
+
+    private func uncancelledClaim(romId: Int, memoryCard: MemoryCardDecision?) async throws -> StreamingSession {
+        try await Task { [repository] in try await repository.claim(romId: romId, memoryCard: memoryCard) }.value
+    }
+
+    /// Nil when the server ended the session, which `state` tells then.
+    private func waitUntilReady(_ session: StreamingSession) async throws -> StreamRoom? {
+        var missedPolls = 0
+        var polls = 0
+        while polls < Self.maximumLaunchPolls {
+            do {
+                let status = try await repository.status(of: session)
+                try Task.checkCancellation()
+                missedPolls = 0
+                switch status {
+                case .ready(let room): return room
+                case .launching(let isUnpacking):
+                    state = .launching(isUnpacking: isUnpacking)
+                    if !isUnpacking { polls += 1 }
+                case .ended(let reason?):
+                    endedByServer(reason: reason)
+                    return nil
+                case .ended(nil):
+                    guard ownsSession else {
+                        endedByServer(reason: nil)
+                        return nil
+                    }
+                    self.session = nil
+                    throw StreamingError.launchFailed
+                }
+            } catch let error where Self.isPassing(error) {
+                guard missedPolls < Self.missedPollPauses.count else { throw StreamingError.unreachable }
+                try await sleep(Self.missedPollPauses[missedPolls])
+                missedPolls += 1
+                continue
+            }
+            try await sleep(Self.launchPollInterval)
+        }
+        throw StreamingError.launchTimedOut
+    }
+
+    /// Starts with the running stream, until then the server keeps the claim itself.
+    private func keepAlive(_ session: StreamingSession) async throws {
+        while true {
+            // A missed beat is made up for by the next one, the server waits
+            // for several.
+            let isAlive = (try? await repository.heartbeat(session)) ?? true
+            try Task.checkCancellation()
+            if !isAlive, case .ended(let reason) = try await statusAfterRefusedHeartbeat(of: session) {
+                return endedByServer(reason: reason)
+            }
+            try await sleep(Self.heartbeatInterval)
+        }
+    }
+
+    /// A proxy can refuse a heartbeat too, so the status decides. Nil when the
+    /// server could not be asked right now.
+    private func statusAfterRefusedHeartbeat(of session: StreamingSession) async throws -> StreamingSessionStatus? {
+        do {
+            let status = try await repository.status(of: session)
+            try Task.checkCancellation()
+            return status
+        } catch let error where Self.isPassing(error) {
+            return nil
+        }
+    }
+
+    // MARK: - Ways out
+
+    private func endedByServer(reason: String?) {
+        session = nil
+        state = .ended(byServer: true, reason: reason)
+    }
+
+    private func fail(_ error: Error) {
+        if case APIClientError.invalidResponse(404, _) = error { return endedByServer(reason: nil) }
+        let error = Self.streamingError(for: error)
+        state = .failed(error)
+        if case .alreadyPlaying = error { openClaim = nil }
+        guard let session = takeSession(), ownsSession else { return }
+        // The player did not choose to leave, so the game is saved.
+        pendingRelease = release(session, saving: true, isCurrent: true)
+    }
+
+    private func takeSession() -> StreamingSession? {
+        defer { session = nil }
+        return session
+    }
+
+    private static func streamingError(for error: Error) -> StreamingError {
+        switch error {
+        case let error as StreamingError: error
+        case APIClientError.authenticationRequired, APIClientError.invalidResponse(401, _),
+             APIClientError.invalidResponse(403, _): .notAllowed
+        default: .unreachable
+        }
+    }
+
+    /// The only place that gives a session back. A task of its own, because the
+    /// one that failed or was cancelled could no longer send anything.
+    private func release(_ session: StreamingSession, saving: Bool, isCurrent: Bool) -> Task<Bool, Never> {
+        Task {
+            unreleased.removeAll { $0.session.claimedAt == session.claimedAt }
+            for pause in Self.releaseRetries + [nil] {
+                do {
+                    try await repository.release(session, saving: saving)
+                    lastReleased = session
+                    return true
+                } catch {
+                    // A clear refusal would come every time.
+                    guard Self.isPassing(error) || Self.needsSignIn(error) else { return false }
+                    guard let pause, !Self.needsSignIn(error) else { break }
+                    try? await sleep(pause)
+                }
+            }
+            unreleased.append(Unreleased(session: session, saving: saving, isCurrent: isCurrent))
+            return false
+        }
+    }
+
+    /// The request went out, but what the server made of it is unknown.
+    private static func leavesClaimOpen(_ error: Error) -> Bool {
+        switch error {
+        case APIClientError.networkError(let error as URLError):
+            [.timedOut, .networkConnectionLost, .badServerResponse].contains(error.code)
+        case APIClientError.decodingError, is DecodingError, StreamingError.unreachable: true
+        default: false
+        }
+    }
+
+    private static func isWorthAsking(after error: Error) -> Bool {
+        if case StreamingError.launchFailed = error { return true }
+        return isPassing(error) || leavesClaimOpen(error)
+    }
+
+    private static func needsSignIn(_ error: Error) -> Bool {
+        switch error {
+        case APIClientError.authenticationRequired, APIClientError.noCredentials, APIClientError.noConfiguration: true
+        default: false
+        }
+    }
+
+    private static func provesNothingIsReserved(_ error: Error) -> Bool {
+        switch error {
+        case StreamingError.notAllowed, StreamingError.notStreamable, StreamingError.memoryCardFound,
+             StreamingError.savingPreviousGame: true
+        default: false
+        }
+    }
+
+    /// Whether the same request can work a moment later.
+    private static func isPassing(_ error: Error) -> Bool {
+        switch error {
+        case APIClientError.networkError, APIClientError.invalidResponse(500..., _),
+             APIClientError.invalidResponse(408, _), APIClientError.invalidResponse(429, _),
+             // A page of a proxy in place of the answer.
+             APIClientError.decodingError, is DecodingError, APIClientError.cloudflareProtection,
+             StreamingError.unreachable, StreamingError.holderUnknown,
+             // The session is in the middle of a change.
+             APIClientError.conflict: true
+        default: false
+        }
+    }
+}
