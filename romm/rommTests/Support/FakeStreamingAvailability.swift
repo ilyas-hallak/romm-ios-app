@@ -10,7 +10,15 @@ final class FakeGetStreamingAvailability: PGetStreamingAvailabilityUseCase {
         }))
     }
 
-    func execute() async -> StreamingAvailability { availability }
+    /// Runs before the answer, to look at a screen that is still waiting.
+    var beforeAnswer: () -> Void = {}
+
+    func execute() async -> StreamingAvailability {
+        beforeAnswer()
+        return availability
+    }
+
+    func reset() {}
 }
 
 extension TVStreamingOffer {

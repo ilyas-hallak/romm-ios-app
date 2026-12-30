@@ -27,7 +27,9 @@ final class TVRomDetailViewModel {
     /// The running game, presented full screen while set.
     var activePlayback: TVPlayback?
     /// The streamed game, presented full screen while set.
-    var activeStream: TVStreamGame?
+    var activeStream: TVStreamGame? {
+        didSet { streamingOffer?.isStreamOpen = activeStream != nil }
+    }
     /// The open manual, presented full screen while set.
     var activeManual: TVManualReaderModel?
 
@@ -227,6 +229,7 @@ final class TVRomDetailViewModel {
         errorMessage = nil
         deletedRomIds.remove(rom.id)
         playTask?.cancel()
+        resolvingStateId = nil
         playTask = Task { [weak self] in
             await self?.launch(rom)
         }
@@ -247,6 +250,7 @@ final class TVRomDetailViewModel {
     func stream() {
         guard streamPlacement != nil else { return }
         playTask?.cancel()
+        resolvingStateId = nil
         activeStream = TVStreamGame(rom: selectedRom)
     }
 

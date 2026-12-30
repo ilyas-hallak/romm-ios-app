@@ -55,7 +55,15 @@ struct StateCoreScope: Equatable, Sendable {
         StateSlots.fileName(slot: slot, qualifier: fileNameQualifier)
     }
 
+    /// What RomM calls the emulators it streams with. They write formats no
+    /// core in this app reads. RetroArch, PPSSPP and Flycast are missing on
+    /// purpose, states of other clients carry the same names.
+    private static let streamingEmulators: Set<String> = [
+        "azahar", "cemu", "dolphin", "duckstation", "eden", "pcsx2", "rpcs3", "shadps4", "xemu", "xenia"
+    ]
+
     func accepts(stateTaggedWith tag: String?) -> Bool {
+        if let tag, Self.streamingEmulators.contains(tag.lowercased()) { return false }
         guard let theirs = Self.appCore(ofTag: tag) else { return true }
         return theirs == Self.appCore(ofTag: emulatorTag)
     }

@@ -12,6 +12,8 @@ final class TVStreamingOffer {
         case moreMenu
     }
 
+    /// The stream covers the whole screen, no other game may start below it.
+    @ObservationIgnored var isStreamOpen = false
     /// What the server streams, also while streaming is turned off.
     private(set) var availability = StreamingAvailability.unavailable
     var isEnabled: Bool {
@@ -33,7 +35,16 @@ final class TVStreamingOffer {
 
     /// Cheap to call often, the server is only asked once per account.
     func refresh() async {
-        availability = await getAvailability.execute()
+        let answer = await getAvailability.execute()
+        // The screen that asked may be gone, and its account with it.
+        guard !Task.isCancelled else { return }
+        availability = answer
+    }
+
+    /// Call on log out.
+    func reset() {
+        getAvailability.reset()
+        availability = .unavailable
     }
 
     func streams(platformSlug: String?) -> Bool {

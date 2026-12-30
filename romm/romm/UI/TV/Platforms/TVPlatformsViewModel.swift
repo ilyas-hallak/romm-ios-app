@@ -38,18 +38,25 @@ final class TVPlatformsViewModel {
         errorMessage = nil
         do {
             let platforms = try await getPlatformsUseCase.execute()
+            rows = visibleRows(from: platforms)
+            isLoading = false
+            // A slow answer must not hold up what plays here anyway.
             await platformCores.refreshStreaming()
-            rows = TVPlatformRow.visibleRows(
-                from: platforms,
-                platformCores: platformCores,
-                showOnlyPlayable: platformVisibilityPreference.showOnlyPlayablePlatforms,
-                downloadedCounts: downloadedCountsBySlug()
-            )
+            rows = visibleRows(from: platforms)
         } catch {
             rows = []
             errorMessage = error.localizedDescription
         }
         isLoading = false
+    }
+
+    private func visibleRows(from platforms: [Platform]) -> [TVPlatformRow] {
+        TVPlatformRow.visibleRows(
+            from: platforms,
+            platformCores: platformCores,
+            showOnlyPlayable: platformVisibilityPreference.showOnlyPlayablePlatforms,
+            downloadedCounts: downloadedCountsBySlug()
+        )
     }
 
     private func downloadedCountsBySlug() -> [String: Int] {

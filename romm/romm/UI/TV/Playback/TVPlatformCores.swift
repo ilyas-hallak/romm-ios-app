@@ -24,7 +24,7 @@ struct TVPlatformCores {
         core(forPlatformSlug: slug) != nil || streamingOffer?.streams(platformSlug: slug) == true
     }
 
-    /// Call before `isPlayable`. Only waits for the server when streaming is on.
+    /// Ask `isPlayable` again afterwards. Only waits for the server when streaming is on.
     func refreshStreaming() async {
         guard let streamingOffer, streamingOffer.isEnabled else { return }
         await streamingOffer.refresh()

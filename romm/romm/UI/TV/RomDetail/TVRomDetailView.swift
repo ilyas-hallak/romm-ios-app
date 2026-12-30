@@ -11,6 +11,7 @@ import SwiftUI
 struct TVRomDetailView: View {
     @State private var viewModel: TVRomDetailViewModel
     @FocusState private var isPlayFocused: Bool
+    @FocusState private var isMoreFocused: Bool
     @State private var showDeleteConfirmation = false
     @State private var isSummaryExpanded = false
 
@@ -30,6 +31,7 @@ struct TVRomDetailView: View {
                     TVRomDetailHeroView(
                         viewModel: viewModel,
                         isPlayFocused: $isPlayFocused,
+                        isMoreFocused: $isMoreFocused,
                         showDeleteConfirmation: $showDeleteConfirmation
                     )
                     TVRomDetailTabsView(viewModel: viewModel, isSummaryExpanded: $isSummaryExpanded)
@@ -61,7 +63,8 @@ struct TVRomDetailView: View {
             )
         }
         .fullScreenCover(item: $viewModel.activeStream, onDismiss: {
-            isPlayFocused = true
+            // Back to where it was started, Play may be a download label by now.
+            if viewModel.streamPlacement == .moreMenu { isMoreFocused = true } else { isPlayFocused = true }
             TVPlayerFocusLog.logFocusAfterDismiss(from: "stream")
         }) { game in
             dependencies.makeStreamView(game: game, onQuit: { viewModel.activeStream = nil })

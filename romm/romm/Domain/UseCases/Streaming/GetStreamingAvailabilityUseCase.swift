@@ -3,6 +3,8 @@ import Foundation
 @MainActor
 protocol PGetStreamingAvailabilityUseCase {
     func execute() async -> StreamingAvailability
+    /// Call on log out.
+    func reset()
 }
 
 /// Asks once per account, server version and app start, every game page wants to know.
@@ -11,17 +13,20 @@ final class GetStreamingAvailabilityUseCase: PGetStreamingAvailabilityUseCase {
     private struct Key: Equatable {
         let account: String?
         let serverVersion: String?
+        let signIn: Int
     }
 
     private let repository: PStreamingSessionRepository
     private let heartbeatRepository: PHeartbeatRepository
-    /// Changes with the server and the signed-in user.
+    /// Changes with the server and the signed-in user, but accounts paired by
+    /// code all have the same name.
     private let account: () -> String?
+    private var signIn = 0
     private var known: (key: Key, availability: StreamingAvailability)?
     private var running: (key: Key, request: Task<StreamingAvailability?, Never>)?
 
     private var key: Key {
-        Key(account: account(), serverVersion: heartbeatRepository.getLastKnownServerVersion())
+        Key(account: account(), serverVersion: heartbeatRepository.getLastKnownServerVersion(), signIn: signIn)
     }
 
     init(
@@ -48,4 +53,6 @@ final class GetStreamingAvailabilityUseCase: PGetStreamingAvailabilityUseCase {
         if let answer, key == self.key { known = (key, answer) }
         return answer ?? .unavailable
     }
+
+    func reset() { signIn += 1 }
 }

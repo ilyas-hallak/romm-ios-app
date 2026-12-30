@@ -39,15 +39,19 @@ struct TVRomDetailViewModelTests {
 
     @Test func streamsAGameFromTheServer() async {
         let rom = Rom(id: Self.romId, name: "Game", platformId: 1, platformSlug: "ps2")
+        let offer = TVStreamingOffer.fake(streaming: ["ps2"])
         let viewModel = makeViewModel(
             rom: rom, details: makeDetails(isMissingFromServer: false), queue: FakeDetailDownloadQueue(),
-            streamingOffer: .fake(streaming: ["ps2"])
+            streamingOffer: offer
         )
         viewModel.stream()
         #expect(viewModel.activeStream == nil)
         await viewModel.loadStreamingOffer()
         viewModel.stream()
         #expect(viewModel.activeStream?.romId == Self.romId)
+        #expect(offer.isStreamOpen)
+        viewModel.activeStream = nil
+        #expect(!offer.isStreamOpen)
     }
 
     @Test func doesNotStreamAGameWhoseFileIsMissingFromTheServer() async {

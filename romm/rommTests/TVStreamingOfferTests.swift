@@ -28,6 +28,13 @@ struct TVStreamingOfferTests {
         #expect(!offer.belongsInSettings)
     }
 
+    @Test func forgetsTheAnswerOnLogOut() async {
+        let offer = TVStreamingOffer.fake(streaming: ["ps2"])
+        await offer.refresh()
+        offer.reset()
+        #expect(!offer.streams(platformSlug: "ps2"))
+    }
+
     @Test func streamedPlatformsCountAsPlayable() async {
         struct NoCores: PLibretroCoreAvailability {
             func isAvailable(_ core: LibretroCore) -> Bool { false }
