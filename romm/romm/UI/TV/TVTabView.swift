@@ -116,7 +116,8 @@ struct TVTabView: View {
         // UIKit has crashed inside this animation, so a new one waits for it.
         guard tabBarController.transitionCoordinator == nil else { return false }
         let stack = tabBarController.selectedViewController?.firstDescendant(UINavigationController.self)
-        return (stack?.viewControllers.count ?? 0) <= 1
+        // During a pop the stack already counts one screen less.
+        return stack?.transitionCoordinator == nil && (stack?.viewControllers.count ?? 0) <= 1
     }
 }
 

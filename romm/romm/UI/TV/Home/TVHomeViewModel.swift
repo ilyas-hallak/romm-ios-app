@@ -26,6 +26,12 @@ final class TVHomeViewModel {
     private(set) var isLoadingRecentlyAdded = true
     private(set) var isLoadingRecommendations = true
 
+    /// The last answers as they came, because the setting and the downloads that
+    /// shape the shelves can change without a new answer.
+    private var fetchedRecentlyAdded: [Rom] = []
+    private var fetchedRecommendations: [Recommendation] = []
+    private var fetchedCollections: [Collection] = []
+
     private let getRomsWithFiltersUseCase: GetRomsWithFiltersUseCase
     private let getRecommendationsUseCase: GetRecommendationsUseCase
     private let getCollectionsUseCase: GetCollectionsUseCase
@@ -57,6 +63,9 @@ final class TVHomeViewModel {
 
     func load() async {
         loadDownloadedRomIds()
+        showRecentlyAdded()
+        showRecommendations()
+        showCollections()
 
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.fetchRecentlyAdded() }
@@ -81,7 +90,8 @@ final class TVHomeViewModel {
                 orderDir: "desc",
                 filters: RomFilters(missing: false)
             )
-            recentlyAdded = applyPlatformVisibility(to: response.roms)
+            fetchedRecentlyAdded = response.roms
+            showRecentlyAdded()
         } catch {
             // Opening a card cancels the load, the next one finishes it. What is
             // already shown stays either way.
@@ -94,10 +104,8 @@ final class TVHomeViewModel {
         do {
             // Older servers don't expose this endpoint yet (404), so the
             // section simply stays hidden instead of surfacing an error.
-            let fetched = try await getRecommendationsUseCase.execute().filter(\.rom.isPlayable)
-            recommendations = platformVisibilityPreference.showOnlyPlayablePlatforms
-                ? fetched.filter { platformCores.core(forPlatformSlug: $0.rom.platformSlug) != nil }
-                : fetched
+            fetchedRecommendations = try await getRecommendationsUseCase.execute().filter(\.rom.isPlayable)
+            showRecommendations()
         } catch {
             guard !Task.isCancelled else { return }
         }
@@ -107,17 +115,30 @@ final class TVHomeViewModel {
     private func fetchCollections() async {
         // Home stays usable without collections, offline it shows the cached ones
         // and the Library tab is the place that reports the error.
-        let fetched = try? await getCollectionsUseCase.execute()
-        guard fetched != nil || collections.isEmpty else { return }
+        if let fetched = try? await getCollectionsUseCase.execute() {
+            fetchedCollections = fetched
+        } else if fetchedCollections.isEmpty {
+            fetchedCollections = collectionsCache.snapshot()?.collections ?? []
+        }
+        showCollections()
+    }
+
+    private func showRecentlyAdded() {
+        recentlyAdded = fetchedRecentlyAdded.filter(isVisible)
+    }
+
+    private func showRecommendations() {
+        recommendations = fetchedRecommendations.filter { isVisible($0.rom) }
+    }
+
+    private func showCollections() {
         collections = TVCollectionRow.rows(
-            from: fetched ?? collectionsCache.snapshot()?.collections ?? [],
-            downloadedRomIds: downloadedRomIds,
-            resolver: coverURLResolver
+            from: fetchedCollections, downloadedRomIds: downloadedRomIds, resolver: coverURLResolver
         )
     }
 
-    private func applyPlatformVisibility(to roms: [Rom]) -> [Rom] {
-        guard platformVisibilityPreference.showOnlyPlayablePlatforms else { return roms }
-        return roms.filter { platformCores.core(forPlatformSlug: $0.platformSlug) != nil }
+    private func isVisible(_ rom: Rom) -> Bool {
+        !platformVisibilityPreference.showOnlyPlayablePlatforms
+            || platformCores.core(forPlatformSlug: rom.platformSlug) != nil
     }
 }

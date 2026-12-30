@@ -23,6 +23,7 @@ struct TVHomeViewModelTests {
         collections: FakeCollectionsRepository = FakeCollectionsRepository(),
         collectionsCache: InMemoryCollectionsCache = InMemoryCollectionsCache(),
         showOnlyPlayablePlatforms: Bool = false,
+        visibilityPreference: FakeHomePlatformVisibilityPreference? = nil,
         coreAvailable: Bool = true
     ) -> TVHomeViewModel {
         TVHomeViewModel(
@@ -33,7 +34,8 @@ struct TVHomeViewModelTests {
             coverURLResolver: CoverURLResolver(serverURL: nil),
             platformCores: TVPlatformCores(availability: FakeLibretroCoreAvailability(available: coreAvailable)),
             localROMRepository: localROMRepository,
-            platformVisibilityPreference: FakeHomePlatformVisibilityPreference(showOnlyPlayablePlatforms: showOnlyPlayablePlatforms)
+            platformVisibilityPreference: visibilityPreference
+                ?? FakeHomePlatformVisibilityPreference(showOnlyPlayablePlatforms: showOnlyPlayablePlatforms)
         )
     }
 
@@ -86,6 +88,37 @@ struct TVHomeViewModelTests {
         #expect(viewModel.recentlyAdded.map(\.id) == [2])
         #expect(viewModel.recommendations.map(\.id) == [2])
         #expect(viewModel.collections.map(\.name) == ["Couch"])
+    }
+
+    /// The setting and the downloads change on this Apple TV, so they count
+    /// without the server too.
+    @Test func aFailedReloadStillFollowsTheSettingAndTheDownloads() async {
+        let ps2 = Rom(id: 2, name: "Gran Turismo 4", platformId: 2, isPlayable: true, platformSlug: "ps2")
+        let roms = FakeHomeRomsRepository()
+        roms.recentlyAdded = [ps2]
+        roms.recommendations = [Recommendation(rom: ps2, seedRomName: nil)]
+        let collections = FakeCollectionsRepository()
+        collections.collections = [.fixture(id: 1, name: "Couch", romIds: [1])]
+        let local = FakeHomeLocalROMRepository()
+        local.downloadedROMs = [makeDownloadedROM(id: 1)]
+        let visibility = FakeHomePlatformVisibilityPreference(showOnlyPlayablePlatforms: false)
+        let viewModel = makeViewModel(
+            roms: roms, localROMRepository: local, collections: collections, visibilityPreference: visibility
+        )
+        await viewModel.load()
+        #expect(viewModel.recentlyAdded.map(\.id) == [2])
+        #expect(viewModel.collections.map(\.downloadedCount) == [1])
+
+        roms.recentlyAddedErrorToThrow = FakeHomeError()
+        roms.recommendationsErrorToThrow = FakeHomeError()
+        collections.collectionsError = URLError(.notConnectedToInternet)
+        visibility.showOnlyPlayablePlatforms = true
+        local.downloadedROMs = []
+        await viewModel.load()
+
+        #expect(viewModel.recentlyAdded.isEmpty)
+        #expect(viewModel.recommendations.isEmpty)
+        #expect(viewModel.collections.map(\.downloadedCount) == [0])
     }
 
     /// Opening a card early cancels the first load. The next one has to show
