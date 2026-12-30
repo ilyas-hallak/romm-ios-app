@@ -36,7 +36,8 @@ struct TVTabView: View {
                             platformVisibilityPreference: dependencies.platformVisibilityPreference
                         ),
                         continuePlaying: continuePlaying,
-                        dependencies: dependencies
+                        dependencies: dependencies,
+                        isSelectedTab: selection == .home
                     )
                 }
             }
@@ -97,20 +98,22 @@ struct TVTabView: View {
             tabSwitcher.onStep = { delta in
                 // Coming back to a tab with a pushed screen leaves focus on the
                 // hidden tab bar, where Back quits the app. So no tab is left like that.
-                guard !isScreenPushed else { return }
+                guard isAtTabRoot else { return }
                 selection = selection.stepped(by: delta)
             }
         }
     }
 
-    /// Asks UIKit, because the stacks use destination links, which no path binding sees.
-    private var isScreenPushed: Bool {
-        let window = UIApplication.shared.connectedScenes.lazy
-            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+    /// Whether the selected tab shows its first screen with no dialog on top, which
+    /// could push one. Asks UIKit, because no path binding sees destination links.
+    private var isAtTabRoot: Bool {
+        let root = UIApplication.shared.connectedScenes.lazy
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
             .first
-        let tabBarController = window?.rootViewController?.firstDescendant(UITabBarController.self)
+        guard root?.presentedViewController == nil else { return false }
+        let tabBarController = root?.firstDescendant(UITabBarController.self)
         let stack = tabBarController?.selectedViewController?.firstDescendant(UINavigationController.self)
-        return (stack?.viewControllers.count ?? 0) > 1
+        return (stack?.viewControllers.count ?? 0) <= 1
     }
 }
 

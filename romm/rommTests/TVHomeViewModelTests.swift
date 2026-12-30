@@ -68,6 +68,42 @@ struct TVHomeViewModelTests {
         #expect(viewModel.recommendations.map(\.id) == [2])
     }
 
+    @Test func aFailedReloadKeepsWhatIsOnScreen() async {
+        let rom = Rom(id: 2, name: "Secret of Mana", platformId: 1, isPlayable: true, platformSlug: "gb")
+        let roms = FakeHomeRomsRepository()
+        roms.recentlyAdded = [rom]
+        roms.recommendations = [Recommendation(rom: rom, seedRomName: nil)]
+        let collections = FakeCollectionsRepository()
+        collections.collections = [.fixture(id: 1, name: "Couch", romIds: [1])]
+        let viewModel = makeViewModel(roms: roms, collections: collections)
+        await viewModel.load()
+
+        roms.recentlyAddedErrorToThrow = FakeHomeError()
+        roms.recommendationsErrorToThrow = FakeHomeError()
+        collections.collectionsError = URLError(.notConnectedToInternet)
+        await viewModel.load()
+
+        #expect(viewModel.recentlyAdded.map(\.id) == [2])
+        #expect(viewModel.recommendations.map(\.id) == [2])
+        #expect(viewModel.collections.map(\.name) == ["Couch"])
+    }
+
+    /// Opening a card early cancels the first load. The next one has to show
+    /// skeletons again, not a missing shelf.
+    @Test func aCancelledFirstLoadStaysLoading() async {
+        let roms = FakeHomeRomsRepository()
+        roms.recentlyAddedErrorToThrow = FakeHomeError()
+        roms.recommendationsErrorToThrow = FakeHomeError()
+        let viewModel = makeViewModel(roms: roms)
+
+        let load = Task { await viewModel.load() }
+        load.cancel()
+        await load.value
+
+        #expect(viewModel.isLoadingRecentlyAdded)
+        #expect(viewModel.isLoadingRecommendations)
+    }
+
     @Test func loadFillsTheCollectionsShelfWithOwnNonEmptyCollections() async {
         let collections = FakeCollectionsRepository()
         collections.collections = [
@@ -215,6 +251,7 @@ private func makeDownloadedROM(id: Int) -> DownloadedROM {
 private final class FakeHomeRomsRepository: PRomsRepository, @unchecked Sendable {
     var recentlyAdded: [Rom] = []
     var recommendations: [Recommendation] = []
+    var recentlyAddedErrorToThrow: Error?
     var recommendationsErrorToThrow: Error?
     var onFetch: @Sendable () async -> Void = {}
     private(set) var missingFilterRequests: [Bool?] = []
@@ -232,6 +269,9 @@ private final class FakeHomeRomsRepository: PRomsRepository, @unchecked Sendable
     ) async throws -> PaginatedRomsResponse {
         missingFilterRequests.append(filters.missing)
         await onFetch()
+        if let recentlyAddedErrorToThrow {
+            throw recentlyAddedErrorToThrow
+        }
         return PaginatedRomsResponse(roms: recentlyAdded, total: recentlyAdded.count, limit: limit, offset: offset)
     }
 

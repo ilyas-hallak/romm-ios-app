@@ -13,17 +13,18 @@ struct TVHomeView: View {
     @State private var viewModel: TVHomeViewModel
     let continuePlaying: TVContinuePlayingController
     let dependencies: TVDependencies
+    let isSelectedTab: Bool
     @FocusState private var isContinueFocused: Bool
-    @State private var hasSetInitialFocus = false
 
     /// Wide enough for a 2:3 cover to read clearly at focus distance, narrower
     /// than the platform grid's cards so several fit on one shelf.
     private let shelfCardWidth: CGFloat = 300
 
-    init(viewModel: TVHomeViewModel, continuePlaying: TVContinuePlayingController, dependencies: TVDependencies) {
+    init(viewModel: TVHomeViewModel, continuePlaying: TVContinuePlayingController, dependencies: TVDependencies, isSelectedTab: Bool) {
         _viewModel = State(wrappedValue: viewModel)
         self.continuePlaying = continuePlaying
         self.dependencies = dependencies
+        self.isSelectedTab = isSelectedTab
     }
 
     var body: some View {
@@ -68,9 +69,12 @@ struct TVHomeView: View {
             // A game started from a detail screen or another tab moves to
             // the front.
             continuePlaying.reload()
-            // Only on launch: after Back, focus belongs to the card that was opened.
-            guard !hasSetInitialFocus else { return }
-            hasSetInitialFocus = true
+        }
+        // Not in `onAppear`, that also runs after Back, where focus belongs to
+        // the card that was opened.
+        .onChange(of: isSelectedTab, initial: true) {
+            guard isSelectedTab else { return }
+            continuePlaying.reload()
             isContinueFocused = continuePlaying.entries.first != nil
         }
     }

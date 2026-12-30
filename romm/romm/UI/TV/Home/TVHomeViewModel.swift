@@ -83,7 +83,9 @@ final class TVHomeViewModel {
             )
             recentlyAdded = applyPlatformVisibility(to: response.roms)
         } catch {
-            recentlyAdded = []
+            // Opening a card cancels the load, the next one finishes it. What is
+            // already shown stays either way.
+            guard !Task.isCancelled else { return }
         }
         isLoadingRecentlyAdded = false
     }
@@ -97,7 +99,7 @@ final class TVHomeViewModel {
                 ? fetched.filter { platformCores.core(forPlatformSlug: $0.rom.platformSlug) != nil }
                 : fetched
         } catch {
-            recommendations = []
+            guard !Task.isCancelled else { return }
         }
         isLoadingRecommendations = false
     }
@@ -106,6 +108,7 @@ final class TVHomeViewModel {
         // Home stays usable without collections, offline it shows the cached ones
         // and the Library tab is the place that reports the error.
         let fetched = try? await getCollectionsUseCase.execute()
+        guard fetched != nil || collections.isEmpty else { return }
         collections = TVCollectionRow.rows(
             from: fetched ?? collectionsCache.snapshot()?.collections ?? [],
             downloadedRomIds: downloadedRomIds,
