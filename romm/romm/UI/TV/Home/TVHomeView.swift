@@ -14,6 +14,7 @@ struct TVHomeView: View {
     let continuePlaying: TVContinuePlayingController
     let dependencies: TVDependencies
     @FocusState private var isContinueFocused: Bool
+    @State private var hasSetInitialFocus = false
 
     /// Wide enough for a 2:3 cover to read clearly at focus distance, narrower
     /// than the platform grid's cards so several fit on one shelf.
@@ -65,9 +66,11 @@ struct TVHomeView: View {
         .task { await viewModel.load() }
         .onAppear {
             // A game started from a detail screen or another tab moves to
-            // the front, so reload before deciding whether the hero's
-            // Continue button gets focus.
+            // the front.
             continuePlaying.reload()
+            // Only on launch: after Back, focus belongs to the card that was opened.
+            guard !hasSetInitialFocus else { return }
+            hasSetInitialFocus = true
             isContinueFocused = continuePlaying.entries.first != nil
         }
     }

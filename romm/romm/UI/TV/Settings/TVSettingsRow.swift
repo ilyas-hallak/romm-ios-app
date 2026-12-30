@@ -180,6 +180,8 @@ struct TVSettingsLinkRow<Destination: View>: View {
     var body: some View {
         NavigationLink {
             destination
+                // With focus up in the tab bar, Back quits the app instead of popping the page.
+                .toolbar(.hidden, for: .tabBar)
         } label: {
             TVSettingsRowLabel(title: title, value: value, accessory: .chevron)
         }

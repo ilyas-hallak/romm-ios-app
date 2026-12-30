@@ -94,7 +94,29 @@ struct TVTabView: View {
         }
         .background(RommColors.background)
         .onAppear {
-            tabSwitcher.onStep = { delta in selection = selection.stepped(by: delta) }
+            tabSwitcher.onStep = { delta in
+                // Coming back to a tab with a pushed screen leaves focus on the
+                // hidden tab bar, where Back quits the app. So no tab is left like that.
+                guard !isScreenPushed else { return }
+                selection = selection.stepped(by: delta)
+            }
         }
+    }
+
+    /// Asks UIKit, because the stacks use destination links, which no path binding sees.
+    private var isScreenPushed: Bool {
+        let window = UIApplication.shared.connectedScenes.lazy
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first
+        let tabBarController = window?.rootViewController?.firstDescendant(UITabBarController.self)
+        let stack = tabBarController?.selectedViewController?.firstDescendant(UINavigationController.self)
+        return (stack?.viewControllers.count ?? 0) > 1
+    }
+}
+
+private extension UIViewController {
+    /// This controller or the first one below it of the given type.
+    func firstDescendant<T: UIViewController>(_ type: T.Type) -> T? {
+        (self as? T) ?? children.lazy.compactMap { $0.firstDescendant(type) }.first
     }
 }

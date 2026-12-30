@@ -36,6 +36,8 @@ struct TVRomDetailView: View {
             }
             .scrollClipDisabled()
         }
+        // With focus up in the tab bar, Back quits the app instead of popping this screen.
+        .toolbar(.hidden, for: .tabBar)
         .task { await viewModel.load() }
         .task(id: viewModel.selectedRom.id) { await viewModel.loadGameData() }
         .task { await viewModel.collectionMembership.load() }

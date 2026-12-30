@@ -21,6 +21,8 @@ final class TVHomeViewModel {
     /// ROM ids already on this Apple TV, so shelves can show the "On this Apple TV" badge.
     private(set) var downloadedRomIds: Set<Int> = []
 
+    /// Only true until the first load is done. Home loads again after Back, where
+    /// skeletons would drop the focused card.
     private(set) var isLoadingRecentlyAdded = true
     private(set) var isLoadingRecommendations = true
 
@@ -54,9 +56,6 @@ final class TVHomeViewModel {
     }
 
     func load() async {
-        isLoadingRecentlyAdded = true
-        isLoadingRecommendations = true
-
         loadDownloadedRomIds()
 
         await withTaskGroup(of: Void.self) { group in

@@ -61,6 +61,8 @@ struct TVLibraryGridView: View {
             .padding(.vertical, RommSpacing.screenMarginVertical)
         }
         .background(TVFocusedCoverBackdrop(coverURL: backgroundCoverURL, dimOpacity: 0.9))
+        // With focus up in the tab bar, Back quits the app instead of popping this screen.
+        .toolbar(.hidden, for: .tabBar)
         .task { await viewModel.load() }
     }
 
@@ -140,6 +142,8 @@ struct TVLibraryGridView: View {
         .frame(height: 220, alignment: .bottomLeading)
         .background(RommColors.accent)
         .clipShape(RoundedRectangle(cornerRadius: RommRadii.card, style: .continuous))
+        // Lets Up reach Sort and Filter from every column, not only the ones below them.
+        .focusSection()
     }
 
     private var countLine: String {

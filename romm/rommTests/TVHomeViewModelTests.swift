@@ -48,6 +48,26 @@ struct TVHomeViewModelTests {
         #expect(viewModel.isLoadingRecentlyAdded == false)
     }
 
+    /// Home loads again after Back from a detail screen. Swapping the shelves for
+    /// skeletons then would drop the focused card.
+    @Test func loadingAgainKeepsTheFilledShelvesOnScreen() async {
+        let rom = Rom(id: 2, name: "Secret of Mana", platformId: 1, isPlayable: true, platformSlug: "gb")
+        let roms = FakeHomeRomsRepository()
+        roms.recentlyAdded = [rom]
+        roms.recommendations = [Recommendation(rom: rom, seedRomName: nil)]
+        let viewModel = makeViewModel(roms: roms)
+        await viewModel.load()
+
+        var showedSkeletons: Bool?
+        roms.onFetch = { @MainActor in
+            showedSkeletons = viewModel.isLoadingRecentlyAdded || viewModel.isLoadingRecommendations
+        }
+        await viewModel.load()
+
+        #expect(showedSkeletons == false)
+        #expect(viewModel.recommendations.map(\.id) == [2])
+    }
+
     @Test func loadFillsTheCollectionsShelfWithOwnNonEmptyCollections() async {
         let collections = FakeCollectionsRepository()
         collections.collections = [
@@ -196,6 +216,7 @@ private final class FakeHomeRomsRepository: PRomsRepository, @unchecked Sendable
     var recentlyAdded: [Rom] = []
     var recommendations: [Recommendation] = []
     var recommendationsErrorToThrow: Error?
+    var onFetch: @Sendable () async -> Void = {}
     private(set) var missingFilterRequests: [Bool?] = []
 
     func getRomsWithFilters(
@@ -210,6 +231,7 @@ private final class FakeHomeRomsRepository: PRomsRepository, @unchecked Sendable
         filters: RomFilters
     ) async throws -> PaginatedRomsResponse {
         missingFilterRequests.append(filters.missing)
+        await onFetch()
         return PaginatedRomsResponse(roms: recentlyAdded, total: recentlyAdded.count, limit: limit, offset: offset)
     }
 
