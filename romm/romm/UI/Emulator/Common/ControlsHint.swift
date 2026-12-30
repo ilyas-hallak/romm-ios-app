@@ -73,9 +73,8 @@ extension ControlsHint {
     ) {
         let pad = controller.extendedGamepad
         let elements: [Button: GCControllerElement?] = [
+            // The symbols of the shoulder buttons only repeat the label.
             .select: pad?.buttonOptions,
-            .l1: pad?.leftShoulder, .r1: pad?.rightShoulder,
-            .l2: pad?.leftTrigger, .r2: pad?.rightTrigger,
             .l3: pad?.leftThumbstickButton, .r3: pad?.rightThumbstickButton,
         ]
         self.init(
