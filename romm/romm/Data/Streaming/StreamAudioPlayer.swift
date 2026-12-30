@@ -45,7 +45,13 @@ nonisolated final class StreamAudioPlayer: @unchecked Sendable {
             // A call can hold the output, `play` tries again.
             return
         }
-        node.play()
+        playNode()
+    }
+
+    /// Playing on a stopped engine would crash, and the system can stop it at
+    /// any time, so this asks right before.
+    private func playNode() {
+        if engine.isRunning { node.play() }
     }
 
     /// For good. Leaves the audio session active, because a reconnect may use
@@ -59,11 +65,10 @@ nonisolated final class StreamAudioPlayer: @unchecked Sendable {
     func play(_ packet: Data) {
         // The system stops the engine when the output changes, for example to AirPods.
         if !engine.isRunning, lastStart.map({ .now - $0 >= Self.restartInterval }) ?? true { start() }
-        // Playing on a stopped engine would crash.
         guard !isStopped, engine.isRunning, let buffer = decode(packet) else { return }
         if queuedSeconds >= Self.maximumQueuedSeconds {
             dropQueue()
-            node.play()
+            playNode()
         }
         let frames = Int(buffer.frameLength)
         let generation = queue.withLock {

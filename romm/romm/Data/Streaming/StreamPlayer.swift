@@ -20,6 +20,8 @@ nonisolated final class StreamPlayer: PStreamPlayer, @unchecked Sendable {
         var statistics = StreamStatistics()
     }
 
+    private static let keyFrameReminder = Duration.seconds(2)
+
     private let connection: SelkiesConnection
     private let decoder: StreamVideoDecoder
     private let audio: StreamAudioPlayer?
@@ -141,12 +143,15 @@ nonisolated final class StreamPlayer: PStreamPlayer, @unchecked Sendable {
 
     /// Counted in ticks, so time in the background does not end the stream.
     private func checkForPicture() {
-        let isOverdue = lock.withLock {
-            guard let wait = waitForPicture else { return false }
-            waitForPicture = wait + SelkiesConnection.tickInterval
-            return wait >= pictureTimeout
-        }
-        if isOverdue { connection.close(.noPicture) }
+        guard let wait = lock.withLock({
+            waitForPicture = waitForPicture.map { $0 + SelkiesConnection.tickInterval }
+            return waitForPicture
+        }) else { return }
+        if wait > pictureTimeout { return connection.close(.noPicture) }
+        // The server may have ignored the first request, and on a still picture
+        // no frame comes that would ask again.
+        let reminders = (wait - SelkiesConnection.tickInterval) / Self.keyFrameReminder
+        if Int(wait / Self.keyFrameReminder) > Int(reminders) { connection.requestKeyFrame() }
     }
 
     /// Call once a second, every call starts a new window.
