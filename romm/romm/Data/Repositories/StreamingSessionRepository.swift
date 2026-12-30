@@ -36,6 +36,8 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
                 ))
             }
             return StreamingAvailability(platforms: Dictionary(platforms) { first, _ in first })
+        } catch APIClientError.invalidResponse(404, let body) where Self.detail(String.self, in: body) == nil {
+            throw StreamingError.unreachable
         } catch APIClientError.invalidResponse(403, _), APIClientError.invalidResponse(404, _) {
             return .unavailable
         }
@@ -59,7 +61,9 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
     func status(of session: StreamingSession) async throws -> StreamingSessionStatus {
         // Decoded here, because the API client logs an answer it cannot read
         // and this one holds the token.
-        let data = try await apiClient.get(Self.path(session, "/status", query: ["claimed_at": session.claimedAt]))
+        let data = try await Self.withoutForeign404 {
+            try await apiClient.get(Self.path(session, "/status", query: ["claimed_at": session.claimedAt]))
+        }
         let status = try JSONDecoder().decode(StreamingStatusSchema.self, from: data)
         guard status.status == "active" else { return .ended(reason: status.termination?.reason) }
         guard let host = status.host else { return .launching(isUnpacking: status.extraction_phase != nil) }
@@ -81,7 +85,7 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
         var query = Self.claimQuery(session)
         query["save"] = saving ? "true" : "false"
         do {
-            _ = try await apiClient.delete(Self.path(session, "", query: query))
+            _ = try await Self.withoutForeign404 { try await apiClient.delete(Self.path(session, "", query: query)) }
         } catch APIClientError.invalidResponse(404, _) {
             // Nothing left to release.
         }
@@ -134,46 +138,77 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
 
     // MARK: - Declined starts
 
-    private static func claimError(code: Int, body: String) -> StreamingError {
+    private static func claimError(code: Int, body: String) -> Error {
+        let isFromRomM = detail(String.self, in: body) != nil
         switch code {
-        case 403: return .notAllowed
-        case 404: return .notStreamable
+        case 403: return StreamingError.notAllowed
+        case 404: return isFromRomM ? StreamingError.notStreamable : StreamingError.unreachable
         case 428:
             let summary = detail(StreamingMemoryCardSchema.self, in: body)?.summary
-            return .memoryCardFound(summary.map {
+            return StreamingError.memoryCardFound(summary.map {
                 FoundMemoryCard(fileCount: $0.file_count, totalBytes: $0.total_bytes, gameCodes: $0.game_codes)
             })
-        // A proxy gave up waiting, the server may still go on.
-        case 504: return .unreachable
-        default: return .launchFailed
+        // RomM explains its own errors, and frees the container before it does.
+        case _ where isFromRomM: return StreamingError.launchFailed
+        // A proxy in between, or a crash, a session may have been reserved all the same.
+        case 408, 500...: return StreamingError.unreachable
+        // Turned away before RomM saw it, which says nothing about an earlier try.
+        default: return APIClientError.invalidResponse(code, body)
+        }
+    }
+
+    /// A proxy answers 404 while RomM restarts. Only RomM's own says that
+    /// something is gone.
+    private static func withoutForeign404(_ request: () async throws -> Data) async throws -> Data {
+        do {
+            return try await request()
+        } catch APIClientError.invalidResponse(404, let body) where detail(String.self, in: body) == nil {
+            throw StreamingError.unreachable
         }
     }
 
     private func busyError(from body: String) async -> StreamingError {
         guard let busy = Self.detail(StreamingBusySchema.self, in: body) else { return .busy }
         if busy.draining == true { return .savingPreviousGame }
-        guard let claimedAt = busy.claimed_at, let session = await ownSession(claimedAt: claimedAt) else { return .busy }
-        return .alreadyPlaying(RunningStream(session: session, romName: busy.rom_name))
+        // Also the answer while an earlier try of the same player still reserves.
+        guard let claimedAt = busy.claimed_at else { return .holderUnknown }
+        do {
+            guard let session = try await ownSession(claimedAt: claimedAt) else { return .busy }
+            return .alreadyPlaying(RunningStream(session: session, romName: busy.rom_name))
+        } catch {
+            return .holderUnknown
+        }
     }
 
     /// The server does not say who holds the container, but it only reports a
     /// session as active to its owner. One container serves several platforms,
     /// so the running game can belong to any of them.
-    private func ownSession(claimedAt: String) async -> StreamingSession? {
-        for platform in (try? await availability())?.platformSlugs ?? [] {
+    private func ownSession(claimedAt: String) async throws -> StreamingSession? {
+        var failure: Error?
+        for platform in try await availability().platformSlugs {
             let session = StreamingSession(platform: platform, container: nil, claimedAt: claimedAt)
-            if await isActive(session) { return session }
+            do {
+                if try await isActive(session) { return session }
+            } catch APIClientError.networkError(let error) {
+                // Each of the others could take just as long to fail.
+                throw APIClientError.networkError(error)
+            } catch {
+                failure = error
+            }
         }
+        if let failure { throw failure }
         return nil
     }
 
-    private func isActive(_ session: StreamingSession) async -> Bool {
+    private func isActive(_ session: StreamingSession) async throws -> Bool {
         do {
             if case .ended = try await status(of: session) { return false }
             return true
-        } catch {
+        } catch StreamingError.invalidRoomAddress {
             // Only an active session has an address.
-            return error as? StreamingError == .invalidRoomAddress
+            return true
+        } catch APIClientError.invalidResponse(404, _) {
+            return false
         }
     }
 

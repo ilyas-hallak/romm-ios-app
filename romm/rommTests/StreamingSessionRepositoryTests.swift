@@ -71,7 +71,7 @@ struct StreamingSessionRepositoryTests {
     @Test(arguments: [
         (403, #"{"detail":"Insufficient permissions"}"#, StreamingError.notAllowed),
         (404, #"{"detail":"No streaming container"}"#, .notStreamable),
-        (409, #"{"detail":{"message":"In use","draining":false,"rom_name":null,"claimed_at":null}}"#, .busy),
+        (409, #"{"detail":{"message":"In use","draining":false,"rom_name":null,"claimed_at":null}}"#, .holderUnknown),
         (409, "not json", .busy),
         (409, #"{"detail":{"message":"Shutting down","draining":true}}"#, .savingPreviousGame),
         (428, #"{"detail":{"code":"memory_card_import_required","outcome":"unreadable","summary":null}}"#, .memoryCardFound(nil)),
@@ -80,11 +80,25 @@ struct StreamingSessionRepositoryTests {
         "summary":{"file_count":2,"total_bytes":1024,"game_codes":["ABCD"]}}}
         """, .memoryCardFound(FoundMemoryCard(fileCount: 2, totalBytes: 1024, gameCodes: ["ABCD"]))),
         (502, #"{"detail":"Could not prepare the memory card"}"#, .launchFailed),
+        (404, "404 page not found", .unreachable),
+        (502, "<html>Bad Gateway</html>", .unreachable),
         (504, "", .unreachable),
+        (500, "Internal Server Error", .unreachable),
+        (400, #"{"detail":"Not a disc of this rom"}"#, .launchFailed),
     ])
     func tellsWhyTheServerDeclined(statusCode: Int, body: String, expected: StreamingError) async {
         let (repository, _) = makeRepository(statusCode, body)
         await #expect(throws: expected) { try await repository.claim(romId: 7, memoryCard: nil) }
+    }
+
+    /// An earlier try can still have reserved, so this must not read like RomM's own refusal.
+    @Test func aProxyTurningTheRequestAwayIsNoFailedLaunch() async {
+        let (repository, _) = makeRepository(429, "")
+        await #expect {
+            try await repository.claim(romId: 7, memoryCard: nil)
+        } throws: { error in
+            if case APIClientError.invalidResponse(429, _) = error { true } else { false }
+        }
     }
 
     /// The container serves several platforms, so the running game can be on another one.
@@ -181,8 +195,16 @@ struct StreamingSessionRepositoryTests {
     }
 
     @Test func aSessionThatIsGoneCountsAsReleased() async throws {
-        let (repository, _) = makeRepository(404, "")
+        let (repository, _) = makeRepository(404, #"{"detail":"No container"}"#)
         try await repository.release(Self.session, saving: true)
+    }
+
+    /// Like a proxy's while RomM restarts.
+    @Test func a404OfAProxySaysNothingAboutTheSession() async {
+        let (repository, _) = makeRepository(404, "404 page not found")
+        await #expect(throws: StreamingError.unreachable) { try await repository.release(Self.session, saving: true) }
+        await #expect(throws: StreamingError.unreachable) { _ = try await repository.status(of: Self.session) }
+        await #expect(throws: StreamingError.unreachable) { _ = try await repository.availability() }
     }
 
     @Test func aFailedReleaseIsReported() async {
