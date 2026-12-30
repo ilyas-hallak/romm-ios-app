@@ -12,6 +12,7 @@ struct TVControllerSettingsView: View {
     let rumblePreference: PRumblePreference
     let speedHotkeysPreference: PSpeedHotkeysPreference
     let selectButtonPreference: PSelectButtonPreference
+    let controlsHintPreference: PControlsHintPreference
     @State private var controllerProfile: ControllerProfile
     @State private var swapFaceButtons: Bool
     @State private var analogSticksEnabled: Bool
@@ -19,6 +20,7 @@ struct TVControllerSettingsView: View {
     @State private var rumbleIntensity: RumbleIntensity
     @State private var speedHotkeys: SpeedHotkeys
     @State private var chosenSelect: SelectButton?
+    @State private var showsControlsHint: Bool
     @State private var pad = ConnectedPad.notConnected
     @State private var offersSelectButton = false
 
@@ -27,13 +29,15 @@ struct TVControllerSettingsView: View {
         analogSticksPreference: PAnalogSticksPreference,
         rumblePreference: PRumblePreference,
         speedHotkeysPreference: PSpeedHotkeysPreference,
-        selectButtonPreference: PSelectButtonPreference
+        selectButtonPreference: PSelectButtonPreference,
+        controlsHintPreference: PControlsHintPreference
     ) {
         self.controllerProfilePreference = controllerProfilePreference
         self.analogSticksPreference = analogSticksPreference
         self.rumblePreference = rumblePreference
         self.speedHotkeysPreference = speedHotkeysPreference
         self.selectButtonPreference = selectButtonPreference
+        self.controlsHintPreference = controlsHintPreference
         self._controllerProfile = State(initialValue: controllerProfilePreference.profile)
         self._swapFaceButtons = State(initialValue: controllerProfilePreference.isSwapped)
         self._analogSticksEnabled = State(initialValue: analogSticksPreference.isEnabled)
@@ -41,6 +45,7 @@ struct TVControllerSettingsView: View {
         self._rumbleIntensity = State(initialValue: rumblePreference.intensity)
         self._speedHotkeys = State(initialValue: speedHotkeysPreference.current)
         self._chosenSelect = State(initialValue: selectButtonPreference.chosen)
+        self._showsControlsHint = State(initialValue: controlsHintPreference.isEnabled)
     }
 
     /// What the hotkey labels below follow: the profile's own layout, or the
@@ -125,6 +130,10 @@ struct TVControllerSettingsView: View {
                 .onChange(of: speedHotkeys) { _, newValue in
                     speedHotkeysPreference.current = newValue
                 }
+                TVSettingsToggleRow(title: "Show Controls at Game Start", isOn: $showsControlsHint)
+                    .onChange(of: showsControlsHint) { _, newValue in
+                        controlsHintPreference.isEnabled = newValue
+                    }
                 // Without the Pause/Back row, that is a system press, not a setting.
                 ForEach(TVHotkeyReference.rows(for: layout, speedHotkeys: usedSpeedHotkeys, selectLabel: selectLabel).dropLast()) { row in
                     TVSettingsInfoRow(title: row.combo, value: row.title)
@@ -158,7 +167,7 @@ struct TVControllerSettingsView: View {
         .resolved(chosen: chosenSelect, hasTouchpad: pad.hasTouchpad)
     }
 
-    private var selectLabel: String { selectButton.hotkeyLabel(hasTouchpad: pad.hasTouchpad) }
+    private var selectLabel: String { selectButton.label(hasTouchpad: pad.hasTouchpad) }
 
     /// The page stays alive behind another tab, where the in-game menu can change all of these.
     private func readPreferences() {
@@ -167,6 +176,7 @@ struct TVControllerSettingsView: View {
         analogSticksEnabled = analogSticksPreference.isEnabled
         speedHotkeys = speedHotkeysPreference.current
         chosenSelect = selectButtonPreference.chosen
+        showsControlsHint = controlsHintPreference.isEnabled
     }
 
     /// The first pad in the list is player one, as in a game.

@@ -34,7 +34,7 @@ enum TVHotkeyAction: CaseIterable {
         case (.rewind, .thumbsticks): return "\(layout.l3Label) (hold)"
         case (.fastForward, .thumbsticks): return "\(layout.r3Label) (hold)"
         default:
-            let combo = "\(selectLabel)+\(buttonLabel(for: layout))"
+            let combo = "\(selectLabel.uppercased())+\(buttonLabel(for: layout))"
             return isHeld ? "\(combo) (hold)" : combo
         }
     }

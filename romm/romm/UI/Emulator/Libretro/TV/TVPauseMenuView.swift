@@ -30,6 +30,7 @@ struct TVPauseMenuView: View {
     let analogSticksPreference: PAnalogSticksPreference?
     let speedHotkeysPreference: PSpeedHotkeysPreference?
     let selectButtonPreference: PSelectButtonPreference?
+    let controlsHintPreference: PControlsHintPreference?
     /// `nil` when the game has no manual.
     let makeManualReader: (() -> TVManualReaderModel?)?
     let onResume: () -> Void
@@ -54,9 +55,11 @@ struct TVPauseMenuView: View {
     @State private var analogSticksEnabled = false
     @State private var speedHotkeys = SpeedHotkeys.selectTriggers
     @State private var chosenSelect: SelectButton?
+    @State private var showsControlsHint = true
     @State private var hasPad = false
     /// The tiles alone, `tileGridWidth` spans the whole card.
     @State private var gridWidth: CGFloat?
+    @State private var settingsHeight: CGFloat?
     @State private var tileGridWidth: CGFloat?
     @State private var isFastForwarding = false
     @State private var showPALFrameRateHint = false
@@ -81,6 +84,7 @@ struct TVPauseMenuView: View {
         analogSticksPreference: PAnalogSticksPreference? = nil,
         speedHotkeysPreference: PSpeedHotkeysPreference? = nil,
         selectButtonPreference: PSelectButtonPreference? = nil,
+        controlsHintPreference: PControlsHintPreference? = nil,
         makeManualReader: (() -> TVManualReaderModel?)? = nil,
         onResume: @escaping () -> Void,
         onDiscChanged: @escaping (Int) -> Void,
@@ -98,6 +102,7 @@ struct TVPauseMenuView: View {
         self.analogSticksPreference = analogSticksPreference
         self.speedHotkeysPreference = speedHotkeysPreference
         self.selectButtonPreference = selectButtonPreference
+        self.controlsHintPreference = controlsHintPreference
         self.makeManualReader = makeManualReader
         self.onResume = onResume
         self.onDiscChanged = onDiscChanged
@@ -126,6 +131,7 @@ struct TVPauseMenuView: View {
             analogSticksEnabled = analogSticksPreference?.isEnabled ?? false
             speedHotkeys = speedHotkeysPreference?.current ?? .selectTriggers
             chosenSelect = selectButtonPreference?.chosen
+            showsControlsHint = controlsHintPreference?.isEnabled ?? true
             hasPad = GCController.controllers().contains { $0.extendedGamepad != nil }
             isFastForwarding = session?.isFastForwarding ?? false
             showPALFrameRateHint = session?.shouldShowPALFrameRateHint ?? false
@@ -336,7 +342,7 @@ struct TVPauseMenuView: View {
         .resolved(chosen: chosenSelect, hasTouchpad: pad.hasTouchpad)
     }
 
-    private var selectLabel: String { selectButton.hotkeyLabel(hasTouchpad: pad.hasTouchpad) }
+    private var selectLabel: String { selectButton.label(hasTouchpad: pad.hasTouchpad) }
 
     private var hasState: Bool { session?.hasState(slot: selectedSlot) == true }
     private var canUndoSave: Bool { session?.hasUndoSave(slot: selectedSlot) == true }
@@ -583,46 +589,61 @@ struct TVPauseMenuView: View {
         VStack(spacing: RommSpacing.cardSpacing) {
             Text("Settings")
                 .font(RommTypography.heading)
-            VStack(spacing: 18) {
-                if controllerProfilePreference != nil {
-                    settingsValueRow(
-                        "Controller",
-                        value: controllerProfile == .automatic ? "Automatic (\(controllerLayout.title))" : controllerProfile.title,
-                        item: .controllerProfile
-                    ) { stepControllerProfile(by: $0) }
-                    settingsValueRow("Swap A/B and X/Y", value: swapFaceButtons ? "On" : "Off", item: .swapFaceButtons) { _ in
-                        toggleSwapFaceButtons()
-                    }
+            // All rows together are taller than the screen. The height keeps the
+            // card as small as its rows otherwise.
+            ScrollView {
+                settingsRows
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { settingsHeight = $0 }
+            }
+            .frame(maxHeight: settingsHeight)
+            settingsCloseButton
+        }
+    }
+
+    private var settingsRows: some View {
+        VStack(spacing: 18) {
+            if controllerProfilePreference != nil {
+                settingsValueRow(
+                    "Controller",
+                    value: controllerProfile == .automatic ? "Automatic (\(controllerLayout.title))" : controllerProfile.title,
+                    item: .controllerProfile
+                ) { stepControllerProfile(by: $0) }
+                settingsValueRow("Swap A/B and X/Y", value: swapFaceButtons ? "On" : "Off", item: .swapFaceButtons) { _ in
+                    toggleSwapFaceButtons()
                 }
-                if offersSelectButton {
-                    settingsValueRow("Select Button", value: touchpadSelectButton.title, item: .selectButton) { _ in
-                        toggleSelectButton()
-                    }
+            }
+            if offersSelectButton {
+                settingsValueRow("Select Button", value: touchpadSelectButton.title, item: .selectButton) { _ in
+                    toggleSelectButton()
                 }
-                if offersSpeedHotkeys {
-                    settingsValueRow("Rewind & Fast Forward", value: speedHotkeys.title(for: controllerLayout), item: .speedHotkeys) { _ in
-                        toggleSpeedHotkeys()
-                    }
+            }
+            if offersSpeedHotkeys {
+                settingsValueRow("Rewind & Fast Forward", value: speedHotkeys.title(for: controllerLayout), item: .speedHotkeys) { _ in
+                    toggleSpeedHotkeys()
                 }
-                if offersPS1Resolution {
-                    settingsValueRow("Resolution", value: ps1EnhancedResolution ? "2x" : "1x", item: .ps1Resolution) { _ in
-                        togglePS1Resolution()
-                    }
+            }
+            if offersPS1Resolution {
+                settingsValueRow("Resolution", value: ps1EnhancedResolution ? "2x" : "1x", item: .ps1Resolution) { _ in
+                    togglePS1Resolution()
                 }
-                if offersPicture {
-                    settingsValueRow("Picture", value: pictureMode == .sharp ? "Sharp" : "Classic", item: .picture) { _ in
-                        togglePictureMode()
-                    }
+            }
+            if offersPicture {
+                settingsValueRow("Picture", value: pictureMode == .sharp ? "Sharp" : "Classic", item: .picture) { _ in
+                    togglePictureMode()
                 }
-                if offersAnalogSticks {
-                    settingsValueRow("DualShock", value: analogSticksEnabled ? "On" : "Off", item: .dualShockAnalog) { _ in
-                        toggleAnalogSticks()
-                    }
+            }
+            if offersAnalogSticks {
+                settingsValueRow("DualShock", value: analogSticksEnabled ? "On" : "Off", item: .dualShockAnalog) { _ in
+                    toggleAnalogSticks()
                 }
-                if showPALFrameRateHint {
-                    palFrameRateHintRow
+            }
+            if controlsHintPreference != nil {
+                settingsValueRow("Show Controls at Start", value: showsControlsHint ? "On" : "Off", item: .controlsHint) { _ in
+                    toggleControlsHint()
                 }
-                settingsCloseButton
+            }
+            if showPALFrameRateHint {
+                palFrameRateHintRow
             }
         }
     }
@@ -745,6 +766,7 @@ struct TVPauseMenuView: View {
         case .ps1Resolution: offersPS1Resolution
         case .picture: offersPicture
         case .dualShockAnalog: offersAnalogSticks
+        case .controlsHint: controlsHintPreference != nil
         case .palFrameRateHint: showPALFrameRateHint
         case .close: true
         }
@@ -770,6 +792,11 @@ struct TVPauseMenuView: View {
         chosenSelect = touchpadSelectButton == .standard ? .touchpad : .standard
         selectButtonPreference?.chosen = chosenSelect
         session?.reloadControllerPreferences()
+    }
+
+    private func toggleControlsHint() {
+        showsControlsHint.toggle()
+        controlsHintPreference?.isEnabled = showsControlsHint
     }
 
     private func toggleSpeedHotkeys() {
@@ -1007,6 +1034,10 @@ struct TVPauseMenuView: View {
             toggleSelectButton()
             return
         }
+        if current == .controlsHint, command == .left || command == .right {
+            toggleControlsHint()
+            return
+        }
         if current == .speedHotkeys, command == .left || command == .right {
             toggleSpeedHotkeys()
             return
@@ -1024,6 +1055,7 @@ struct TVPauseMenuView: View {
             case .ps1Resolution: togglePS1Resolution()
             case .picture: togglePictureMode()
             case .selectButton: toggleSelectButton()
+            case .controlsHint: toggleControlsHint()
             case .speedHotkeys: toggleSpeedHotkeys()
             case .dualShockAnalog: toggleAnalogSticks()
             case .palFrameRateHint: dismissPALFrameRateHint()

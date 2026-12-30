@@ -13,6 +13,8 @@ final class TVLibretroPlayerViewModel {
     var errorMessage: String?
     var session: LibretroSession?
     var isLoading = true
+    /// The loading screen goes earlier than this when a save is still being fetched.
+    private(set) var hasStarted = false
     private(set) var hasManual = false
     var onMenuRequested: (() -> Void)?
     var onHotkeyFeedback: ((ControllerHotkeyFeedback) -> Void)?
@@ -99,6 +101,7 @@ final class TVLibretroPlayerViewModel {
         )
         s.onMenuRequested = { [weak self] in self?.onMenuRequested?() }
         s.onHotkeyFeedback = { [weak self] feedback in self?.onHotkeyFeedback?(feedback) }
+        s.onStarted = { [weak self] in self?.hasStarted = true }
         s.onNotice = { [weak self] text in self?.onNotice?(text) }
         s.onRewindProgress = { [weak self] progress in self?.onRewindProgress?(progress) }
         session = s
