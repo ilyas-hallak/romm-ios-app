@@ -25,6 +25,8 @@ struct TVStreamView: View {
             }
             .onDisappear {
                 UIApplication.shared.isIdleTimerDisabled = false
+                // It holds this view, which holds the view model.
+                viewModel.onMenuCommand = nil
                 viewModel.dismissed()
                 NotificationCenter.default.post(name: .tvGameReturnsPad, object: nil)
             }
@@ -80,7 +82,7 @@ struct TVStreamView: View {
     private var card: AnyView? {
         switch (viewModel.screen, viewModel.menu) {
         case (.dialog(let dialog), _):
-            AnyView(TVStreamDialogView(game: viewModel.game, dialog: dialog, focus: $focus, onChoice: {
+            AnyView(TVStreamDialogView(title: viewModel.title, coverURL: viewModel.coverURL, dialog: dialog, focus: $focus, onChoice: {
                 viewModel.activate(.choice($0))
             }))
         case (.playing, .main): AnyView(TVStreamMenuView(viewModel: viewModel, focus: $focus))
@@ -134,7 +136,8 @@ struct TVStreamView: View {
 // MARK: - Cards
 
 struct TVStreamDialogView: View {
-    let game: TVStreamGame
+    let title: String
+    let coverURL: URL?
     let dialog: TVStreamDialog
     var focus: FocusState<TVStreamFocus?>.Binding
     let onChoice: (TVStreamDialog.Choice) -> Void
@@ -143,13 +146,13 @@ struct TVStreamDialogView: View {
         VStack(spacing: RommSpacing.sectionSpacing) {
             VStack(spacing: 18) {
                 if dialog.isBusy {
-                    TVCoverImage(url: game.coverURL, cornerRadius: RommRadii.thumbnail)
+                    TVCoverImage(url: coverURL, cornerRadius: RommRadii.thumbnail)
                         .frame(width: 180, height: 240)
                     ProgressView().padding(.top, 12)
                 }
                 Text(dialog.title)
                     .font(RommTypography.heading)
-                Text(dialog.message ?? (dialog.isBusy ? game.name : ""))
+                Text(dialog.message ?? (dialog.isBusy ? title : ""))
                     .font(RommTypography.body)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -180,13 +183,13 @@ private struct TVStreamMenuView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: RommSpacing.sectionSpacing) {
             HStack(spacing: 20) {
-                TVCoverImage(url: viewModel.game.coverURL, cornerRadius: RommRadii.thumbnail)
+                TVCoverImage(url: viewModel.coverURL, cornerRadius: RommRadii.thumbnail)
                     .frame(width: 90, height: 120)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Streaming from the Server")
                         .font(RommTypography.caption)
                         .foregroundStyle(.secondary)
-                    Text(viewModel.game.name)
+                    Text(viewModel.title)
                         .font(RommTypography.heading)
                         .lineLimit(1)
                     Text("The game keeps running while this menu is open.")
@@ -225,11 +228,11 @@ private struct TVStreamSettingsView: View {
             VStack(spacing: 18) {
                 ForEach(viewModel.settings, id: \.self, content: row)
             }
+            if viewModel.isQualityForNextStart {
+                hint("The new quality applies the next time you start a stream.")
+            }
             if viewModel.needsFrameRateMatching {
-                Text("For a smooth picture at 50 Hz, turn on Settings \u{2192} Video and Audio \u{2192} Match Content \u{2192} Match Frame Rate on this Apple TV.")
-                    .font(RommTypography.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                hint("For a smooth picture at 50 Hz, turn on Settings \u{2192} Video and Audio \u{2192} Match Content \u{2192} Match Frame Rate on this Apple TV.")
             }
             Button("Close") { viewModel.activate(.closeSettings) }
                 .buttonStyle(TVPauseMenuButtonStyle(isHighlighted: focus.wrappedValue == .closeSettings))
@@ -237,6 +240,13 @@ private struct TVStreamSettingsView: View {
         }
         .frame(width: 1100)
         .foregroundStyle(.white)
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text)
+            .font(RommTypography.caption)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
     }
 
     private func row(_ setting: TVStreamSetting) -> some View {

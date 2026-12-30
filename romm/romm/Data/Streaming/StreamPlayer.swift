@@ -8,6 +8,8 @@ nonisolated final class StreamPlayer: PStreamPlayer, @unchecked Sendable {
 
     private struct Counters {
         var received = 0
+        var unchanged = 0
+        var inputs = 0
         var bytes = 0
         var shown = 0
         var decodeTime = Duration.zero
@@ -21,6 +23,8 @@ nonisolated final class StreamPlayer: PStreamPlayer, @unchecked Sendable {
     }
 
     private static let keyFrameReminder = Duration.seconds(2)
+    /// An encoder says "same as before" in far less, a changed one takes more.
+    private static let unchangedFrameBytes = 400
 
     private let connection: SelkiesConnection
     private let decoder: StreamVideoDecoder
@@ -131,6 +135,10 @@ nonisolated final class StreamPlayer: PStreamPlayer, @unchecked Sendable {
     /// The server gives the session's owner the first slot.
     func send(_ message: StreamPadMessage) {
         connection.send(.pad(message, slot: 0))
+        switch message {
+        case .button, .axis: count { $0.inputs += 1 }
+        case .connected, .disconnected, .heartbeat: break
+        }
     }
 
     private func expectPicture() {
@@ -160,6 +168,8 @@ nonisolated final class StreamPlayer: PStreamPlayer, @unchecked Sendable {
             var result = counters.statistics
             result.receivedFramesPerSecond = counters.received
             result.shownFramesPerSecond = counters.shown
+            result.unchangedFrames = counters.unchanged
+            result.inputs = counters.inputs
             result.longestGapMilliseconds = counters.longestGap / .milliseconds(1)
             result.lateFrames = counters.lateFrames
             result.longestHandlingMilliseconds = counters.longestHandling / .milliseconds(1)
@@ -190,6 +200,7 @@ nonisolated final class StreamPlayer: PStreamPlayer, @unchecked Sendable {
             $0.longestGap = max($0.longestGap, gap)
             if gap > lateGap { $0.lateFrames += 1 }
             $0.received += 1
+            if frame.payload.count < Self.unchangedFrameBytes { $0.unchanged += 1 }
             $0.bytes += frame.payload.count
             $0.decoding += 1
             $0.statistics.decoderQueue = max($0.statistics.decoderQueue, $0.decoding)

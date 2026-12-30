@@ -102,6 +102,16 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
         }
     }
 
+    func leaveRunning() {
+        switch state {
+        case .launching, .ready: break
+        case .idle, .reserving, .savingPreviousGame, .releasing, .ended, .failed: return
+        }
+        work?.cancel()
+        session = nil
+        state = .ended(byServer: false, reason: nil)
+    }
+
     private func giveBack(saving: Bool) async {
         state = .releasing
         work?.cancel()

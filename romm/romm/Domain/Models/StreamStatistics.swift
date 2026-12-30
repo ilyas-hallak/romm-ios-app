@@ -12,6 +12,11 @@ nonisolated struct StreamStatistics: Equatable, Sendable {
     var audioQueueMilliseconds = 0.0
     /// Frames that never arrived or could not be decoded, since the stream started.
     var droppedFrames = 0
+    /// Frames so small that they only repeat the picture. Normal on a still
+    /// menu, while playing it means the server has nothing new to show.
+    var unchangedFrames = 0
+    /// Buttons and sticks that were sent.
+    var inputs = 0
     var serverFramesPerSecond: Double?
     var serverEncodeMilliseconds: Double?
     var serverPipelineMilliseconds: Double?

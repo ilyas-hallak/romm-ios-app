@@ -21,4 +21,8 @@ final class StreamingCoordinatorProvider {
         known = (account, coordinator)
         return coordinator
     }
+
+    /// Call on log out. Accounts paired by code all have the same name, so
+    /// `account` alone does not tell them apart.
+    func reset() { known = nil }
 }

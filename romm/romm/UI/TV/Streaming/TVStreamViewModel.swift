@@ -11,6 +11,8 @@ final class TVStreamViewModel {
         case playing
         case dialog(TVStreamDialog)
         case closed
+
+        var isBusy: Bool { if case .dialog(let dialog) = self { dialog.isBusy } else { false } }
     }
 
     enum Menu {
@@ -30,13 +32,21 @@ final class TVStreamViewModel {
     private static let reconnectPause = Duration.seconds(1)
     /// How long a look at the home screen keeps the game running.
     private static let backgroundGrace = 10.0
+    /// Somebody who still taps the buttons of the game must not quit it when
+    /// the connection drops.
+    private static let accidentalPressTime = Duration.seconds(2)
     /// Background time kept back for telling the server.
     private static let releaseReserve = 10.0
 
     let game: TVStreamGame
     private(set) var screen = Screen.dialog(.reserving) {
-        didSet { updatePad() }
+        didSet {
+            updatePad()
+            if screen.isBusy, !oldValue.isBusy { ignoreAccidentalPresses() }
+        }
     }
+    /// The game that was already running, when that is not `game`.
+    private var continued: RunningStream?
     private(set) var menu: Menu? {
         didSet {
             updatePad()
@@ -75,13 +85,21 @@ final class TVStreamViewModel {
     /// outlives this screen and can still tell about the one before.
     @ObservationIgnored private var followsSession = false
     @ObservationIgnored private var isLeaving = false
+    /// Opening a game that was running already, maybe on another device.
+    @ObservationIgnored private var isContinuing = false
+    @ObservationIgnored private var acceptsBusyChoice = false
+    @ObservationIgnored private var pressesAnalogOnceConnected = false
     @ObservationIgnored private var isInBackground = false
     @ObservationIgnored private var room: StreamRoom?
     @ObservationIgnored private var player: PStreamPlayer?
-    @ObservationIgnored private var requested: (quality: StreamQuality, frameRate: StreamFrameRate)?
+    /// Fixed for a session. After a change in a running one some games
+    /// hardly sent a new picture.
+    private var sessionQuality: StreamQuality
+    @ObservationIgnored private var requestedFrameRate: StreamFrameRate?
     @ObservationIgnored private var hasConnected = false
     @ObservationIgnored private var reconnects = 0
     @ObservationIgnored private var savingRounds = 0
+    @ObservationIgnored private var busyChoiceTask: Task<Void, Never>?
     @ObservationIgnored private var beginTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var statisticsTask: Task<Void, Never>?
@@ -115,7 +133,8 @@ final class TVStreamViewModel {
         self.sleep = sleep
         self.makePlayer = makePlayer
         quality = preferences.quality
-        frameRate = preferences.frameRate(forRomId: game.romId) ?? game.expectedFrameRate
+        sessionQuality = preferences.quality
+        frameRate = game.expectedFrameRate
         showsControlsHint = controlsHintPreference.isEnabled
         showsStatistics = preferences.showsStatistics
     }
@@ -126,6 +145,7 @@ final class TVStreamViewModel {
         padInput.onMenuRequested = { [weak self] in self?.toggleMenu() }
         readPad()
         updatePad()
+        ignoreAccidentalPresses()
         statisticsTask = Task { [weak self, sleep] in
             while (try? await sleep(.seconds(1))) != nil, let self { self.readStatistics() }
         }
@@ -139,8 +159,14 @@ final class TVStreamViewModel {
         begin(showing: dialog) { [game] in $0.start(romId: game.romId, memoryCard: memoryCard) }
     }
 
-    private func begin(showing dialog: TVStreamDialog, _ step: @escaping (PStreamingSessionCoordinator) -> Bool) {
+    private func begin(
+        showing dialog: TVStreamDialog, continuing running: RunningStream? = nil, _ step: @escaping (PStreamingSessionCoordinator) -> Bool
+    ) {
         room = nil
+        isContinuing = running != nil
+        continued = running.flatMap { isOpenedGame($0) ? nil : $0 }
+        frameRate = startFrameRate
+        sessionQuality = quality
         hasConnected = false
         reconnects = 0
         screen = .dialog(dialog)
@@ -154,6 +180,17 @@ final class TVStreamViewModel {
             beginTask = nil
             if step(coordinator) { followsSession = true } else { screen = .dialog(.failed(.unreachable)) }
         }
+    }
+
+    private func isOpenedGame(_ running: RunningStream) -> Bool {
+        running.romName == game.name && running.session.platform.lowercased() == game.platformSlug?.lowercased()
+    }
+
+    private var startFrameRate: StreamFrameRate {
+        if let continued {
+            return .expected(platform: continued.session.platform, regions: [], fileName: continued.romName ?? "")
+        }
+        return preferences.frameRate(forRomId: game.romId) ?? game.expectedFrameRate
     }
 
     /// Calls `sessionChanged` after every change, for as long as this exists.
@@ -183,7 +220,7 @@ final class TVStreamViewModel {
             savingRounds = 0
             screen = .dialog(.connecting)
             connect()
-        case .ended(_, let reason): sessionIsOver(.ended(reason: reason))
+        case .ended(_, let reason): sessionIsOver(offeringAgain(.ended(reason: reason)))
         // Nobody can ask how long a save still takes, so this only waits on.
         case .failed(.savingPreviousGame) where savingRounds < Self.maximumSavingRounds:
             savingRounds += 1
@@ -199,6 +236,26 @@ final class TVStreamViewModel {
         screen = .dialog(dialog)
         Task { await audioSession.giveBack() }
     }
+
+    /// Again would start the opened game, not the one that was just played.
+    private func offeringAgain(_ dialog: TVStreamDialog) -> TVStreamDialog {
+        guard continued != nil else { return dialog }
+        var dialog = dialog
+        dialog.choices.removeAll { $0 == .streamAgain }
+        return dialog
+    }
+
+    /// Closes without ending the game, which can go on on another device.
+    private func leaveRunning() {
+        followsSession = false
+        beginTask?.cancel()
+        beginTask = nil
+        coordinator.leaveRunning()
+        close()
+        Task { [audioSession] in await audioSession.giveBack() }
+    }
+
+    private var mayRunElsewhere: Bool { isPlayedElsewhere || (isContinuing && room == nil) }
 
     /// Gives the server back, then shows `dialog` or closes.
     private func leave(showing dialog: TVStreamDialog? = nil) {
@@ -225,6 +282,7 @@ final class TVStreamViewModel {
     private func close() {
         stopStream()
         statisticsTask?.cancel()
+        busyChoiceTask?.cancel()
         padInput.detach()
         screen = .closed
     }
@@ -232,6 +290,7 @@ final class TVStreamViewModel {
     /// The screen went away without being closed, for example with the account.
     func dismissed() {
         guard screen != .closed else { return }
+        if mayRunElsewhere, followsSession { return leaveRunning() }
         followsSession = false
         beginTask?.cancel()
         close()
@@ -246,13 +305,13 @@ final class TVStreamViewModel {
     private func connect() {
         // Coming back to the app connects.
         guard !isInBackground, let room else { return }
-        let player = makePlayer(room, quality, frameRate) { [weak self] event in
+        let player = makePlayer(room, sessionQuality, frameRate) { [weak self] event in
             Task { @MainActor in self?.handle(event) }
         }
         guard let player else { return leave(showing: .failed(.invalidRoomAddress)) }
         self.player = player
-        requested = (quality, frameRate)
-        log?.note("connecting, \(quality.height)p at \(frameRate.rawValue)")
+        requestedFrameRate = frameRate
+        log?.note("connecting, \(sessionQuality.height)p at \(frameRate.rawValue)")
         display.requestedRefreshRate = Double(frameRate.rawValue)
         player.start()
     }
@@ -280,6 +339,8 @@ final class TVStreamViewModel {
             hasStartedPlaying = true
             screen = .playing
             padInput.connect { [weak player] in player?.send($0) }
+            if pressesAnalogOnceConnected { padInput.pressAnalogButton() }
+            pressesAnalogOnceConnected = false
         case .closed(let closure):
             log?.note("closed: \(closure)")
             disconnect()
@@ -318,6 +379,8 @@ final class TVStreamViewModel {
         log?.append(statistics.logLine)
     }
 
+    private var isPlayedElsewhere: Bool { screen == .dialog(.closed(.endedByServer, wasConnected: hasConnected)) }
+
     // MARK: - Background
 
     /// The server cannot pause a game. So it ends after a short while, which
@@ -335,7 +398,8 @@ final class TVStreamViewModel {
             disconnect()
             screen = .dialog(hasConnected ? .reconnecting : .connecting)
         }
-        guard isLeaving || followsSession || beginTask != nil else { return }
+        // Ending it would take the game from the device it was opened on.
+        guard !isPlayedElsewhere, isLeaving || followsSession || beginTask != nil else { return }
         backgroundTime.begin()
         graceTask = Task {
             if !isLeaving {
@@ -343,7 +407,11 @@ final class TVStreamViewModel {
                 try? await sleep(.seconds(grace))
                 guard !Task.isCancelled else { return }
                 // The session can be over by now, and says so itself.
-                if followsSession || beginTask != nil { leave(showing: .leftApp) }
+                if mayRunElsewhere, followsSession {
+                    leaveRunning()
+                } else if followsSession || beginTask != nil {
+                    leave(showing: offeringAgain(.leftApp))
+                }
             }
             await leaveTask?.value
             backgroundTime.end()
@@ -395,16 +463,17 @@ final class TVStreamViewModel {
     func goBack() {
         switch screen {
         case .playing: if menu == .settings { menu = .main } else if menu == .main { resume() }
-        case .dialog(let dialog): if dialog.choices.contains(.close) { choose(.close) }
+        case .dialog(let dialog):
+            if let choice = [.close, .leaveRunning].first(where: dialog.choices.contains) { choose(choice) }
         case .closed: break
         }
     }
 
     private func resume() {
         menu = nil
-        guard let requested, requested != (quality, frameRate) else { return }
+        guard let requestedFrameRate, requestedFrameRate != frameRate else { return }
         disconnect()
-        reconnect(showing: .changingPicture)
+        reconnect(showing: .changingFrameRate)
     }
 
     /// What can hold the focus right now, in order.
@@ -417,8 +486,11 @@ final class TVStreamViewModel {
         }
     }
 
+    var title: String { continued.map { $0.romName ?? "Unknown Game" } ?? game.name }
+    var coverURL: URL? { continued == nil ? game.coverURL : nil }
+
     var tiles: [TVStreamMenuTile] {
-        game.hasAnalogButton ? [.resume, .settings, .analog, .quit] : [.resume, .settings, .quit]
+        TVStreamGame.hasAnalogButton(platformSlug: continued?.session.platform ?? game.platformSlug) ? [.resume, .settings, .analog, .quit] : [.resume, .settings, .quit]
     }
 
     var settings: [TVStreamSetting] {
@@ -427,12 +499,14 @@ final class TVStreamViewModel {
 
     func activate(_ item: TVStreamFocus) {
         switch item {
-        case .choice(let choice): choose(choice)
+        case .choice(let choice):
+            if !screen.isBusy || acceptsBusyChoice { choose(choice) }
         case .tile(.resume): resume()
         case .tile(.settings): menu = .settings
         case .tile(.analog):
             resume()
-            padInput.pressAnalogButton()
+            // A new frame rate connects again first.
+            if player == nil { pressesAnalogOnceConnected = true } else { padInput.pressAnalogButton() }
         case .tile(.quit): leave()
         case .setting(let setting): step(setting, by: 1)
         case .closeSettings: menu = .main
@@ -446,7 +520,7 @@ final class TVStreamViewModel {
             preferences.quality = quality
         case .frameRate:
             frameRate = frameRate.other
-            preferences.setFrameRate(frameRate, forRomId: game.romId)
+            if continued == nil { preferences.setFrameRate(frameRate, forRomId: game.romId) }
         case .selectButton:
             selectButtonPreference.chosen = selectButton == .standard ? .touchpad : .standard
             readPad()
@@ -459,9 +533,20 @@ final class TVStreamViewModel {
         }
     }
 
+    var isQualityForNextStart: Bool { quality != sessionQuality }
+
     /// tvOS only switches the TV to 50 Hz when the player allowed it.
     var needsFrameRateMatching: Bool {
         frameRate == .fifty && !display.isDisplayCriteriaMatchingEnabled
+    }
+
+    private func ignoreAccidentalPresses() {
+        acceptsBusyChoice = false
+        busyChoiceTask?.cancel()
+        busyChoiceTask = Task {
+            try? await sleep(Self.accidentalPressTime)
+            if !Task.isCancelled { acceptsBusyChoice = true }
+        }
     }
 
     private func choose(_ choice: TVStreamDialog.Choice) {
@@ -469,7 +554,7 @@ final class TVStreamViewModel {
         switch choice {
         case .continuePlaying:
             guard let running = dialog.running else { return }
-            begin(showing: .starting) { $0.continuePlaying(running) }
+            begin(showing: .starting, continuing: running) { $0.continuePlaying(running) }
         case .replaceRunning:
             guard let running = dialog.running else { return }
             begin(showing: .savingPreviousGame) { [game] in $0.replace(running, withRomId: game.romId) }
@@ -480,10 +565,12 @@ final class TVStreamViewModel {
             leave()
         case .keepMemoryCard: beginGame(memoryCard: .keep)
         case .startFresh: beginGame(memoryCard: .startFresh)
-        case .tryAgain: beginGame()
-        case .reconnect:
+        case .tryAgain, .streamAgain: beginGame()
+        case .reconnect, .playHere:
             reconnects = 0
             reconnect(showing: .connecting)
+        case .leaveRunning: leaveRunning()
+        case .cancel where mayRunElsewhere && followsSession: leaveRunning()
         case .cancel, .saveAndQuit, .releaseAgain: leave()
         case .close:
             close()

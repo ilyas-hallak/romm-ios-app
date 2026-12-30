@@ -11,7 +11,7 @@ struct TVStreamGame: Identifiable, Equatable {
 
     var id: Int { romId }
     /// Some PS2 games only accept a pad after its Analog button was pressed.
-    var hasAnalogButton: Bool { platformSlug?.lowercased() == "ps2" }
+    static func hasAnalogButton(platformSlug: String?) -> Bool { platformSlug?.lowercased() == "ps2" }
 }
 
 extension TVStreamGame {

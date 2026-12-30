@@ -40,7 +40,8 @@ extension StreamStatistics {
         let network = roundTripMilliseconds.map { String(format: "%.0f ms", $0) } ?? "unknown"
         let server = serverFramesPerSecond.map { String(format: "%.0f", $0) } ?? "unknown"
         return [
-            "Pictures per second: \(shownFramesPerSecond) shown, \(server) from the server",
+            "Pictures per second: \(shownFramesPerSecond) shown, \(server) from the server, \(unchangedFrames) without a change",
+            "Controller: \(inputs) inputs per second",
             "Network: \(network) there and back",
             String(format: "Hiccups: %d late, longest wait %.0f ms, %d lost", lateFrames, longestGapMilliseconds, droppedFrames),
             String(format: "Data: %.1f Mbit/s at %dx%d", megabitsPerSecond, width, height),
@@ -49,10 +50,10 @@ extension StreamStatistics {
 
     var logLine: String {
         let numbers = String(
-            format: "%dx%d, %d fps, late %d, longest gap %.0f ms, dropped %d, round trip %.0f ms, audio buffer %.0f ms, "
+            format: "%dx%d, %d fps, unchanged %d, inputs %d, late %d, longest gap %.0f ms, dropped %d, round trip %.0f ms, audio buffer %.0f ms, "
                 + "decode %.1f ms, %.1f Mbit/s, longest decode %.0f ms, longest ack gap %.0f ms, longest handling %.1f ms, "
                 + "decoder queue %d, key frames %d, largest frame %.0f kB",
-            width, height, shownFramesPerSecond, lateFrames, longestGapMilliseconds, droppedFrames, roundTripMilliseconds ?? -1,
+            width, height, shownFramesPerSecond, unchangedFrames, inputs, lateFrames, longestGapMilliseconds, droppedFrames, roundTripMilliseconds ?? -1,
             audioQueueMilliseconds, decodeMilliseconds, megabitsPerSecond, longestDecodeMilliseconds,
             longestAcknowledgeGapMilliseconds, longestHandlingMilliseconds, decoderQueue, keyFrames,
             Double(largestFrameBytes) / 1000

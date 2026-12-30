@@ -39,6 +39,18 @@ struct StreamPadInputTests {
         #expect(reader.commands(for: state(0)) == [.confirm])
     }
 
+    /// Start and Select also open and close the menu, one of them comes first.
+    @Test func startGoesBackOnlyWhenItWasPressedAlone() {
+        var reader = StreamPadMenuReader()
+        #expect(reader.commands(for: state(9)) == [])
+        #expect(reader.commands(for: state()) == [.back])
+        #expect(reader.commands(for: state(9)) == [])
+        #expect(reader.commands(for: state(8, 9)) == [])
+        #expect(reader.commands(for: state()) == [])
+        reader.begin(with: state(8, 9))
+        #expect(reader.commands(for: state()) == [])
+    }
+
     @Test func shouldersOrSelectAndStartOpenTheMenu() {
         #expect(state(4, 5).isMenuShortcut && state(8, 9).isMenuShortcut)
         #expect(!state(4).isMenuShortcut && !state(8).isMenuShortcut && !state(4, 9).isMenuShortcut)

@@ -6,12 +6,16 @@ final class UserDefaultsStreamingPreferencesStore: PStreamingPreferences {
         static let quality = "streaming.quality"
         static let showsStatistics = "streaming.showsStatistics"
         static let keepsLogs = "streaming.keepsLogs"
-        static func frameRate(_ romId: Int) -> String { "streaming.frameRate.\(romId)" }
+        /// Another server uses the same ids for other games.
+        static func frameRate(_ romId: Int, server: String?) -> String { "streaming.frameRate.\(server ?? "").\(romId)" }
     }
 
     private let userDefaults: UserDefaults
 
-    init(userDefaults: UserDefaults = .standard) {
+    private let serverURL: () -> String?
+
+    init(userDefaults: UserDefaults = .standard, serverURL: @escaping () -> String?) {
+        self.serverURL = serverURL
         self.userDefaults = userDefaults
     }
 
@@ -36,10 +40,10 @@ final class UserDefaultsStreamingPreferencesStore: PStreamingPreferences {
     }
 
     func frameRate(forRomId romId: Int) -> StreamFrameRate? {
-        StreamFrameRate(rawValue: userDefaults.integer(forKey: Key.frameRate(romId)))
+        StreamFrameRate(rawValue: userDefaults.integer(forKey: Key.frameRate(romId, server: serverURL())))
     }
 
     func setFrameRate(_ frameRate: StreamFrameRate, forRomId romId: Int) {
-        userDefaults.set(frameRate.rawValue, forKey: Key.frameRate(romId))
+        userDefaults.set(frameRate.rawValue, forKey: Key.frameRate(romId, server: serverURL()))
     }
 }

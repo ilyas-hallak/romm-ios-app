@@ -40,6 +40,13 @@ struct TVStreamViewModelTests {
 
         var player: FakeStreamPlayer { players.last! }
 
+        func continueOther() async {
+            viewModel.start()
+            coordinator.state = .failed(.alreadyPlaying(TVStreamViewModelTests.running))
+            await until { self.viewModel.focusItems.contains(.choice(.continuePlaying)) }
+            viewModel.activate(.choice(.continuePlaying))
+        }
+
         func play() async {
             viewModel.start()
             coordinator.state = .ready(TVStreamViewModelTests.room)
@@ -180,7 +187,7 @@ struct TVStreamViewModelTests {
         setup.player.report(.closed(.endedByServer))
         await until { setup.viewModel.screen == .dialog(.closed(.endedByServer, wasConnected: true)) }
         #expect(!setup.coordinator.calls.contains(.end(saving: true)))
-        setup.viewModel.activate(.choice(.reconnect))
+        setup.viewModel.activate(.choice(.playHere))
         await setup.clock.pass(.seconds(1), until: { setup.players.count == 2 })
     }
 
@@ -191,6 +198,49 @@ struct TVStreamViewModelTests {
         setup.player.report(.closed(closure))
         await until { setup.viewModel.screen == .dialog(.closed(closure, wasConnected: true)) }
         #expect(setup.coordinator.calls.last == .end(saving: true))
+    }
+
+    /// A button of the game that is still being tapped lands on the dialog.
+    @Test func tappingOnWhileTheConnectionDropsDoesNotQuit() async {
+        let setup = Setup()
+        await setup.play()
+        setup.player.report(.closed(.connectionLost))
+        await until { setup.viewModel.screen == .dialog(.reconnecting) }
+        setup.viewModel.activate(.choice(.saveAndQuit))
+        #expect(setup.viewModel.screen == .dialog(.reconnecting))
+        await setup.clock.pass(.seconds(2), until: {
+            setup.viewModel.activate(.choice(.saveAndQuit))
+            return setup.viewModel.screen != .dialog(.reconnecting)
+        })
+        #expect(setup.viewModel.screen == .dialog(.closing))
+    }
+
+    @Test func aGameThatGoesOnElsewhereCanBeLeftAlone() async {
+        let setup = Setup()
+        await setup.play()
+        setup.player.report(.closed(.endedByServer))
+        await until { setup.viewModel.focusItems.contains(.choice(.leaveRunning)) }
+        setup.viewModel.exitPressed()
+        #expect(setup.viewModel.screen == .closed)
+        #expect(setup.coordinator.calls.last == .leaveRunning)
+    }
+
+    @Test func cancellingBeforeARunningGameOpenedLeavesItAlone() async {
+        let setup = Setup()
+        await setup.continueOther()
+        setup.viewModel.exitPressed()
+        #expect(setup.viewModel.screen == .closed)
+        #expect(setup.coordinator.calls.last == .leaveRunning)
+        #expect(!setup.coordinator.calls.contains(.end(saving: true)))
+    }
+
+    @Test func showsTheGameThatIsContinuedInsteadOfTheOpenedOne() async {
+        let setup = Setup(platform: "ngc")
+        await setup.continueOther()
+        #expect(setup.viewModel.title == "Other Game")
+        #expect(setup.viewModel.tiles.contains(.analog))
+        setup.viewModel.step(.frameRate, by: 1)
+        #expect(setup.preferences.frameRates.isEmpty)
     }
 
     // MARK: - Leaving
@@ -277,22 +327,55 @@ struct TVStreamViewModelTests {
         #expect(setup.players.count == 1)
     }
 
+    @Test func leavingTheAppDoesNotEndAGameThatGoesOnElsewhere() async {
+        let setup = Setup()
+        await setup.play()
+        setup.player.report(.closed(.endedByServer))
+        await until { setup.viewModel.focusItems.contains(.choice(.playHere)) }
+        setup.viewModel.setInBackground(true)
+        #expect(!setup.background.isRunning)
+        #expect(!setup.coordinator.calls.contains(.end(saving: true)))
+    }
+
     // MARK: - Menu
 
-    @Test func aNewPictureIsAskedForOnceTheMenuCloses() async {
+    /// One connection, not one for every step on the way.
+    @Test func aNewFrameRateIsAskedForOnceTheMenuCloses() async {
+        let setup = Setup()
+        await setup.play()
+        setup.viewModel.exitPressed()
+        setup.viewModel.activate(.tile(.settings))
+        for _ in 0..<3 { setup.viewModel.step(.frameRate, by: 1) }
+        #expect(setup.players.count == 1)
+        setup.viewModel.goBack()
+        setup.viewModel.goBack()
+        #expect(setup.viewModel.screen == .dialog(.changingFrameRate))
+        await setup.clock.pass(.seconds(1), until: { setup.players.count == 2 })
+        #expect(setup.player.frameRate == .sixty && setup.preferences.frameRates == [7: .sixty])
+    }
+
+    @Test func aNewQualityWaitsForTheNextStart() async {
         let setup = Setup()
         await setup.play()
         setup.viewModel.exitPressed()
         setup.viewModel.activate(.tile(.settings))
         setup.viewModel.step(.quality, by: 1)
-        setup.viewModel.step(.frameRate, by: 1)
-        #expect(setup.players.count == 1)
+        #expect(setup.viewModel.isQualityForNextStart && setup.preferences.quality == .high)
         setup.viewModel.goBack()
         setup.viewModel.goBack()
-        #expect(setup.viewModel.screen == .dialog(.changingPicture))
+        #expect(setup.players.count == 1 && setup.player.isRunning)
+
+        // A lost connection comes back with the size the stream has.
+        setup.player.report(.closed(.connectionLost))
         await setup.clock.pass(.seconds(1), until: { setup.players.count == 2 })
-        #expect(setup.player.quality == .high && setup.player.frameRate == .sixty)
-        #expect(setup.preferences.quality == .high && setup.preferences.frameRates == [7: .sixty])
+        #expect(setup.player.quality == .standard)
+
+        setup.coordinator.state = .ended(byServer: true, reason: nil)
+        await until { setup.viewModel.focusItems.contains(.choice(.streamAgain)) }
+        setup.viewModel.activate(.choice(.streamAgain))
+        setup.coordinator.state = .ready(Self.room)
+        await until { setup.players.count == 3 }
+        #expect(setup.player.quality == .high)
     }
 
     @Test func aMenuWithoutAChangeKeepsTheConnection() async {
@@ -313,6 +396,19 @@ struct TVStreamViewModelTests {
         #expect(setup.viewModel.screen == .dialog(.reserving))
         setup.viewModel.exitPressed()
         #expect(setup.viewModel.screen == .dialog(.closing))
+    }
+
+    @Test func theAnalogButtonWaitsForANewFrameRate() async {
+        let setup = Setup()
+        await setup.play()
+        setup.viewModel.exitPressed()
+        setup.viewModel.step(.frameRate, by: 1)
+        setup.viewModel.activate(.tile(.analog))
+        #expect(setup.pad.analogPresses == 0)
+        await setup.clock.pass(.seconds(1), until: { setup.players.count == 2 })
+        setup.player.report(.connected)
+        await until { setup.viewModel.screen == .playing }
+        #expect(setup.pad.analogPresses == 1)
     }
 
     @Test func offersTheAnalogButtonOnlyForPS2() {

@@ -2,9 +2,10 @@ import Foundation
 import Network
 
 nonisolated struct SelkiesStreamSettings: Sendable {
-    var width = 1920
-    var height = 1080
-    var framesPerSecond = 60
+    // No defaults, the server would switch to them and back.
+    let width: Int
+    let height: Int
+    let framesPerSecond: Int
     var kilobitsPerSecond = 8000
 }
 

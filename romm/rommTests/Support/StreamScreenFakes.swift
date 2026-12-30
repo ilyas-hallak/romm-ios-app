@@ -11,6 +11,7 @@ final class FakeStreamingSessionCoordinator: PStreamingSessionCoordinator {
         case continuePlaying(claimedAt: String)
         case replace(claimedAt: String, romId: Int)
         case end(saving: Bool)
+        case leaveRunning
     }
 
     var state = StreamingSessionState.idle
@@ -35,6 +36,11 @@ final class FakeStreamingSessionCoordinator: PStreamingSessionCoordinator {
         calls.append(.end(saving: saving))
         await Task.yield()
         state = stateAfterEnd
+    }
+
+    func leaveRunning() {
+        calls.append(.leaveRunning)
+        state = .ended(byServer: false, reason: nil)
     }
 
     private func begin(_ call: Call, _ first: StreamingSessionState) -> Bool {

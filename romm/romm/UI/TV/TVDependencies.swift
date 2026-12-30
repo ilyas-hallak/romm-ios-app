@@ -59,7 +59,7 @@ final class TVDependencies {
     let platformVisibilityPreference: PTVPlatformVisibilityPreference = UserDefaultsTVPlatformVisibilityPreferenceStore()
     let recentSearchesStore: PTVRecentSearchesStore = UserDefaultsTVRecentSearchesStore()
     let favoriteStatusStore = TVFavoriteStatusStore()
-    let streamingPreferences: PStreamingPreferences = UserDefaultsStreamingPreferencesStore()
+    let streamingPreferences: PStreamingPreferences
     let streamingCoordinators: StreamingCoordinatorProvider
 
     init(
@@ -91,6 +91,7 @@ final class TVDependencies {
         self.deviceAuthService = deviceAuthService
         let heartbeatRepository = HeartbeatRepository(apiClient: apiClient)
         self.heartbeatRepository = heartbeatRepository
+        self.streamingPreferences = UserDefaultsStreamingPreferencesStore(serverURL: { tokenProvider.getServerURL() })
         let streamingRepository = StreamingSessionRepository(tokenProvider: tokenProvider, heartbeatRepository: heartbeatRepository)
         self.streamingCoordinators = StreamingCoordinatorProvider(
             account: {

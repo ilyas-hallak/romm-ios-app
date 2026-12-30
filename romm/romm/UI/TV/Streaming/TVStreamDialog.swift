@@ -9,12 +9,13 @@ struct TVStreamDialog: Equatable {
         case replaceRunning
         /// Ends the running game, nothing starts.
         case endRunning
+        case leaveRunning
         case keepMemoryCard
         case startFresh
         /// Starts all over.
-        case tryAgain
+        case tryAgain, streamAgain
         /// The session still runs, only the picture is gone.
-        case reconnect
+        case reconnect, playHere
         case releaseAgain
         case cancel
         case saveAndQuit
@@ -32,15 +33,19 @@ struct TVStreamDialog: Equatable {
     func label(for choice: Choice) -> String {
         switch choice {
         case .continuePlaying: "Continue Playing"
-        case .replaceRunning, .endRunning: "Save and End It"
+        case .replaceRunning: "Save It and Start This Game"
+        case .endRunning: "Save and End It"
         case .keepMemoryCard: "Keep the Memory Card"
         case .startFresh: "Start Fresh"
-        case .tryAgain, .releaseAgain: "Try Again"
-        case .reconnect: "Play Here"
+        case .tryAgain, .reconnect, .releaseAgain: "Try Again"
+        case .streamAgain: "Stream Again"
+        case .playHere: "Play Here"
         case .cancel: "Cancel"
         case .saveAndQuit: "Save and Quit"
-        // After the choice about a running game, closing does nothing to it.
-        case .close: choices.contains(.endRunning) ? "Leave It Running" : choices.count > 1 ? "Cancel" : "Close"
+        case .leaveRunning: "Leave It Running"
+        case .close where choices.contains(.endRunning): "Leave It Running"
+        case .close where choices.contains(.continuePlaying) || choices.contains(.startFresh): "Cancel"
+        case .close: "Close"
         }
     }
 
@@ -59,7 +64,7 @@ extension TVStreamDialog {
     static let unpacking = working("Unpacking the Game", "Large games can take a few minutes.")
     static let connecting = working("Connecting")
     static let reconnecting = working("Reconnecting", leaving: .saveAndQuit)
-    static let changingPicture = working("Changing the Picture", leaving: .saveAndQuit)
+    static let changingFrameRate = working("Changing the Frame Rate", leaving: .saveAndQuit)
     static let closing = TVStreamDialog(title: "Saving and Closing", isBusy: true, choices: [])
 
     private static func working(_ title: String, _ message: String? = nil, leaving choice: Choice = .cancel) -> TVStreamDialog {
@@ -73,14 +78,14 @@ extension TVStreamDialog {
     static let leftApp = TVStreamDialog(
         title: "Game Saved",
         message: "You left the app, so the server saved the game and closed it.",
-        choices: [.tryAgain, .close]
+        choices: [.streamAgain, .close]
     )
 
     static func ended(reason: String?) -> TVStreamDialog {
         TVStreamDialog(
             title: "The Server Ended the Game",
             message: reason.map { "The server's admin wrote: \($0)" },
-            choices: [.tryAgain, .close]
+            choices: [.streamAgain, .close]
         )
     }
 
@@ -130,7 +135,7 @@ extension TVStreamDialog {
         case .notAllowed, .notStreamable, .invalidRoomAddress:
             return TVStreamDialog(title: "Can't Start the Stream", message: message)
         case .notReleased:
-            return TVStreamDialog(title: "The Server Did Not Answer", message: message, choices: [.releaseAgain, .close])
+            return TVStreamDialog(title: "Can't End the Game", message: message, choices: [.releaseAgain, .close])
         }
     }
 
@@ -141,7 +146,7 @@ extension TVStreamDialog {
             TVStreamDialog(
                 title: "Playing Somewhere Else",
                 message: "The game was opened on another device.",
-                choices: [.reconnect, .saveAndQuit]
+                choices: [.playHere, .leaveRunning, .saveAndQuit]
             )
         case .noPicture:
             TVStreamDialog(
@@ -159,7 +164,7 @@ extension TVStreamDialog {
             TVStreamDialog(
                 title: "Can't Trust the Stream",
                 message: "Put the streaming container behind a reverse proxy with a valid certificate. "
-                    + "Only in your home network it works without one."
+                    + "Inside your home network it also works without one."
             )
         case .unencrypted:
             TVStreamDialog(

@@ -81,6 +81,7 @@ struct TVRootView: View {
 
     private func logOut() {
         session.logOut()
+        dependencies.streamingCoordinators.reset()
         continuePlaying.clear()
     }
 

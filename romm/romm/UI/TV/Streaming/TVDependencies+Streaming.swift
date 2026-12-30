@@ -18,10 +18,9 @@ extension TVDependencies {
             log: streamingPreferences.keepsLogs ? StreamFileLog() : nil
         ) { room, quality, frameRate, onEvent in
             guard let endpoint = SelkiesEndpoint(room: room) else { return nil }
-            var settings = SelkiesStreamSettings()
-            settings.width = quality.width
-            settings.height = quality.height
-            settings.framesPerSecond = frameRate.rawValue
+            let settings = SelkiesStreamSettings(
+                width: quality.width, height: quality.height, framesPerSecond: frameRate.rawValue
+            )
             return StreamPlayer(
                 endpoint: endpoint, settings: settings, playsAudio: true,
                 onPicture: { [display] in display.show($0) }, onEvent: onEvent
