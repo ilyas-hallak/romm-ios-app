@@ -13,6 +13,16 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
         self.serverURL = serverURL
     }
 
+    /// With a client of its own, because giving up a session offline has to
+    /// fail in time instead of waiting for the network.
+    convenience init(tokenProvider: PTokenProvider, heartbeatRepository: PHeartbeatRepository) {
+        self.init(
+            apiClient: RommAPIClient(tokenProvider: tokenProvider, waitsForConnectivity: false),
+            heartbeatRepository: heartbeatRepository,
+            serverURL: { tokenProvider.getServerURL() }
+        )
+    }
+
     func availability() async throws -> StreamingAvailability {
         guard try await isServerNewEnough() else { return .unavailable }
         do {
@@ -70,7 +80,11 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
     func release(_ session: StreamingSession, saving: Bool) async throws {
         var query = Self.claimQuery(session)
         query["save"] = saving ? "true" : "false"
-        _ = try await apiClient.delete(Self.path(session, "", query: query))
+        do {
+            _ = try await apiClient.delete(Self.path(session, "", query: query))
+        } catch APIClientError.invalidResponse(404, _) {
+            // Nothing left to release.
+        }
     }
 
     private func isServerNewEnough() async throws -> Bool {
@@ -129,6 +143,8 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
             return .memoryCardFound(summary.map {
                 FoundMemoryCard(fileCount: $0.file_count, totalBytes: $0.total_bytes, gameCodes: $0.game_codes)
             })
+        // A proxy gave up waiting, the server may still go on.
+        case 504: return .unreachable
         default: return .launchFailed
         }
     }

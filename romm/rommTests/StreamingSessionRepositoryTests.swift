@@ -80,6 +80,7 @@ struct StreamingSessionRepositoryTests {
         "summary":{"file_count":2,"total_bytes":1024,"game_codes":["ABCD"]}}}
         """, .memoryCardFound(FoundMemoryCard(fileCount: 2, totalBytes: 1024, gameCodes: ["ABCD"]))),
         (502, #"{"detail":"Could not prepare the memory card"}"#, .launchFailed),
+        (504, "", .unreachable),
     ])
     func tellsWhyTheServerDeclined(statusCode: Int, body: String, expected: StreamingError) async {
         let (repository, _) = makeRepository(statusCode, body)
@@ -177,6 +178,21 @@ struct StreamingSessionRepositoryTests {
         let request = try #require(URLProtocolStubRegistry.shared.recordedRequest(forHost: host))
         #expect(request.queryItems.first { $0.name == "claimed_at" }?.value == Self.claimedAt)
         #expect(!request.queryItems.contains { $0.name == "container" })
+    }
+
+    @Test func aSessionThatIsGoneCountsAsReleased() async throws {
+        let (repository, _) = makeRepository(404, "")
+        try await repository.release(Self.session, saving: true)
+    }
+
+    @Test func aFailedReleaseIsReported() async {
+        let (repository, _) = makeRepository(500, "")
+        await #expect(throws: APIClientError.self) { try await repository.release(Self.session, saving: true) }
+    }
+
+    @Test func offlineRequestsFailInsteadOfWaiting() {
+        let client = RommAPIClient(tokenProvider: SaveSyncStubTokenProvider(serverURL: ""), waitsForConnectivity: false)
+        #expect(!client.urlSession.configuration.waitsForConnectivity)
     }
 
     // MARK: - Helpers

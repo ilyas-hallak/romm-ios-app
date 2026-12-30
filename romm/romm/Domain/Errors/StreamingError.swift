@@ -14,6 +14,7 @@ nonisolated enum StreamingError: LocalizedError, Equatable {
     case launchFailed
     case launchTimedOut
     case invalidRoomAddress
+    case unreachable
 
     var errorDescription: String? {
         switch self {
@@ -26,6 +27,7 @@ nonisolated enum StreamingError: LocalizedError, Equatable {
         case .launchFailed: "The server could not start this game."
         case .launchTimedOut: "The game did not start in time."
         case .invalidRoomAddress: "The server returned a stream address this app cannot open."
+        case .unreachable: "The server did not answer."
         }
     }
 }
