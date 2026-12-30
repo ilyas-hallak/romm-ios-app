@@ -10,26 +10,31 @@ struct TVControllerSettingsView: View {
     let controllerProfilePreference: PControllerProfilePreference
     let analogSticksPreference: PAnalogSticksPreference
     let rumblePreference: PRumblePreference
+    let speedHotkeysPreference: PSpeedHotkeysPreference
     @State private var controllerProfile: ControllerProfile
     @State private var swapFaceButtons: Bool
     @State private var analogSticksEnabled: Bool
     @State private var rumbleEnabled: Bool
     @State private var rumbleIntensity: RumbleIntensity
+    @State private var speedHotkeys: SpeedHotkeys
     @State private var connectedLayout: ControllerLayout?
 
     init(
         controllerProfilePreference: PControllerProfilePreference,
         analogSticksPreference: PAnalogSticksPreference,
-        rumblePreference: PRumblePreference
+        rumblePreference: PRumblePreference,
+        speedHotkeysPreference: PSpeedHotkeysPreference
     ) {
         self.controllerProfilePreference = controllerProfilePreference
         self.analogSticksPreference = analogSticksPreference
         self.rumblePreference = rumblePreference
+        self.speedHotkeysPreference = speedHotkeysPreference
         self._controllerProfile = State(initialValue: controllerProfilePreference.profile)
         self._swapFaceButtons = State(initialValue: controllerProfilePreference.isSwapped)
         self._analogSticksEnabled = State(initialValue: analogSticksPreference.isEnabled)
         self._rumbleEnabled = State(initialValue: rumblePreference.isEnabled)
         self._rumbleIntensity = State(initialValue: rumblePreference.intensity)
+        self._speedHotkeys = State(initialValue: speedHotkeysPreference.current)
     }
 
     /// What the hotkey labels below follow: the profile's own layout, or the
@@ -89,9 +94,18 @@ struct TVControllerSettingsView: View {
 
             TVSettingsSection(
                 header: "In-Game Hotkeys",
-                footer: "Hold Select and press the other button. A short Select press on its own still reaches the game"
+                footer: speedHotkeysFooter
             ) {
-                ForEach(TVHotkeyReference.rows(for: layout).dropLast()) { row in
+                TVSettingsPickerRow(
+                    title: "Rewind & Fast Forward",
+                    options: SpeedHotkeys.allCases,
+                    selection: $speedHotkeys,
+                    optionTitle: { $0.title(for: layout) }
+                )
+                .onChange(of: speedHotkeys) { _, newValue in
+                    speedHotkeysPreference.current = newValue
+                }
+                ForEach(TVHotkeyReference.rows(for: layout, speedHotkeys: speedHotkeys).dropLast()) { row in
                     TVSettingsInfoRow(title: row.combo, value: row.title)
                 }
             }
@@ -103,6 +117,12 @@ struct TVControllerSettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in
             connectedLayout = Self.detectConnectedLayout()
         }
+    }
+
+    private var speedHotkeysFooter: String {
+        let select = "Hold Select and press the other button. A short Select press on its own still reaches the game"
+        guard speedHotkeys == .thumbsticks else { return select }
+        return select + ". Clicking the sticks no longer reaches the game"
     }
 
     /// The Pause/Back row (the Menu button) belongs on the quick menu's

@@ -1,8 +1,8 @@
 import Foundation
 
-/// A Select-held in-game hotkey, run by `ControllerHotkeyEngine` and
+/// An in-game hotkey, run by `ControllerHotkeyEngine` and
 /// `LibretroControllerInput`. Lives here only as display data: title, which
-/// button it pairs with Select, and whether that button is held or tapped.
+/// buttons it takes, and whether they are held or tapped.
 enum TVHotkeyAction: CaseIterable {
     case quickSave, quickLoad, fastForward, rewind
 
@@ -15,7 +15,7 @@ enum TVHotkeyAction: CaseIterable {
         }
     }
 
-    /// Whether the paired button is held down rather than tapped.
+    /// Whether the button is held down rather than tapped.
     var isHeld: Bool { self == .fastForward || self == .rewind }
 
     private func buttonLabel(for layout: ControllerLayout) -> String {
@@ -29,9 +29,14 @@ enum TVHotkeyAction: CaseIterable {
 
     /// "SELECT+R1" style combo, as the connected controller family prints
     /// its buttons, with held ones marked.
-    func comboLabel(for layout: ControllerLayout) -> String {
-        let combo = "SELECT+\(buttonLabel(for: layout))"
-        return isHeld ? "\(combo) (hold)" : combo
+    func comboLabel(for layout: ControllerLayout, speedHotkeys: SpeedHotkeys) -> String {
+        switch (self, speedHotkeys) {
+        case (.rewind, .thumbsticks): return "\(layout.l3Label) (hold)"
+        case (.fastForward, .thumbsticks): return "\(layout.r3Label) (hold)"
+        default:
+            let combo = "SELECT+\(buttonLabel(for: layout))"
+            return isHeld ? "\(combo) (hold)" : combo
+        }
     }
 }
 
@@ -45,9 +50,9 @@ enum TVHotkeyReference {
         let combo: String
     }
 
-    static func rows(for layout: ControllerLayout) -> [Row] {
+    static func rows(for layout: ControllerLayout, speedHotkeys: SpeedHotkeys) -> [Row] {
         TVHotkeyAction.allCases.map { action in
-            Row(id: action.title, title: action.title, combo: action.comboLabel(for: layout))
+            Row(id: action.title, title: action.title, combo: action.comboLabel(for: layout, speedHotkeys: speedHotkeys))
         } + [Row(id: "Pause/Back", title: "Pause/Back", combo: "MENU")]
     }
 }

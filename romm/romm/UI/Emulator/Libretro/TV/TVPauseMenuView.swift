@@ -28,6 +28,7 @@ struct TVPauseMenuView: View {
     let ps1ResolutionPreference: PPS1ResolutionPreference?
     let picturePreference: PPicturePreference?
     let analogSticksPreference: PAnalogSticksPreference?
+    let speedHotkeysPreference: PSpeedHotkeysPreference?
     /// `nil` when the game has no manual.
     let makeManualReader: (() -> TVManualReaderModel?)?
     let onResume: () -> Void
@@ -50,6 +51,7 @@ struct TVPauseMenuView: View {
     @State private var ps1EnhancedResolution = false
     @State private var pictureMode = PictureMode.sharp
     @State private var analogSticksEnabled = false
+    @State private var speedHotkeys = SpeedHotkeys.selectTriggers
     @State private var hasPad = false
     /// The tiles alone, `tileGridWidth` spans the whole card.
     @State private var gridWidth: CGFloat?
@@ -75,6 +77,7 @@ struct TVPauseMenuView: View {
         ps1ResolutionPreference: PPS1ResolutionPreference?,
         picturePreference: PPicturePreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
+        speedHotkeysPreference: PSpeedHotkeysPreference? = nil,
         makeManualReader: (() -> TVManualReaderModel?)? = nil,
         onResume: @escaping () -> Void,
         onDiscChanged: @escaping (Int) -> Void,
@@ -90,6 +93,7 @@ struct TVPauseMenuView: View {
         self.ps1ResolutionPreference = ps1ResolutionPreference
         self.picturePreference = picturePreference
         self.analogSticksPreference = analogSticksPreference
+        self.speedHotkeysPreference = speedHotkeysPreference
         self.makeManualReader = makeManualReader
         self.onResume = onResume
         self.onDiscChanged = onDiscChanged
@@ -116,6 +120,7 @@ struct TVPauseMenuView: View {
             ps1EnhancedResolution = ps1ResolutionPreference?.isEnhanced(forRomId: romId) ?? false
             pictureMode = picturePreference?.mode(forRomId: romId) ?? .sharp
             analogSticksEnabled = analogSticksPreference?.isEnabled ?? false
+            speedHotkeys = speedHotkeysPreference?.current ?? .selectTriggers
             hasPad = GCController.controllers().contains { $0.extendedGamepad != nil }
             isFastForwarding = session?.isFastForwarding ?? false
             showPALFrameRateHint = session?.shouldShowPALFrameRateHint ?? false
@@ -290,7 +295,7 @@ struct TVPauseMenuView: View {
 
     private var hotkeyBar: some View {
         HotkeyBarFlowLayout(spacing: 14, lineSpacing: 14) {
-            ForEach(TVHotkeyReference.rows(for: controllerLayout)) { row in
+            ForEach(TVHotkeyReference.rows(for: controllerLayout, speedHotkeys: speedHotkeys)) { row in
                 hotkeyChip(row)
             }
         }
@@ -571,6 +576,11 @@ struct TVPauseMenuView: View {
                         toggleSwapFaceButtons()
                     }
                 }
+                if speedHotkeysPreference != nil {
+                    settingsValueRow("Rewind & Fast Forward", value: speedHotkeys.title(for: controllerLayout), item: .speedHotkeys) { _ in
+                        toggleSpeedHotkeys()
+                    }
+                }
                 if offersPS1Resolution {
                     settingsValueRow("Resolution", value: ps1EnhancedResolution ? "2x" : "1x", item: .ps1Resolution) { _ in
                         togglePS1Resolution()
@@ -702,6 +712,7 @@ struct TVPauseMenuView: View {
     private func isSettingsItemAvailable(_ item: TVSettingsOverlayItem) -> Bool {
         switch item {
         case .controllerProfile, .swapFaceButtons: controllerProfilePreference != nil
+        case .speedHotkeys: speedHotkeysPreference != nil
         case .ps1Resolution: offersPS1Resolution
         case .picture: offersPicture
         case .dualShockAnalog: offersAnalogSticks
@@ -717,6 +728,12 @@ struct TVPauseMenuView: View {
     private func toggleSwapFaceButtons() {
         swapFaceButtons.toggle()
         controllerProfilePreference?.isSwapped = swapFaceButtons
+        session?.reloadControllerPreferences()
+    }
+
+    private func toggleSpeedHotkeys() {
+        speedHotkeys = speedHotkeys == .selectTriggers ? .thumbsticks : .selectTriggers
+        speedHotkeysPreference?.current = speedHotkeys
         session?.reloadControllerPreferences()
     }
 
@@ -945,6 +962,10 @@ struct TVPauseMenuView: View {
             togglePictureMode()
             return
         }
+        if current == .speedHotkeys, command == .left || command == .right {
+            toggleSpeedHotkeys()
+            return
+        }
         if current == .dualShockAnalog, command == .left || command == .right {
             toggleAnalogSticks()
             return
@@ -957,6 +978,7 @@ struct TVPauseMenuView: View {
             case .swapFaceButtons: toggleSwapFaceButtons()
             case .ps1Resolution: togglePS1Resolution()
             case .picture: togglePictureMode()
+            case .speedHotkeys: toggleSpeedHotkeys()
             case .dualShockAnalog: toggleAnalogSticks()
             case .palFrameRateHint: dismissPALFrameRateHint()
             case .close: closeOverlay()

@@ -30,6 +30,7 @@ final class TVLibretroPlayerViewModel {
     private let ps1ResolutionPreference: PPS1ResolutionPreference?
     private let picturePreference: PPicturePreference?
     private let rewindPreference: PRewindPreference?
+    private let speedHotkeysPreference: PSpeedHotkeysPreference?
     private let analogSticksPreference: PAnalogSticksPreference?
     private let rumblePreference: PRumblePreference?
     private let romName: String
@@ -49,6 +50,7 @@ final class TVLibretroPlayerViewModel {
         self.ps1ResolutionPreference = playback.ps1ResolutionPreference
         self.picturePreference = playback.picturePreference
         self.rewindPreference = playback.rewindPreference
+        self.speedHotkeysPreference = playback.speedHotkeysPreference
         self.analogSticksPreference = playback.analogSticksPreference
         self.rumblePreference = playback.rumblePreference
         self.romName = playback.romName
@@ -87,6 +89,7 @@ final class TVLibretroPlayerViewModel {
             ps1ResolutionPreference: ps1ResolutionPreference,
             picturePreference: picturePreference,
             rewindPreference: rewindPreference,
+            speedHotkeysPreference: speedHotkeysPreference,
             cloudSync: cloudSync,
             discSource: discSource,
             enableControllerHotkeys: true
