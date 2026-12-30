@@ -6,7 +6,6 @@ import Foundation
 enum BatteryConflictResolutionError: Error, LocalizedError {
     case noLocalBattery
     case localBatteryIsBlank
-    case noDeviceId
 
     var errorDescription: String? {
         switch self {
@@ -14,8 +13,6 @@ enum BatteryConflictResolutionError: Error, LocalizedError {
             return String(localized: "No local battery save to keep.")
         case .localBatteryIsBlank:
             return String(localized: "This device's save is blank and would overwrite the server's save with nothing.")
-        case .noDeviceId:
-            return String(localized: "This device could not be identified to the server. Reconnect and try again.")
         }
     }
 }
@@ -71,9 +68,7 @@ final class BatteryConflictResolver: PBatteryConflictResolver {
     }
 
     func keepServer(romId: Int, saveId: Int, serverUpdatedAt: Date?) async throws {
-        guard let deviceId = await syncDevice.deviceId() else {
-            throw BatteryConflictResolutionError.noDeviceId
-        }
+        let deviceId = await syncDevice.deviceId()
         try backupLocalBatteryIfNeeded(romId: romId)
 
         let platformSlug = try? getDownloadedROMUseCase.execute(romId: romId).rom.platformSlug
@@ -87,15 +82,15 @@ final class BatteryConflictResolver: PBatteryConflictResolver {
     }
 
     func keepThisDevice(romId: Int, saveId: Int?) async throws {
-        guard let deviceId = await syncDevice.deviceId() else {
-            throw BatteryConflictResolutionError.noDeviceId
-        }
         guard let local = try saveStore.readBattery(romId: romId) else {
             throw BatteryConflictResolutionError.noLocalBattery
         }
         guard !BatterySaveBlank.isBlank(local) else {
             throw BatteryConflictResolutionError.localBatteryIsBlank
         }
+
+        // `nil` on a server that knows no devices, the choice counts there too.
+        let deviceId = await syncDevice.deviceId()
 
         // Downloaded and, when it holds anything, backed up before the local
         // save takes its place: once the upload below lands, this row's

@@ -469,9 +469,8 @@ struct CloudSaveSyncServiceTests {
         #expect(fakes.confirmDownload.calls.first?.deviceId == "device-1")
     }
 
-    /// Same guard as the negotiated path, for the legacy list-based pull: a
-    /// blank server save must never overwrite a real local battery, but the
-    /// download is still confirmed so the server stops replanning it.
+    /// Same guard as the negotiated path, for the pull without a plan: a blank
+    /// server save must never overwrite a real local battery.
     @Test func pullBatteryDoesNotOverwriteANonBlankLocalWithABlankServerSave() async throws {
         let store = makeStore()
         try store.writeBattery(romId: 1, data: Data([0x01, 0x02, 0x03]))
@@ -489,7 +488,7 @@ struct CloudSaveSyncServiceTests {
         await service.pullBeforeLaunch()
 
         #expect(try store.readBattery(romId: 1) == Data([0x01, 0x02, 0x03]))
-        #expect(fakes.confirmDownload.calls.map(\.id) == [42])
+        #expect(!store.isBatteryUndecided(romId: 1))
     }
 
     /// The confirmation is best effort: a failure there must not undo the
@@ -755,6 +754,7 @@ struct CloudSaveSyncServiceTests {
         fakes.listSaves.savesByRomId[1] = [
             FakeListServerSavesUseCase.makeSchema(id: newId, romId: 1, fileName: "battery.sav", updatedAt: .distantPast)
         ]
+        fakes.downloadSave.dataForId[newId] = Data([0xAA])
         fakes.updateSave.error = nil
 
         await service.pushBatteryAsync(data: Data([0xBB]))
@@ -854,48 +854,9 @@ struct CloudSaveSyncServiceTests {
                 id: 42, romId: 1, fileName: "battery.sav", updatedAt: pulledAt.addingTimeInterval(60)
             )
         ]
+        fakes.downloadSave.dataForId[42] = Data([0x09])
 
         await service.pushBatteryAsync(data: Data([0xAA]))
-
-        #expect(fakes.updateSave.calls.isEmpty)
-        #expect(fakes.uploadSave.calls.isEmpty)
-    }
-
-    /// A negotiate response can name a row without saying when it was last
-    /// written, and a `noOp` verdict usually does; `learnBatteryUpdatedAt`
-    /// fills that gap right after the pull. That baseline must still protect
-    /// the legacy fallback from clobbering a row another device wrote while
-    /// this session was open, even though the timestamp never came from
-    /// negotiate directly.
-    @Test func legacyFallbackGuardsARowNamedWithoutATimestampByNegotiate() async throws {
-        let store = makeStore()
-        let fakes = Fakes()
-        fakes.syncDevice.deviceIdToReturn = "device-1"
-        let pulledAt = Date(timeIntervalSince1970: 1_700_000_000)
-        fakes.listSaves.savesByRomId[1] = [
-            FakeListServerSavesUseCase.makeSchema(id: 77, romId: 1, fileName: "battery.sav", updatedAt: pulledAt)
-        ]
-        let pullResponse = makeNegotiateResponse(operations: [
-            negotiateOperationJSON(action: .noOp, romId: 1, fileName: "battery.sav", saveId: 77)
-        ])
-        // The pull's negotiate succeeds with no timestamp on the op; the
-        // push's own negotiate then fails, forcing the legacy fallback to be
-        // the one that has to honor the baseline `learnBatteryUpdatedAt` set.
-        let client = NegotiateStubAPIClient(calls: [
-            { pullResponse },
-            { throw URLError(.badServerResponse) }
-        ])
-
-        let service = makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: client)
-        await service.pullBeforeLaunch()
-
-        // Another device writes that row while the game is running.
-        fakes.listSaves.savesByRomId[1] = [
-            FakeListServerSavesUseCase.makeSchema(
-                id: 77, romId: 1, fileName: "battery.sav", updatedAt: pulledAt.addingTimeInterval(60)
-            )
-        ]
-        await service.pushBatteryAsync(data: Data([0xBB]))
 
         #expect(fakes.updateSave.calls.isEmpty)
         #expect(fakes.uploadSave.calls.isEmpty)
@@ -961,44 +922,7 @@ struct CloudSaveSyncServiceTests {
         #expect(fakes.uploadSave.calls.isEmpty)
     }
 
-    // MARK: - serverBatteryId adopted from every negotiate operation
-
-    /// `serverBatteryId` must be learned from every negotiate operation that
-    /// names this ROM's battery file, not only from a `download` action: a
-    /// `noOp` verdict still names the row the server already holds. That id
-    /// only matters for the legacy fallback now (the negotiated push gets its
-    /// own verdict straight from its own negotiate call), so this proves the
-    /// fallback updates the row in place instead of creating a duplicate when
-    /// the push's own negotiate call fails.
-    @Test func serverBatteryIdAdoptedFromANoOpNegotiateOperationFeedsTheLegacyFallback() async throws {
-        let store = makeStore()
-        let fakes = Fakes()
-        fakes.syncDevice.deviceIdToReturn = "device-1"
-        fakes.listSaves.savesByRomId[1] = [
-            FakeListServerSavesUseCase.makeSchema(id: 77, romId: 1, fileName: "battery.sav")
-        ]
-        let pullResponse = makeNegotiateResponse(operations: [
-            negotiateOperationJSON(action: .noOp, romId: 1, fileName: "battery.sav", saveId: 77)
-        ])
-        let client = NegotiateStubAPIClient(calls: [
-            { pullResponse },
-            { throw URLError(.badServerResponse) }
-        ])
-
-        let service = makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: client)
-        await service.pullBeforeLaunch()
-
-        // A no_op plans nothing to fetch.
-        #expect(fakes.downloadSave.calls.isEmpty)
-
-        // The push's own negotiate fails, so it falls back to batteryTarget(),
-        // which only updates row 77 in place because the pull adopted that id.
-        await service.pushBatteryAsync(data: Data([0xBB]))
-        #expect(fakes.updateSave.calls.count == 1)
-        #expect(fakes.updateSave.calls.first?.id == 77)
-        #expect(fakes.updateSave.calls.first?.deviceId == "device-1")
-        #expect(fakes.uploadSave.calls.isEmpty)
-    }
+    // MARK: - Which row a negotiated push updates
 
     /// Negotiate is scoped to this ROM: without `rom_ids` the server would plan
     /// the whole library on every launch, so the request must name the ROM
@@ -1016,8 +940,6 @@ struct CloudSaveSyncServiceTests {
         #expect(client.requestedRomIds == [[7]])
     }
 
-    // MARK: - serverBatteryId learned deterministically among several rows
-
     /// There is no unique constraint on (rom_id, slot) server-side, so
     /// negotiate can return more than one non-state row for this ROM. The
     /// row whose name matches this device's own battery file name must win,
@@ -1027,7 +949,7 @@ struct CloudSaveSyncServiceTests {
     /// Without the deterministic pick this fails: the old "last one wins"
     /// loop instead learns "other.sav" (id 200), the last matching entry in
     /// the response, and `pushBatteryAsync` would update the wrong row.
-    @Test func serverBatteryIdPrefersTheRowMatchingThisDevicesFileNameOverTheLastOne() async throws {
+    @Test func pushPrefersTheRowMatchingThisDevicesFileNameOverTheLastOne() async throws {
         let store = makeStore()
         let fakes = Fakes()
         fakes.syncDevice.deviceIdToReturn = "device-1"
@@ -1059,7 +981,7 @@ struct CloudSaveSyncServiceTests {
     /// When none of the candidates' names match this device's own file name,
     /// the pick still has to be deterministic: the first candidate, not
     /// whichever the response happens to list last.
-    @Test func serverBatteryIdPicksTheFirstCandidateWhenNoneMatchesTheFileName() async throws {
+    @Test func pushPicksTheFirstCandidateWhenNoneMatchesTheFileName() async throws {
         let store = makeStore()
         let fakes = Fakes()
         fakes.syncDevice.deviceIdToReturn = "device-1"
@@ -1090,7 +1012,7 @@ struct CloudSaveSyncServiceTests {
     /// file name does not end in ".state". A `nil` slot (old server rows)
     /// still counts, since the server sends `null` for pre-existing battery
     /// saves.
-    @Test func serverBatteryIdIgnoresARowWithADifferentSlot() async throws {
+    @Test func pushIgnoresARowWithADifferentSlot() async throws {
         let store = makeStore()
         let fakes = Fakes()
         fakes.syncDevice.deviceIdToReturn = "device-1"
@@ -1349,10 +1271,120 @@ struct CloudSaveSyncServiceTests {
         #expect(try game.backups() == [Data([0x01])])
     }
 
-    /// When the push's own negotiate call fails (old server, network hiccup),
-    /// it must still push through the legacy `batteryTarget()` path rather
-    /// than silently dropping the save.
-    @Test func pushFallsBackToTheLegacyTargetWhenNegotiateFailsAtPush() async throws {
+    // MARK: - Servers without a sync plan (RomM before 4.9.0)
+
+    private static let hourAgo = Date(timeIntervalSinceNow: -3_600)
+    private static let inAnHour = Date(timeIntervalSinceNow: 3_600)
+
+    /// Save 5 on a server that knows neither devices nor `negotiate`.
+    private func setUpOldServer(
+        local: Data?, confirmed: Data?, server: Data?, serverUpdatedAt: Date = Self.inAnHour
+    ) throws -> ConflictSetup {
+        let store = makeStore(), fakes = Fakes()
+        if let local { try store.writeBattery(romId: 1, data: local) }
+        if let confirmed { try store.confirmBattery(romId: 1, contentHash: SaveContentHash.of(confirmed)) }
+        fakes.listSaves.savesByRomId[1] = [
+            FakeListServerSavesUseCase.makeSchema(id: 5, romId: 1, fileName: "web.srm", updatedAt: serverUpdatedAt)
+        ]
+        if let server { fakes.downloadSave.dataForId[5] = server }
+        return ConflictSetup(store: store, fakes: fakes, service: makeService(store: store, fakes: fakes, config: makeConfig()))
+    }
+
+    private static let mine = Data([0x01]), theirs = Data([0x02]), older = Data([0x03])
+
+    /// Played here without uploading it, the server has something else.
+    @Test(arguments: [nil, older], [hourAgo, inAnHour])
+    func withoutAPlanDifferentSavesAreLeftToThePlayer(confirmed: Data?, serverUpdatedAt: Date) async throws {
+        let game = try setUpOldServer(local: Self.mine, confirmed: confirmed, server: Self.theirs, serverUpdatedAt: serverUpdatedAt)
+
+        await game.service.pullBeforeLaunch()
+        await game.service.pushBatteryAsync(data: Self.mine)
+
+        #expect(try game.store.readBattery(romId: 1) == Self.mine)
+        #expect(game.store.isBatteryUndecided(romId: 1))
+        #expect(game.fakes.updateSave.calls.isEmpty && game.fakes.uploadSave.calls.isEmpty)
+        #expect(game.fakes.recordRun.outcomes.last?.conflicts == 1)
+    }
+
+    /// The local save is on the server already, so nothing is lost.
+    @Test func withoutAPlanANewerServerSaveReplacesASyncedOneAndSyncsOn() async throws {
+        let game = try setUpOldServer(local: Self.mine, confirmed: Self.mine, server: Self.theirs)
+
+        await game.service.pullBeforeLaunch()
+
+        #expect(try game.store.readBattery(romId: 1) == Self.theirs)
+        #expect(try game.backups() == [Self.mine])
+        #expect(!game.store.isBatteryUndecided(romId: 1))
+
+        await game.service.pushBatteryAsync(data: Data([0x04]))
+        #expect(game.fakes.updateSave.calls.map(\.fileData) == [Data([0x04])])
+        #expect(game.fakes.updateSave.calls.map(\.fileName) == ["web.srm"], "RomM 4.7 writes to whatever name it is given")
+    }
+
+    @Test func withoutAPlanTheSaveIsTakenWhenThereIsNoneHere() async throws {
+        let game = try setUpOldServer(local: nil, confirmed: nil, server: Self.theirs)
+
+        await game.service.pullBeforeLaunch()
+
+        #expect(try game.store.readBattery(romId: 1) == Self.theirs)
+        #expect(!game.store.isBatteryUndecided(romId: 1))
+    }
+
+    @Test func withoutAPlanEqualSavesAreConfirmedInsteadOfAskedAbout() async throws {
+        let game = try setUpOldServer(local: Self.mine, confirmed: nil, server: Self.mine)
+
+        await game.service.pullBeforeLaunch()
+
+        #expect(game.store.isBatteryOnServer(romId: 1))
+        #expect(!game.store.isBatteryUndecided(romId: 1))
+        #expect(game.fakes.updateSave.calls.isEmpty)
+    }
+
+    /// Only this device moved on since the last sync.
+    @Test func withoutAPlanProgressMadeHereGoesUp() async throws {
+        let game = try setUpOldServer(local: Self.mine, confirmed: Self.older, server: Self.older, serverUpdatedAt: Self.hourAgo)
+
+        await game.service.pullBeforeLaunch()
+        await game.service.pushBatteryAsync(data: Self.mine)
+
+        #expect(game.fakes.updateSave.calls.map(\.fileData) == [Self.mine])
+        #expect(!game.store.isBatteryUndecided(romId: 1))
+    }
+
+    @Test func withoutAPlanProgressNeverGoesIntoAnotherSlot() async throws {
+        let game = try setUpOldServer(local: Self.mine, confirmed: Self.older, server: Self.older)
+        game.fakes.listSaves.savesByRomId[1]?[0].slot = "autosave"
+
+        await game.service.pushBatteryAsync(data: Self.mine)
+
+        #expect(game.fakes.updateSave.calls.isEmpty)
+        #expect(game.fakes.uploadSave.calls.map(\.fileData) == [Self.mine])
+    }
+
+    /// Played offline: the start pulled nothing, so only the push can notice.
+    @Test func withoutAPlanAPushNeverReplacesASaveItHasNotSeen() async throws {
+        let game = try setUpOldServer(local: Self.mine, confirmed: nil, server: Self.theirs)
+
+        await game.service.pushBatteryAsync(data: Self.mine)
+
+        #expect(game.fakes.updateSave.calls.isEmpty && game.fakes.uploadSave.calls.isEmpty)
+        #expect(game.store.isBatteryUndecided(romId: 1))
+    }
+
+    /// Not knowing what is up there is no permission to replace it.
+    @Test func withoutAPlanAnUnreadableServerSaveIsLeftAlone() async throws {
+        let game = try setUpOldServer(local: Self.mine, confirmed: nil, server: nil)
+
+        await game.service.pullBeforeLaunch()
+        await game.service.pushBatteryAsync(data: Self.mine)
+
+        #expect(try game.store.readBattery(romId: 1) == Self.mine)
+        #expect(game.fakes.updateSave.calls.isEmpty && game.fakes.uploadSave.calls.isEmpty)
+        #expect(!game.store.isBatteryUndecided(romId: 1))
+    }
+
+    /// A failed negotiate must not silently drop the save.
+    @Test func pushUploadsAFreshRowWhenNegotiateFailsAndTheServerHasNone() async throws {
         let store = makeStore()
         let fakes = Fakes()
         fakes.syncDevice.deviceIdToReturn = "device-9"
@@ -1361,7 +1393,6 @@ struct CloudSaveSyncServiceTests {
         let service = makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: client)
         await service.pushBatteryAsync(data: Data([0xAA]))
 
-        // No server row known yet, so the legacy fallback creates a fresh one.
         #expect(fakes.uploadSave.calls.count == 1)
         #expect(fakes.uploadSave.calls.first?.deviceId == "device-9")
     }
@@ -1386,15 +1417,14 @@ struct CloudSaveSyncServiceTests {
         #expect(client.requests.first?.saves.first?.slot == SaveSlot.battery)
     }
 
-    // MARK: - applyDownload widens to any slot, but learns serverBatteryId only from battery
+    // MARK: - applyDownload widens to any slot
 
     /// A `download` operation for a row parked under a different slot (e.g. a
     /// web upload landing under `slot=autosave`) is still a valid download
     /// candidate for this ROM's battery (issue #208): when it is genuinely
-    /// newer than the non-blank local battery, it is applied. Its id must
-    /// still not be adopted as `serverBatteryId`, or a later push would
-    /// overwrite that foreign row instead of creating this device's own.
-    @Test func applyDownloadAppliesAGenuinelyNewerRowFromAForeignSlotButDoesNotLearnItsId() async throws {
+    /// newer than the non-blank local battery, it is applied. A later
+    /// push still creates this device's own row.
+    @Test func applyDownloadAppliesAGenuinelyNewerRowFromAForeignSlotButNeverUpdatesIt() async throws {
         let store = makeStore()
         try store.writeBattery(romId: 1, data: Data([0xAA]))
         try store.confirmBattery(romId: 1, contentHash: SaveContentHash.of(Data([0xAA])))
@@ -1427,9 +1457,6 @@ struct CloudSaveSyncServiceTests {
         #expect(try store.readBattery(romId: 1) == Data([0x12, 0x34]))
         #expect(fakes.confirmDownload.calls.map(\.id) == [999])
 
-        // serverBatteryId must not have been adopted from the foreign-slot
-        // row either, so the next push creates its own row rather than
-        // updating the other device's.
         await service.pushBatteryAsync(data: Data([0xBB]))
         #expect(fakes.uploadSave.calls.count == 1)
         #expect(fakes.updateSave.calls.isEmpty)

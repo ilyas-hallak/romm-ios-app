@@ -14,8 +14,10 @@ struct OfflineSaveGateTests {
         .appendingPathComponent("OfflineSaveGateTests-\(UUID().uuidString)", isDirectory: true))
     private let settings = Settings()
 
-    private func makeGate(_ directions: [SyncPreviewOperation.Direction], isReachable: Bool = true) -> OfflineSaveGate {
-        let operations = directions.map {
+    private func makeGate(
+        _ directions: [SyncPreviewOperation.Direction]?, withoutPlan: SaveSchema? = nil, isReachable: Bool = true
+    ) -> OfflineSaveGate {
+        let operations = directions?.map {
             SyncPreviewOperation(
                 romId: romId, direction: $0, serverFileName: nil, slot: SaveSlot.battery, emulator: nil, reason: nil,
                 serverUpdatedAt: nil, saveId: 5
@@ -23,7 +25,11 @@ struct OfflineSaveGateTests {
         }
         return OfflineSaveGate(
             saveStore: store, serverData: SingleServerDataScope(), syncSettings: settings,
-            previewSync: { _ in SyncPreview(deviceId: "d1", reportedSaveCount: 1, operations: operations) },
+            previewSync: { _ in
+                guard let operations else { throw SyncPreviewError.serverTooOld(version: "4.6.1") }
+                return SyncPreview(deviceId: "d1", reportedSaveCount: 1, operations: operations)
+            },
+            findConflictWithoutPlan: { _ in withoutPlan },
             isServerReachable: { isReachable },
             makeConflict: { [store] in
                 BatteryConflictViewModel(
@@ -74,6 +80,19 @@ struct OfflineSaveGateTests {
     @Test(arguments: [SyncPreviewOperation.Direction.upload, .download, .noOp])
     func nothingIsAskedWithoutAConflict(direction: SyncPreviewOperation.Direction) async throws {
         #expect(await start(makeGate([direction]), native) == (false, true))
+    }
+
+    /// RomM before 4.9.0 makes no plan, the saves are compared instead.
+    @Test func aServerWithoutAPlanIsAskedAboutToo() async throws {
+        let save = SaveSchema(
+            id: 5, romId: romId, userId: 1, fileName: "a.sav", fileNameNoTags: "a", fileNameNoExt: "a", fileExtension: "sav",
+            filePath: "", fileSizeBytes: 1, fullPath: "", downloadPath: "", missingFromFs: false, createdAt: Date(),
+            updatedAt: Date(), emulator: nil, screenshot: nil
+        )
+
+        #expect(await start(makeGate(nil, withoutPlan: save), native) == (true, false))
+        #expect(await start(makeGate(nil), native) == (false, true))
+        #expect(await start(makeGate([.upload], withoutPlan: save), native) == (false, true), "a plan has the last word")
     }
 
     @Test func nothingIsAskedWhenItCouldNotBeSettled() async throws {

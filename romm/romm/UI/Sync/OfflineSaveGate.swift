@@ -35,6 +35,7 @@ final class OfflineSaveGate {
     private let serverData: PServerDataScope
     private let syncSettings: PCloudSaveSyncSettings
     private let previewSync: (_ romId: Int) async throws -> SyncPreview
+    private let findConflictWithoutPlan: (_ romId: Int) async throws -> SaveSchema?
     private let isServerReachable: () async -> Bool
     private let makeConflict: MakeConflict
     private var answer: CheckedContinuation<Bool, Never>?
@@ -45,6 +46,7 @@ final class OfflineSaveGate {
         serverData: PServerDataScope,
         syncSettings: PCloudSaveSyncSettings,
         previewSync: @escaping (_ romId: Int) async throws -> SyncPreview,
+        findConflictWithoutPlan: @escaping (_ romId: Int) async throws -> SaveSchema?,
         isServerReachable: @escaping () async -> Bool,
         makeConflict: @escaping MakeConflict
     ) {
@@ -52,6 +54,7 @@ final class OfflineSaveGate {
         self.serverData = serverData
         self.syncSettings = syncSettings
         self.previewSync = previewSync
+        self.findConflictWithoutPlan = findConflictWithoutPlan
         self.isServerReachable = isServerReachable
         self.makeConflict = makeConflict
     }
@@ -62,9 +65,24 @@ final class OfflineSaveGate {
             serverData: factory.serverData,
             syncSettings: CloudSaveSyncSettings.shared,
             previewSync: { try await factory.makeSyncPreviewUseCase().execute(romIds: [$0]) },
+            findConflictWithoutPlan: { try await Self.findConflictWithoutPlan(romId: $0, factory: factory) },
             isServerReachable: { [apiClient = factory.apiClient] in await apiClient.isServerReachable() },
             makeConflict: { factory.makeBatteryConflictViewModel(romId: $0, saveId: $1, onResolved: $2) }
         )
+    }
+
+    private static func findConflictWithoutPlan(romId: Int, factory: PDependencyFactory) async throws -> SaveSchema? {
+        let check = UnplannedBatteryCheck(
+            saveStore: factory.saveStore,
+            listSavesUseCase: factory.makeListServerSavesUseCase(),
+            downloadSaveUseCase: factory.makeDownloadSaveUseCase()
+        )
+        let result = try await check.run(
+            romId: romId,
+            local: try factory.saveStore.readBattery(romId: romId),
+            platformSlug: try? factory.makeGetDownloadedROMUseCase().execute(romId: romId).rom.platformSlug
+        )
+        return result.verdict == .ask ? result.save : nil
     }
 
     /// False when the player backed out.
@@ -94,9 +112,12 @@ final class OfflineSaveGate {
         guard isUndecided || (decision.runsOnThisDevice && syncSettings.isEnabled),
               serverData.canSync(romId: romId), await isServerReachable() else { return nil }
         if isUndecided { return OpenConflict(saveId: nil) }
-        // A server that cannot tell leaves it to the sync at the start.
-        guard let preview = try? await previewSync(romId) else { return nil }
-        return preview.conflicts.first.map { OpenConflict(saveId: $0.saveId) }
+        do {
+            return try await previewSync(romId).conflicts.first.map { OpenConflict(saveId: $0.saveId) }
+        } catch {
+            // Too old to make a plan, or it failed to.
+            return (try? await findConflictWithoutPlan(romId)).flatMap { $0 }.map { OpenConflict(saveId: $0.id) }
+        }
     }
 
     func decideLater() {
