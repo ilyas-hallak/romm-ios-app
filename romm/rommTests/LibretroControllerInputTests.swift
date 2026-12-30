@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import GameController
 import Testing
 @testable import romm
 
@@ -149,6 +150,46 @@ struct LibretroControllerInputTests {
     @Test func aPadWithoutStickClicksKeepsTheTriggers() {
         #expect(SpeedHotkeys.thumbsticks.supported(hasStickClicks: false) == .selectTriggers)
         #expect(SpeedHotkeys.thumbsticks.supported(hasStickClicks: true) == .thumbsticks)
+    }
+
+    /// Only a pad with a touchpad has a choice, and it starts on the touchpad.
+    @Test(arguments: [
+        (SelectButton?.none, true, SelectButton.touchpad),
+        (.standard, true, .standard),
+        (.touchpad, true, .touchpad),
+        (nil, false, .standard),
+        (.touchpad, false, .standard),
+    ])
+    func selectFollowsThePadUntilChosen(chosen: SelectButton?, hasTouchpad: Bool, expected: SelectButton) {
+        #expect(SelectButton.resolved(chosen: chosen, hasTouchpad: hasTouchpad) == expected)
+    }
+
+    @Test func remembersTheChosenSelectButton() throws {
+        let suite = "SelectButtonTests"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = UserDefaultsSelectButtonPreferenceStore(userDefaults: defaults)
+        #expect(store.chosen == nil)
+        store.chosen = .standard
+        #expect(UserDefaultsSelectButtonPreferenceStore(userDefaults: defaults).chosen == .standard)
+    }
+
+    /// The labels follow the pad in hand, whatever profile was picked.
+    @Test func theHotkeyListNamesTheSelectButtonInUse() {
+        #expect(SelectButton.touchpad.hotkeyLabel(hasTouchpad: true) == "TOUCHPAD")
+        #expect(SelectButton.standard.hotkeyLabel(hasTouchpad: true) == "SHARE")
+        #expect(SelectButton.standard.hotkeyLabel(hasTouchpad: false) == "SELECT")
+
+        let rows = TVHotkeyReference.rows(for: .xbox, speedHotkeys: .thumbsticks, selectLabel: "TOUCHPAD")
+        #expect(rows.map(\.combo) == ["TOUCHPAD+RB", "TOUCHPAD+LB", "RS (hold)", "LS (hold)", "MENU"])
+    }
+
+    /// A pad without a touchpad must never lose its Select.
+    @Test func selectFallsBackToTheOwnButtonWithoutATouchpad() throws {
+        let pad = try #require(GCController.withExtendedGamepad().extendedGamepad)
+        #expect(pad.touchpadClick == nil)
+        #expect(pad.selectElement(for: .touchpad) === pad.buttonOptions)
+        #expect(pad.selectElement(for: .standard) === pad.buttonOptions)
     }
 
     @Test func speedHotkeysKeepTheOldButtonsUntilChanged() throws {

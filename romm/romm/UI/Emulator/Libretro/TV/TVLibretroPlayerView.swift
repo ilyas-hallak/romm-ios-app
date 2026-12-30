@@ -25,6 +25,7 @@ struct TVLibretroPlayerView: View {
     private let picturePreference: PPicturePreference?
     private let analogSticksPreference: PAnalogSticksPreference?
     private let speedHotkeysPreference: PSpeedHotkeysPreference?
+    private let selectButtonPreference: PSelectButtonPreference?
 
     init(playback: TVPlayback, getLastSyncUseCase: PGetLastSyncUseCase? = nil, onQuit: @escaping () -> Void) {
         self._viewModel = State(wrappedValue: TVLibretroPlayerViewModel(playback: playback))
@@ -38,6 +39,7 @@ struct TVLibretroPlayerView: View {
         self.picturePreference = playback.picturePreference
         self.analogSticksPreference = playback.analogSticksPreference
         self.speedHotkeysPreference = playback.speedHotkeysPreference
+        self.selectButtonPreference = playback.selectButtonPreference
     }
 
     var body: some View {
@@ -158,6 +160,7 @@ struct TVLibretroPlayerView: View {
                     picturePreference: picturePreference,
                     analogSticksPreference: analogSticksPreference,
                     speedHotkeysPreference: speedHotkeysPreference,
+                    selectButtonPreference: selectButtonPreference,
                     makeManualReader: viewModel.hasManual ? { viewModel.makeManualReader() } : nil,
                     onResume: { showMenu = false },
                     onDiscChanged: { showToast("Disc \($0) inserted", for: .seconds(3)) },

@@ -29,12 +29,12 @@ enum TVHotkeyAction: CaseIterable {
 
     /// "SELECT+R1" style combo, as the connected controller family prints
     /// its buttons, with held ones marked.
-    func comboLabel(for layout: ControllerLayout, speedHotkeys: SpeedHotkeys) -> String {
+    func comboLabel(for layout: ControllerLayout, speedHotkeys: SpeedHotkeys, selectLabel: String) -> String {
         switch (self, speedHotkeys) {
         case (.rewind, .thumbsticks): return "\(layout.l3Label) (hold)"
         case (.fastForward, .thumbsticks): return "\(layout.r3Label) (hold)"
         default:
-            let combo = "SELECT+\(buttonLabel(for: layout))"
+            let combo = "\(selectLabel)+\(buttonLabel(for: layout))"
             return isHeld ? "\(combo) (hold)" : combo
         }
     }
@@ -50,9 +50,13 @@ enum TVHotkeyReference {
         let combo: String
     }
 
-    static func rows(for layout: ControllerLayout, speedHotkeys: SpeedHotkeys) -> [Row] {
+    static func rows(for layout: ControllerLayout, speedHotkeys: SpeedHotkeys, selectLabel: String) -> [Row] {
         TVHotkeyAction.allCases.map { action in
-            Row(id: action.title, title: action.title, combo: action.comboLabel(for: layout, speedHotkeys: speedHotkeys))
+            Row(
+                id: action.title,
+                title: action.title,
+                combo: action.comboLabel(for: layout, speedHotkeys: speedHotkeys, selectLabel: selectLabel)
+            )
         } + [Row(id: "Pause/Back", title: "Pause/Back", combo: "MENU")]
     }
 }

@@ -43,7 +43,8 @@ struct TVSettingsView: View {
                         controllerProfilePreference: controllerProfilePreference,
                         analogSticksPreference: dependencies.analogSticksPreference,
                         rumblePreference: dependencies.rumblePreference,
-                        speedHotkeysPreference: dependencies.speedHotkeysPreference
+                        speedHotkeysPreference: dependencies.speedHotkeysPreference,
+                        selectButtonPreference: dependencies.selectButtonPreference
                     )
                 }
                 TVSettingsLinkRow(
