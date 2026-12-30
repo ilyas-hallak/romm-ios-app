@@ -25,6 +25,9 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
     private let ps1ResolutionPreference: PPS1ResolutionPreference?
     private let picturePreference: PPicturePreference?
     private let rewindPreference: PRewindPreference?
+    private let speedHotkeysPreference: PSpeedHotkeysPreference?
+    private let selectButtonPreference: PSelectButtonPreference?
+    private let controlsHintPreference: PControlsHintPreference?
     private let analogSticksPreference: PAnalogSticksPreference?
     private let rumblePreference: PRumblePreference?
     private let manualRepository: PManualFileRepository?
@@ -42,6 +45,9 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         ps1ResolutionPreference: PPS1ResolutionPreference? = nil,
         picturePreference: PPicturePreference? = nil,
         rewindPreference: PRewindPreference? = nil,
+        speedHotkeysPreference: PSpeedHotkeysPreference? = nil,
+        selectButtonPreference: PSelectButtonPreference? = nil,
+        controlsHintPreference: PControlsHintPreference? = nil,
         analogSticksPreference: PAnalogSticksPreference? = nil,
         rumblePreference: PRumblePreference? = nil,
         manualRepository: PManualFileRepository? = nil,
@@ -58,6 +64,9 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
         self.ps1ResolutionPreference = ps1ResolutionPreference
         self.picturePreference = picturePreference
         self.rewindPreference = rewindPreference
+        self.speedHotkeysPreference = speedHotkeysPreference
+        self.selectButtonPreference = selectButtonPreference
+        self.controlsHintPreference = controlsHintPreference
         self.analogSticksPreference = analogSticksPreference
         self.rumblePreference = rumblePreference
         self.manualRepository = manualRepository
@@ -132,6 +141,9 @@ final class TVLibretroPlaybackHandler: TVRomPlaybackHandling {
             ps1ResolutionPreference: ps1ResolutionPreference,
             picturePreference: picturePreference,
             rewindPreference: rewindPreference,
+            speedHotkeysPreference: speedHotkeysPreference,
+            selectButtonPreference: selectButtonPreference,
+            controlsHintPreference: controlsHintPreference,
             analogSticksPreference: analogSticksPreference,
             rumblePreference: rumblePreference,
             manualRepository: manualRepository,

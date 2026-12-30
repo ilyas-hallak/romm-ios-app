@@ -10,32 +10,48 @@ struct TVControllerSettingsView: View {
     let controllerProfilePreference: PControllerProfilePreference
     let analogSticksPreference: PAnalogSticksPreference
     let rumblePreference: PRumblePreference
+    let speedHotkeysPreference: PSpeedHotkeysPreference
+    let selectButtonPreference: PSelectButtonPreference
+    let controlsHintPreference: PControlsHintPreference
     @State private var controllerProfile: ControllerProfile
     @State private var swapFaceButtons: Bool
     @State private var analogSticksEnabled: Bool
     @State private var rumbleEnabled: Bool
     @State private var rumbleIntensity: RumbleIntensity
-    @State private var connectedLayout: ControllerLayout?
+    @State private var speedHotkeys: SpeedHotkeys
+    @State private var chosenSelect: SelectButton?
+    @State private var showsControlsHint: Bool
+    @State private var pad = ConnectedPad.notConnected
+    @State private var offersSelectButton = false
 
     init(
         controllerProfilePreference: PControllerProfilePreference,
         analogSticksPreference: PAnalogSticksPreference,
-        rumblePreference: PRumblePreference
+        rumblePreference: PRumblePreference,
+        speedHotkeysPreference: PSpeedHotkeysPreference,
+        selectButtonPreference: PSelectButtonPreference,
+        controlsHintPreference: PControlsHintPreference
     ) {
         self.controllerProfilePreference = controllerProfilePreference
         self.analogSticksPreference = analogSticksPreference
         self.rumblePreference = rumblePreference
+        self.speedHotkeysPreference = speedHotkeysPreference
+        self.selectButtonPreference = selectButtonPreference
+        self.controlsHintPreference = controlsHintPreference
         self._controllerProfile = State(initialValue: controllerProfilePreference.profile)
         self._swapFaceButtons = State(initialValue: controllerProfilePreference.isSwapped)
         self._analogSticksEnabled = State(initialValue: analogSticksPreference.isEnabled)
         self._rumbleEnabled = State(initialValue: rumblePreference.isEnabled)
         self._rumbleIntensity = State(initialValue: rumblePreference.intensity)
+        self._speedHotkeys = State(initialValue: speedHotkeysPreference.current)
+        self._chosenSelect = State(initialValue: selectButtonPreference.chosen)
+        self._showsControlsHint = State(initialValue: controlsHintPreference.isEnabled)
     }
 
     /// What the hotkey labels below follow: the profile's own layout, or the
     /// connected pad's while the profile is `automatic`.
     private var layout: ControllerLayout {
-        controllerProfile.layout(detected: connectedLayout)
+        controllerProfile.layout(detected: pad.layout)
     }
 
     var body: some View {
@@ -89,25 +105,83 @@ struct TVControllerSettingsView: View {
 
             TVSettingsSection(
                 header: "In-Game Hotkeys",
-                footer: "Hold Select and press the other button. A short Select press on its own still reaches the game"
+                footer: speedHotkeysFooter
             ) {
-                ForEach(TVHotkeyReference.rows(for: layout).dropLast()) { row in
+                if offersSelectButton {
+                    TVSettingsPickerRow(
+                        title: "Select Button",
+                        options: SelectButton.allCases,
+                        selection: Binding(
+                            get: { .resolved(chosen: chosenSelect, hasTouchpad: true) },
+                            set: { chosenSelect = $0 }
+                        ),
+                        optionTitle: \.title
+                    )
+                    .onChange(of: chosenSelect) { _, newValue in
+                        selectButtonPreference.chosen = newValue
+                    }
+                }
+                TVSettingsPickerRow(
+                    title: "Rewind & Fast Forward",
+                    options: SpeedHotkeys.allCases,
+                    selection: $speedHotkeys,
+                    optionTitle: { $0.title(for: layout) }
+                )
+                .onChange(of: speedHotkeys) { _, newValue in
+                    speedHotkeysPreference.current = newValue
+                }
+                TVSettingsToggleRow(title: "Show Controls at Game Start", isOn: $showsControlsHint)
+                    .onChange(of: showsControlsHint) { _, newValue in
+                        controlsHintPreference.isEnabled = newValue
+                    }
+                // Without the Pause/Back row, that is a system press, not a setting.
+                ForEach(TVHotkeyReference.rows(for: layout, speedHotkeys: usedSpeedHotkeys, selectLabel: selectLabel).dropLast()) { row in
                     TVSettingsInfoRow(title: row.combo, value: row.title)
                 }
             }
         }
-        .onAppear { connectedLayout = Self.detectConnectedLayout() }
+        .onAppear {
+            readPreferences()
+            readConnectedPad()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
-            connectedLayout = Self.detectConnectedLayout()
+            readConnectedPad()
         }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in
-            connectedLayout = Self.detectConnectedLayout()
+            readConnectedPad()
         }
     }
 
-    /// The Pause/Back row (the Menu button) belongs on the quick menu's
-    /// hotkey bar but not here, it's a system press, not a setting.
-    private static func detectConnectedLayout() -> ControllerLayout? {
-        GCController.controllers().lazy.compactMap { ControllerLayout.detect($0) }.first
+    private var speedHotkeysFooter: String {
+        let select = "Hold Select and press the other button. A short Select press on its own still reaches the game"
+        guard speedHotkeys == .thumbsticks else { return select }
+        guard pad.hasStickClicks else { return select + ". The sticks of this controller cannot be clicked, so it keeps using Select" }
+        return select + ". Clicking the sticks no longer reaches the game"
+    }
+
+    private var usedSpeedHotkeys: SpeedHotkeys {
+        speedHotkeys.supported(hasStickClicks: pad.hasStickClicks)
+    }
+
+    private var selectButton: SelectButton {
+        .resolved(chosen: chosenSelect, hasTouchpad: pad.hasTouchpad)
+    }
+
+    private var selectLabel: String { selectButton.label(hasTouchpad: pad.hasTouchpad) }
+
+    /// The page stays alive behind another tab, where the in-game menu can change all of these.
+    private func readPreferences() {
+        controllerProfile = controllerProfilePreference.profile
+        swapFaceButtons = controllerProfilePreference.isSwapped
+        analogSticksEnabled = analogSticksPreference.isEnabled
+        speedHotkeys = speedHotkeysPreference.current
+        chosenSelect = selectButtonPreference.chosen
+        showsControlsHint = controlsHintPreference.isEnabled
+    }
+
+    /// The first pad in the list is player one, as in a game.
+    private func readConnectedPad() {
+        pad = GCController.controllers().first { $0.extendedGamepad != nil }.map(ConnectedPad.init) ?? .notConnected
+        offersSelectButton = ConnectedPad.isTouchpadConnected
     }
 }

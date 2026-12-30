@@ -8,6 +8,8 @@
 //  doubles as the system Menu press there (see `LibretroGameViewController`).
 //
 
+import Foundation
+import GameController
 import Testing
 @testable import romm
 
@@ -127,6 +129,77 @@ struct LibretroControllerInputTests {
                 #expect(LibretroControllerInput.faceButton(position, swapped: swapped) != button)
             }
         }
+    }
+
+    @Test func stickClicksReachTheGameUnlessTheyAreHotkeys() {
+        #expect(LibretroControllerInput.thumbstick(for: .l3, speedHotkeys: .selectTriggers) == nil)
+        #expect(LibretroControllerInput.thumbstick(for: .r3, speedHotkeys: .selectTriggers) == nil)
+        #expect(LibretroControllerInput.thumbstick(for: .l3, speedHotkeys: .thumbsticks) == .left)
+        #expect(LibretroControllerInput.thumbstick(for: .r3, speedHotkeys: .thumbsticks) == .right)
+    }
+
+    @Test func onlyTheTriggersLeaveSelectWhenTheSticksTakeOver() {
+        #expect(LibretroControllerInput.hotkeyButton(for: .l2, speedHotkeys: .selectTriggers) == .l2)
+        #expect(LibretroControllerInput.hotkeyButton(for: .r2, speedHotkeys: .selectTriggers) == .r2)
+        #expect(LibretroControllerInput.hotkeyButton(for: .l2, speedHotkeys: .thumbsticks) == nil)
+        #expect(LibretroControllerInput.hotkeyButton(for: .r2, speedHotkeys: .thumbsticks) == nil)
+        #expect(LibretroControllerInput.hotkeyButton(for: .l, speedHotkeys: .thumbsticks) == .l1)
+        #expect(LibretroControllerInput.hotkeyButton(for: .r, speedHotkeys: .thumbsticks) == .r1)
+    }
+
+    @Test func aPadWithoutStickClicksKeepsTheTriggers() {
+        #expect(SpeedHotkeys.thumbsticks.supported(hasStickClicks: false) == .selectTriggers)
+        #expect(SpeedHotkeys.thumbsticks.supported(hasStickClicks: true) == .thumbsticks)
+    }
+
+    /// Only a pad with a touchpad has a choice, and it starts on the touchpad.
+    @Test(arguments: [
+        (SelectButton?.none, true, SelectButton.touchpad),
+        (.standard, true, .standard),
+        (.touchpad, true, .touchpad),
+        (nil, false, .standard),
+        (.touchpad, false, .standard),
+    ])
+    func selectFollowsThePadUntilChosen(chosen: SelectButton?, hasTouchpad: Bool, expected: SelectButton) {
+        #expect(SelectButton.resolved(chosen: chosen, hasTouchpad: hasTouchpad) == expected)
+    }
+
+    @Test func remembersTheChosenSelectButton() throws {
+        let suite = "SelectButtonTests"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = UserDefaultsSelectButtonPreferenceStore(userDefaults: defaults)
+        #expect(store.chosen == nil)
+        store.chosen = .standard
+        #expect(UserDefaultsSelectButtonPreferenceStore(userDefaults: defaults).chosen == .standard)
+    }
+
+    /// The labels follow the pad in hand, whatever profile was picked.
+    @Test func theHotkeyListNamesTheSelectButtonInUse() {
+        #expect(SelectButton.touchpad.label(hasTouchpad: true) == "Touchpad")
+        #expect(SelectButton.standard.label(hasTouchpad: true) == "Share")
+        #expect(SelectButton.standard.label(hasTouchpad: false) == "Select")
+
+        let rows = TVHotkeyReference.rows(for: .xbox, speedHotkeys: .thumbsticks, selectLabel: "Touchpad")
+        #expect(rows.map(\.combo) == ["TOUCHPAD+RB", "TOUCHPAD+LB", "RS (hold)", "LS (hold)", "MENU"])
+    }
+
+    /// A pad without a touchpad must never lose its Select.
+    @Test func selectFallsBackToTheOwnButtonWithoutATouchpad() throws {
+        let pad = try #require(GCController.withExtendedGamepad().extendedGamepad)
+        #expect(pad.touchpadClick == nil)
+        #expect(pad.selectElement(for: .touchpad) === pad.buttonOptions)
+        #expect(pad.selectElement(for: .standard) === pad.buttonOptions)
+    }
+
+    @Test func speedHotkeysKeepTheOldButtonsUntilChanged() throws {
+        let suite = "SpeedHotkeysTests"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = UserDefaultsSpeedHotkeysPreferenceStore(userDefaults: defaults)
+        #expect(store.current == .selectTriggers)
+        store.current = .thumbsticks
+        #expect(UserDefaultsSpeedHotkeysPreferenceStore(userDefaults: defaults).current == .thumbsticks)
     }
 }
 

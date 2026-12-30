@@ -60,10 +60,11 @@ enum TVStateOverlayItem: Hashable, CaseIterable {
 
 /// A row inside the Settings overlay.
 enum TVSettingsOverlayItem: Hashable, CaseIterable {
-    case controllerProfile, swapFaceButtons, ps1Resolution, picture, dualShockAnalog, palFrameRateHint, close
+    case controllerProfile, swapFaceButtons, selectButton, speedHotkeys, ps1Resolution, picture, dualShockAnalog, controlsHint, palFrameRateHint, close
 
     static let order: [TVSettingsOverlayItem] = [
-        .controllerProfile, .swapFaceButtons, .ps1Resolution, .picture, .dualShockAnalog, .palFrameRateHint, .close,
+        .controllerProfile, .swapFaceButtons, .selectButton, .speedHotkeys, .ps1Resolution, .picture, .dualShockAnalog,
+        .controlsHint, .palFrameRateHint, .close,
     ]
 }
 

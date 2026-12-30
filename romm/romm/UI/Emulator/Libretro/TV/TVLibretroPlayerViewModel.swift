@@ -13,6 +13,8 @@ final class TVLibretroPlayerViewModel {
     var errorMessage: String?
     var session: LibretroSession?
     var isLoading = true
+    /// The loading screen goes earlier than this when a save is still being fetched.
+    private(set) var hasStarted = false
     private(set) var hasManual = false
     var onMenuRequested: (() -> Void)?
     var onHotkeyFeedback: ((ControllerHotkeyFeedback) -> Void)?
@@ -30,6 +32,8 @@ final class TVLibretroPlayerViewModel {
     private let ps1ResolutionPreference: PPS1ResolutionPreference?
     private let picturePreference: PPicturePreference?
     private let rewindPreference: PRewindPreference?
+    private let speedHotkeysPreference: PSpeedHotkeysPreference?
+    private let selectButtonPreference: PSelectButtonPreference?
     private let analogSticksPreference: PAnalogSticksPreference?
     private let rumblePreference: PRumblePreference?
     private let romName: String
@@ -49,6 +53,8 @@ final class TVLibretroPlayerViewModel {
         self.ps1ResolutionPreference = playback.ps1ResolutionPreference
         self.picturePreference = playback.picturePreference
         self.rewindPreference = playback.rewindPreference
+        self.speedHotkeysPreference = playback.speedHotkeysPreference
+        self.selectButtonPreference = playback.selectButtonPreference
         self.analogSticksPreference = playback.analogSticksPreference
         self.rumblePreference = playback.rumblePreference
         self.romName = playback.romName
@@ -87,12 +93,15 @@ final class TVLibretroPlayerViewModel {
             ps1ResolutionPreference: ps1ResolutionPreference,
             picturePreference: picturePreference,
             rewindPreference: rewindPreference,
+            speedHotkeysPreference: speedHotkeysPreference,
+            selectButtonPreference: selectButtonPreference,
             cloudSync: cloudSync,
             discSource: discSource,
             enableControllerHotkeys: true
         )
         s.onMenuRequested = { [weak self] in self?.onMenuRequested?() }
         s.onHotkeyFeedback = { [weak self] feedback in self?.onHotkeyFeedback?(feedback) }
+        s.onStarted = { [weak self] in self?.hasStarted = true }
         s.onNotice = { [weak self] text in self?.onNotice?(text) }
         s.onRewindProgress = { [weak self] progress in self?.onRewindProgress?(progress) }
         session = s

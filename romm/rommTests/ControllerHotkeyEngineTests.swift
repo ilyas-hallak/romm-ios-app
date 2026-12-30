@@ -318,4 +318,32 @@ struct ControllerHotkeyEngineTests {
         let result = engine.selectPressed()
         #expect(result.scheduleComboTimeout)
     }
+
+    // MARK: - Stick clicks
+
+    @Test func holdingAStickClickRunsItsActionUntilRelease() {
+        var engine = ControllerHotkeyEngine()
+        #expect(engine.thumbstickPressed(.left) == .setRewinding(true))
+        #expect(engine.thumbstickPressed(.left) == nil)
+        #expect(engine.thumbstickReleased(.left) == .setRewinding(false))
+        #expect(engine.thumbstickReleased(.left) == nil)
+        #expect(engine.thumbstickPressed(.right) == .setFastForwarding(true))
+        #expect(engine.thumbstickReleased(.right) == .setFastForwarding(false))
+    }
+
+    @Test func aQuickSaveDoesNotEndAHeldStickClick() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.thumbstickPressed(.right)
+        _ = engine.selectPressed()
+        #expect(engine.buttonPressed(.r1) == .quickSave)
+        #expect(engine.selectReleased().cleanup.isEmpty)
+        #expect(engine.thumbstickReleased(.right) == .setFastForwarding(false))
+    }
+
+    @Test func forceResetEndsAHeldStickClick() {
+        var engine = ControllerHotkeyEngine()
+        _ = engine.thumbstickPressed(.left)
+        #expect(engine.forceReset().cleanup == [.setRewinding(false)])
+        #expect(engine.thumbstickReleased(.left) == nil)
+    }
 }
