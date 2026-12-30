@@ -16,6 +16,7 @@ nonisolated final class ServerDataRepository: PServerDataRepository, @unchecked 
     private let fileURL: URL
     private let files: PServerDataFiles
     private let userDefaults: UserDefaults
+    private let notificationCenter: NotificationCenter
     private let lock = NSLock()
     private var view = ServerDataView(index: ServerDataIndex())
     private var isLoaded = false
@@ -24,11 +25,13 @@ nonisolated final class ServerDataRepository: PServerDataRepository, @unchecked 
     init(
         fileURL: URL = URL.applicationSupportDirectory.appendingPathComponent("server-data.json"),
         files: PServerDataFiles = ServerDataFiles(),
-        userDefaults: UserDefaults = .standard
+        userDefaults: UserDefaults = .standard,
+        notificationCenter: NotificationCenter = .default
     ) {
         self.fileURL = fileURL
         self.files = files
         self.userDefaults = userDefaults
+        self.notificationCenter = notificationCenter
     }
 
     // MARK: - PServerDataScope
@@ -80,10 +83,12 @@ nonisolated final class ServerDataRepository: PServerDataRepository, @unchecked 
             refreshLegacyEntries(in: &view)
             applyRejections(in: &view)
         }
+        postAccountChange()
     }
 
     func settle(userId: Int, name: String, signInAt: Date) -> Bool {
-        write { view in
+        defer { postAccountChange() }
+        return write { view in
             guard let account = view.currentAccount else { return true }
             let isTaken = view.currentServer?.accounts.contains { $0.id != account.id && $0.userId == userId } ?? false
             guard (account.userId ?? userId) == userId, !isTaken else {
@@ -108,6 +113,7 @@ nonisolated final class ServerDataRepository: PServerDataRepository, @unchecked 
             view.isSettled = false
             signIns += 1
         }
+        postAccountChange()
     }
 
     func applyRejections() {
@@ -215,6 +221,11 @@ nonisolated final class ServerDataRepository: PServerDataRepository, @unchecked 
     }
 
     // MARK: - Private
+
+    /// Only outside the lock, observers read from here.
+    private func postAccountChange() {
+        notificationCenter.post(name: .signedInAccountChanged, object: nil)
+    }
 
     /// Both would end up under the same id, and one would hide the other, so
     /// this refuses when the account already has data of its own.

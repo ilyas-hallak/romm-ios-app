@@ -379,6 +379,7 @@ class AppViewModel {
                 Task { @MainActor in
                     guard let self, self.appState == .authenticated else { return }
                     await self.resolveServerEndpoint()
+                    await self.settleAccount()
                 }
             }
             .store(in: &cancellables)

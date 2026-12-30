@@ -35,6 +35,13 @@ nonisolated final class FakeIncomingRomFileRepository: PIncomingRomFileRepositor
         )
     }
 
+    /// Puts a file where the job expects it.
+    func seed(for job: RomUploadJob) {
+        let url = resolve(relativePath: job.stagedFilePath)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(count: Int(job.fileSize)).write(to: url)
+    }
+
     func stage(url: URL) throws -> StagedRomFile {
         if let stageError { throw stageError }
         return seed(fileName: url.lastPathComponent, contents: try Data(contentsOf: url))

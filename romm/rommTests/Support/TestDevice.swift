@@ -9,6 +9,7 @@ final class TestDevice {
         .appendingPathComponent("TestDevice-\(UUID().uuidString)", isDirectory: true)
     let userDefaults = UserDefaults(suiteName: "TestDevice-\(UUID().uuidString)")!
     private(set) var serverData: ServerDataRepository!
+    private let notificationCenter: NotificationCenter
 
     var indexURL: URL { root.appendingPathComponent("Support/server-data.json") }
     var savesURL: URL { root.appendingPathComponent("Saves") }
@@ -19,7 +20,8 @@ final class TestDevice {
         LocalSaveStoreRepository(rootDirectory: savesURL, serverData: serverData)
     }
 
-    init() throws {
+    init(notificationCenter: NotificationCenter = NotificationCenter()) throws {
+        self.notificationCenter = notificationCenter
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         relaunch()
     }
@@ -28,7 +30,8 @@ final class TestDevice {
 
     func relaunch() {
         serverData = ServerDataRepository(
-            fileURL: indexURL, files: ServerDataFiles(documents: root), userDefaults: userDefaults
+            fileURL: indexURL, files: ServerDataFiles(documents: root), userDefaults: userDefaults,
+            notificationCenter: notificationCenter
         )
     }
 
