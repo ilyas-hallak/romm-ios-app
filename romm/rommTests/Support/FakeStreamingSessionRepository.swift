@@ -24,6 +24,9 @@ final class FakeStreamingSessionRepository: PStreamingSessionRepository {
     /// Claims wait for as long as this is set.
     var holdsClaims = false
     var onStatus: () -> Void = {}
+    var reachable = true
+
+    func isServerReachable() async -> Bool { reachable }
 
     func availability() async throws -> StreamingAvailability {
         try await answer(.availability, from: \.availabilities)

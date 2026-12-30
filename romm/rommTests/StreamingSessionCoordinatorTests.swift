@@ -140,6 +140,29 @@ struct StreamingSessionCoordinatorTests {
         #expect(repository.calls == [.claim(romId: 7, memoryCard: nil), .release(claimedAt: "now", saving: true)])
     }
 
+    @Test func doesNotBlameTheStreamingServerWhenRomMIsGone() async {
+        repository.holdsClaims = true
+        repository.reachable = false
+        let coordinator = makeCoordinator(limitPasses: true)
+        coordinator.start(romId: 7, memoryCard: nil)
+        await over(coordinator)
+        #expect(coordinator.state == .failed(.unreachable))
+    }
+
+    /// The time RomM was gone is no silence of the container.
+    @Test func aSlowAnswerAfterARestartOfRomMDoesNotEndTheLaunch() async {
+        let time = FakeTime()
+        repository.statuses = [.failure(Self.offline), .success(.launching(isUnpacking: false)), .success(.ready(Fake.room))]
+        repository.onStatus = { [repository] in
+            time.pass(.seconds(repository.calls.contains(.status) ? 5 : 35))
+        }
+        let clock = FakeClock(stopsAfter: 2)
+        let coordinator = makeCoordinator(clock, now: time.now)
+        coordinator.start(romId: 7, memoryCard: nil)
+        await clock.waitUntilStopped()
+        #expect(coordinator.state == .ready(Fake.room))
+    }
+
     /// The server would only answer that the player's own claim is in the way.
     @Test func tryingAgainWaitsForTheLateReservation() async {
         repository.holdsClaims = true

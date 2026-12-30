@@ -185,9 +185,7 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
         work = Task {
             do {
                 if let pendingRelease {
-                    guard await inTime({ await pendingRelease.value }) != nil else {
-                        throw StreamingError.streamingServerUnreachable
-                    }
+                    guard await inTime({ await pendingRelease.value }) != nil else { throw await reasonForSilence() }
                     self.pendingRelease = nil
                 }
                 for index in unreleased.indices { unreleased[index].isCurrent = false }
@@ -278,7 +276,11 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
             guard let session = try? await claim.value else { return false }
             return await release(session, saving: true, isCurrent: false).value
         }
-        throw StreamingError.streamingServerUnreachable
+        throw await reasonForSilence()
+    }
+
+    func reasonForSilence() async -> StreamingError {
+        await repository.isServerReachable() ? .streamingServerUnreachable : .unreachable
     }
 
     /// Nil when it takes longer than the player should wait. It goes on then.
@@ -321,22 +323,26 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
     private func waitUntilReady(_ session: StreamingSession, isNew: Bool) async throws -> StreamRoom? {
         var missedPolls = 0
         var polls = 0
-        var lastSign = now()
+        var silentSince: SuspendingClock.Instant?
+        var offlineSince: SuspendingClock.Instant?
         while polls < Self.maximumLaunchPolls {
+            let asked = now()
             do {
-                let asked = now()
                 let status = try await repository.status(of: session)
                 try Task.checkCancellation()
                 missedPolls = 0
+                offlineSince = nil
                 switch status {
                 case .ready(let room): return room
                 case .launching(let isUnpacking):
                     state = .launching(isUnpacking: isUnpacking)
                     if !isUnpacking { polls += 1 }
                     if isUnpacking || now() - asked < Self.silentAnswer {
-                        lastSign = now()
-                    } else if now() - lastSign >= Self.signLimit {
-                        throw StreamingError.streamingServerUnreachable
+                        silentSince = nil
+                    } else {
+                        let start = silentSince ?? asked
+                        guard now() - start < Self.signLimit else { throw StreamingError.streamingServerUnreachable }
+                        silentSince = start
                     }
                 case .ended(let reason?):
                     endedByServer(reason: reason)
@@ -350,7 +356,11 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
                     throw StreamingError.launchFailed
                 }
             } catch let error where Self.isPassing(error) {
-                guard missedPolls < Self.missedPollPauses.count, now() - lastSign < Self.offlineLimit else {
+                // Says nothing about the container.
+                silentSince = nil
+                let start = offlineSince ?? asked
+                offlineSince = start
+                guard missedPolls < Self.missedPollPauses.count, now() - start < Self.offlineLimit else {
                     throw StreamingError.unreachable
                 }
                 try await sleep(Self.missedPollPauses[missedPolls])

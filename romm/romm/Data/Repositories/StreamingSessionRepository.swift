@@ -103,6 +103,8 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
         }
     }
 
+    func isServerReachable() async -> Bool { await apiClient.isServerReachable() }
+
     private func isServerNewEnough() async throws -> Bool {
         let version: String
         if let known = heartbeatRepository.getLastKnownServerVersion() {

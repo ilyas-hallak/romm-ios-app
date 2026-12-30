@@ -180,8 +180,10 @@ final class TVStreamViewModel {
         returnLimitTask = Task {
             try? await sleep(Self.returnLimit)
             guard !Task.isCancelled else { return }
+            let reason = await coordinator.reasonForSilence()
+            guard !Task.isCancelled else { return }
             stopWaiting()
-            screen = .dialog(.failed(.streamingServerUnreachable))
+            screen = .dialog(.failed(reason))
         }
         beginTask = Task {
             await coordinator.end(saving: true)
@@ -282,10 +284,16 @@ final class TVStreamViewModel {
         stopWaiting()
         stopStream()
         screen = .dialog(.closing)
+        returnLimitTask = Task {
+            try? await sleep(Self.returnLimit)
+            if !Task.isCancelled { screen = .dialog(.closingSlowly) }
+        }
         leaveTask = Task {
             await coordinator.end(saving: true)
+            returnLimitTask?.cancel()
             await audioSession.giveBack()
             isLeaving = false
+            guard screen != .closed else { return }
             switch coordinator.state {
             case .failed(.notReleased): screen = .dialog(.failed(.notReleased))
             case .failed(.alreadyPlaying(let running)): screen = .dialog(.stillRunning(running))
@@ -309,8 +317,8 @@ final class TVStreamViewModel {
         closeNow()
     }
 
-    /// Closes at once, the server is told meanwhile. A server that does not
-    /// answer must not hold up a player who did not even play yet.
+    /// Closes at once, the server is told meanwhile. One that does not answer
+    /// must not hold up a player who has nothing to lose.
     private func closeNow() {
         followsSession = false
         savingRounds = 0
@@ -318,9 +326,10 @@ final class TVStreamViewModel {
         stopWaiting()
         close()
         backgroundTime.begin()
-        Task { [coordinator, audioSession, backgroundTime] in
+        // Not after the server answered, another game can use the sound by then.
+        Task { [audioSession] in await audioSession.giveBack() }
+        Task { [coordinator, backgroundTime] in
             await coordinator.end(saving: true)
-            await audioSession.giveBack()
             backgroundTime.end()
         }
     }
@@ -424,9 +433,15 @@ final class TVStreamViewModel {
             screen = .dialog(hasConnected ? .reconnecting : .connecting)
         }
         // Ending it would take the game from the device it was opened on.
-        guard !isPlayedElsewhere, isLeaving || followsSession || beginTask != nil else { return }
+        guard !isPlayedElsewhere else { return }
         backgroundTime.begin()
         graceTask = Task {
+            guard isLeaving || followsSession || beginTask != nil else {
+                // A failed start can still reserve the server.
+                await coordinator.end(saving: true)
+                if !Task.isCancelled { backgroundTime.end() }
+                return
+            }
             if !isLeaving {
                 let grace = min(Self.backgroundGrace, max(0, backgroundTime.remaining - Self.releaseReserve))
                 try? await sleep(.seconds(grace))
@@ -489,7 +504,8 @@ final class TVStreamViewModel {
         switch screen {
         case .playing: if menu == .settings { menu = .main } else if menu == .main { resume() }
         case .dialog(let dialog):
-            if let choice = [.close, .leaveRunning].first(where: dialog.choices.contains) { choose(choice) }
+            let ways: [TVStreamDialog.Choice] = [.close, .leaveRunning] + (dialog.isBusy ? [] : [.cancel])
+            if let choice = ways.first(where: dialog.choices.contains) { choose(choice) }
         case .closed: break
         }
     }
@@ -597,6 +613,8 @@ final class TVStreamViewModel {
         case .leaveRunning: leaveRunning()
         case .cancel where mayRunElsewhere && followsSession: leaveRunning()
         case .saveAndQuit, .releaseAgain: leave()
+        // The game was on already, so the player wants to know whether it is saved.
+        case .cancel where hasConnected && followsSession: leave()
         // Also after a failed start, which may have reserved the server.
         case .cancel, .close: closeNow()
         }

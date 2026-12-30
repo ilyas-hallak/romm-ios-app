@@ -66,6 +66,11 @@ extension TVStreamDialog {
     static let reconnecting = working("Reconnecting", leaving: .saveAndQuit)
     static let changingFrameRate = working("Changing the Frame Rate", leaving: .saveAndQuit)
     static let closing = TVStreamDialog(title: "Saving and Closing", isBusy: true, choices: [])
+    static let closingSlowly = TVStreamDialog(
+        title: "Saving and Closing",
+        message: "The server takes long to answer. You can close this, the app keeps trying.",
+        isBusy: true
+    )
 
     private static func working(_ title: String, _ message: String? = nil, leaving choice: Choice = .cancel) -> TVStreamDialog {
         TVStreamDialog(title: title, message: message, isBusy: true, choices: [choice])

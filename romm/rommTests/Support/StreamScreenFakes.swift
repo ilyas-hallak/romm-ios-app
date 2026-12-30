@@ -41,6 +41,8 @@ final class FakeStreamingSessionCoordinator: PStreamingSessionCoordinator {
         state = stateAfterEnd
     }
 
+    func reasonForSilence() async -> StreamingError { .streamingServerUnreachable }
+
     func leaveRunning() {
         calls.append(.leaveRunning)
         state = .ended(byServer: false, reason: nil)
