@@ -23,13 +23,17 @@ final class RomUploadSheetViewModel {
     private let suggestPlatformUseCase: SuggestPlatformForFileUseCase
     private let discardStagedRomUseCase: DiscardStagedRomUseCase
     private let queueManager: RomUploadQueueManager
+    /// Set when the file already waits in the queue, which then keeps it.
+    private let waitingJob: RomUploadJob?
 
     init(
         file: StagedRomFile,
         factory: PDependencyFactory = DefaultDependencyFactory.shared,
-        queueManager: RomUploadQueueManager = .shared
+        queueManager: RomUploadQueueManager = .shared,
+        waitingJob: RomUploadJob? = nil
     ) {
         self.file = file
+        self.waitingJob = waitingJob
         self.getPlatformsUseCase = factory.makeGetPlatformsUseCase()
         self.getAvailabilityUseCase = factory.makeGetRomUploadAvailabilityUseCase()
         self.suggestPlatformUseCase = factory.makeSuggestPlatformForFileUseCase()
@@ -64,7 +68,11 @@ final class RomUploadSheetViewModel {
         async let platformsResult = (try? getPlatformsUseCase.execute()) ?? []
         availability = await availabilityResult
         platforms = await platformsResult.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        selectedPlatformId = suggestPlatformUseCase.execute(fileName: file.fileName, platforms: platforms)?.id
+        // By name, the id means another platform on another server.
+        let chosenBefore = platforms.first { $0.name == waitingJob?.platformName }
+        selectedPlatformId = (
+            chosenBefore ?? suggestPlatformUseCase.execute(fileName: file.fileName, platforms: platforms)
+        )?.id
         isLoading = false
     }
 
@@ -78,7 +86,7 @@ final class RomUploadSheetViewModel {
     /// Called when the sheet is dismissed without an upload, so the staged
     /// copy does not linger.
     func discardIfNotUploaded() {
-        guard !didEnqueue else { return }
+        guard !didEnqueue, waitingJob == nil else { return }
         discardStagedRomUseCase.execute(file)
     }
 }

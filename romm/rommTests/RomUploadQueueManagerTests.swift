@@ -78,28 +78,42 @@ struct RomUploadQueueManagerTests {
         let repository: FakeRomUploadRepository
         let staging: FakeIncomingRomFileRepository
         let store: InMemoryRomUploadJobStore
+        let device: TestDevice
         let manager: RomUploadQueueManager
     }
 
-    private func makeFixture(seed: [RomUploadJob] = []) -> Fixture {
+    private let home = "https://home.example"
+
+    /// Anna is signed in, a seeded job without an account is hers.
+    private func makeFixture(seed: [RomUploadJob] = [], isOwned: Bool = true) throws -> Fixture {
+        let center = NotificationCenter()
+        let device = try TestDevice(notificationCenter: center)
+        device.signIn(to: home)
+        let seed = seed.map { job in
+            var job = job
+            if isOwned { job.accountId = device.serverData.currentAccountId }
+            return job
+        }
         let repository = FakeRomUploadRepository()
         let staging = FakeIncomingRomFileRepository()
         let store = InMemoryRomUploadJobStore(seed: seed)
-        let manager = RomUploadQueueManager(repository: repository, stagingRepository: staging, store: store)
-        return Fixture(repository: repository, staging: staging, store: store, manager: manager)
+        let manager = RomUploadQueueManager(repository: repository, stagingRepository: staging, serverData: device.serverData, store: store, notificationCenter: center)
+        return Fixture(repository: repository, staging: staging, store: store, device: device, manager: manager)
     }
 
-    private func job(id: UUID = UUID(), fileName: String = "Pokemon.gba", totalChunks: Int = 1, state: RomUploadJob.State = .queued) -> RomUploadJob {
+    private func job(
+        id: UUID = UUID(), fileName: String = "Pokemon.gba", fileSize: Int64 = 10, state: RomUploadJob.State = .queued
+    ) -> RomUploadJob {
         RomUploadJob(
             id: id,
             fileName: fileName,
-            fileSize: 10,
+            fileSize: fileSize,
             platformId: 3,
             platformName: "Game Boy Advance",
             stagedFilePath: "\(id.uuidString)/\(fileName)",
             uploadId: nil,
             nextChunkIndex: 0,
-            totalChunks: totalChunks,
+            totalChunks: RomUploadChunkPlan.totalChunks(fileSize: fileSize),
             state: state
         )
     }
@@ -107,16 +121,16 @@ struct RomUploadQueueManagerTests {
     /// The manager's own processing task runs detached from the test, so
     /// settle on a condition rather than sleeping.
     private func settle(until condition: () -> Bool) async {
-        for _ in 0..<200 {
-            if condition() { return }
-            await Task.yield()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(1))
         }
     }
 
     // MARK: - Enqueue / happy path
 
     @Test func enqueueingAFileUploadsEveryChunkAndCompletes() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let staged = fixture.staging.seed(fileName: "Pokemon.gba", contents: Data(repeating: 0xAB, count: 20))
 
         fixture.manager.enqueue(file: staged, platformId: 3, platformName: "Game Boy Advance")
@@ -133,7 +147,7 @@ struct RomUploadQueueManagerTests {
     // MARK: - Failure
 
     @Test func aFailedChunkUploadMarksTheJobFailedAndKeepsTheStagedFile() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         fixture.repository.uploadChunkError = UploadTestError()
         let staged = fixture.staging.seed(fileName: "Pokemon.gba", contents: Data(repeating: 0xAB, count: 10))
 
@@ -146,7 +160,7 @@ struct RomUploadQueueManagerTests {
     }
 
     @Test func retryingAFailedJobStartsItOverAndSucceeds() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         fixture.repository.uploadChunkError = UploadTestError()
         let staged = fixture.staging.seed(fileName: "Pokemon.gba", contents: Data(repeating: 0xAB, count: 10))
         fixture.manager.enqueue(file: staged, platformId: 3, platformName: "Game Boy Advance")
@@ -160,7 +174,7 @@ struct RomUploadQueueManagerTests {
     }
 
     @Test func aMissingStagedFileFailsWithoutCallingTheRepository() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let staged = StagedRomFile(
             id: UUID(),
             fileName: "gone.gba",
@@ -179,7 +193,7 @@ struct RomUploadQueueManagerTests {
     // MARK: - Cancel
 
     @Test func cancellingAQueuedJobRemovesTheStagedFileAndMarksItCancelled() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let staged = fixture.staging.seed(fileName: "Pokemon.gba", contents: Data(repeating: 0xAB, count: 10))
         // Keep the job from completing before cancel runs.
         fixture.repository.uploadChunkError = UploadTestError()
@@ -192,7 +206,7 @@ struct RomUploadQueueManagerTests {
     }
 
     @Test func cancellingDuringAnActiveUploadStopsItWithoutResurrectingTheJob() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         // Holds the in-flight chunk open until cancelled, standing in for a
         // slow network call that `cancel(id:)` has to interrupt rather than
         // just outrun.
@@ -216,7 +230,7 @@ struct RomUploadQueueManagerTests {
     }
 
     @Test func cancellingWhileStartIsInFlightCancelsTheNewUploadSession() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let gate = StartGate()
         fixture.repository.startGate = { await gate.wait() }
         let staged = fixture.staging.seed(fileName: "Pokemon.gba", contents: Data(repeating: 0xAB, count: 10))
@@ -236,7 +250,7 @@ struct RomUploadQueueManagerTests {
     }
 
     @Test func aLateProgressCallbackAfterCompletionDoesNotResurrectTheJob() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         let staged = fixture.staging.seed(fileName: "Pokemon.gba", contents: Data(repeating: 0xAB, count: 10))
         fixture.manager.enqueue(file: staged, platformId: 3, platformName: "Game Boy Advance")
 
@@ -252,7 +266,7 @@ struct RomUploadQueueManagerTests {
     // MARK: - Session expiry
 
     @Test func anExpiredUploadSessionRestartsOnceAndSucceeds() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         fixture.repository.uploadChunkErrorOnce = RomUploadError.sessionExpired
         let staged = fixture.staging.seed(fileName: "Pokemon.gba", contents: Data(repeating: 0xAB, count: 10))
 
@@ -265,7 +279,7 @@ struct RomUploadQueueManagerTests {
     }
 
     @Test func anUploadSessionThatKeepsExpiringFailsAfterOneRestartInsteadOfLoopingForever() async throws {
-        let fixture = makeFixture()
+        let fixture = try makeFixture()
         fixture.repository.uploadChunkError = RomUploadError.sessionExpired
         let staged = fixture.staging.seed(fileName: "Pokemon.gba", contents: Data(repeating: 0xAB, count: 10))
 
@@ -280,7 +294,7 @@ struct RomUploadQueueManagerTests {
     // MARK: - Remove / clear
 
     @Test func removingAnActiveJobDoesNothing() async throws {
-        let fixture = makeFixture(seed: [job(state: .uploading(progress: 0.5))])
+        let fixture = try makeFixture(seed: [job(state: .uploading(progress: 0.5))])
 
         fixture.manager.remove(id: fixture.store.allJobs()[0].id)
 
@@ -289,7 +303,7 @@ struct RomUploadQueueManagerTests {
 
     @Test func removingAFinishedJobDropsItFromTheQueue() async throws {
         let finishedJob = job(state: .completed)
-        let fixture = makeFixture(seed: [finishedJob])
+        let fixture = try makeFixture(seed: [finishedJob])
 
         fixture.manager.remove(id: finishedJob.id)
 
@@ -301,7 +315,7 @@ struct RomUploadQueueManagerTests {
         let active = job(fileName: "active.gba", state: .uploading(progress: 0.2))
         let done = job(fileName: "done.gba", state: .completed)
         let failed = job(fileName: "failed.gba", state: .failed("oops"))
-        let fixture = makeFixture(seed: [active, done, failed])
+        let fixture = try makeFixture(seed: [active, done, failed])
 
         fixture.manager.clearFinished()
 
@@ -311,31 +325,137 @@ struct RomUploadQueueManagerTests {
     // MARK: - Resume
 
     @Test func resumingPutsInterruptedJobsBackInTheQueueAndFinishesThem() async throws {
-        let staged = FakeIncomingRomFileRepository()
-        let interrupted = job(fileName: "mid.gba", totalChunks: 1, state: .uploading(progress: 0))
-        let seededFile = staged.seed(fileName: "mid.gba", contents: Data(repeating: 0x02, count: 5))
-        // Use the same id/relativePath the staged helper produced, so resolve() finds it.
-        let alignedJob = RomUploadJob(
-            id: interrupted.id,
-            fileName: "mid.gba",
-            fileSize: 5,
-            platformId: 3,
-            platformName: "Game Boy Advance",
-            stagedFilePath: seededFile.relativePath,
-            uploadId: nil,
-            nextChunkIndex: 0,
-            totalChunks: 1,
-            state: .uploading(progress: 0)
-        )
-        let repository = FakeRomUploadRepository()
-        let store = InMemoryRomUploadJobStore(seed: [alignedJob])
-        let manager = RomUploadQueueManager(repository: repository, stagingRepository: staged, store: store)
+        let interrupted = job(fileName: "mid.gba", state: .uploading(progress: 0))
+        let fixture = try makeFixture(seed: [interrupted])
+        fixture.staging.seed(for: interrupted)
 
-        manager.resumeInterruptedJobs()
+        fixture.manager.resumeInterruptedJobs()
+        await settle { fixture.manager.jobs.first?.state == .completed }
 
-        await settle { manager.jobs.first?.state == .completed }
+        #expect(fixture.repository.startedUploads.count == 1)
+        #expect(fixture.manager.jobs.first?.state == .completed)
+    }
 
-        #expect(repository.startedUploads.count == 1)
-        #expect(manager.jobs.first?.state == .completed)
+    // MARK: - Accounts
+
+    @Test func anUploadWaitsForItsAccountAndThenGoesOnWhereItStopped() async throws {
+        let waiting = job(fileSize: 3 * RomUploadChunkPlan.defaultChunkSize)
+        let fixture = try makeFixture(seed: [waiting])
+        fixture.staging.seed(for: waiting)
+        let gate = StartGate()
+        fixture.repository.chunkGate = { [repository = fixture.repository] in
+            if repository.uploadedChunkIndexes == [0] { await gate.wait() }
+        }
+        fixture.manager.resumeInterruptedJobs()
+        await settle { gate.isWaiting }
+
+        fixture.device.serverData.signOut()
+        gate.open()
+        await settle { fixture.store.allJobs().first?.state == .queued }
+        fixture.device.signIn(to: home, as: 2)
+        await idle()
+
+        // The chunk on its way was sent as the first user, nothing after it.
+        #expect(fixture.repository.uploadedChunkIndexes == [0, 1])
+        #expect(fixture.manager.jobs.isEmpty)
+        #expect(fixture.manager.otherAccountsJobs.map(\.id) == [waiting.id])
+
+        fixture.repository.chunkGate = nil
+        fixture.device.serverData.signOut()
+        fixture.device.signIn(to: home)
+        await settle { fixture.manager.jobs.first?.state == .completed }
+
+        #expect(fixture.repository.startedUploads.count == 1)
+        #expect(fixture.repository.uploadedChunkIndexes == [0, 1, 2])
+        #expect(fixture.repository.completedUploadIds == ["upload-1"])
+    }
+
+    @Test func anUploadIsNotSentToAnotherServer() async throws {
+        let waiting = job()
+        let fixture = try makeFixture(seed: [waiting])
+        fixture.staging.seed(for: waiting)
+        fixture.device.signIn(to: "https://friend.example")
+
+        fixture.manager.resumeInterruptedJobs()
+        await idle()
+
+        #expect(fixture.repository.startedUploads.isEmpty)
+        #expect(fixture.store.allJobs().map(\.state) == [.queued])
+    }
+
+    @Test func signingOutStopsARequestThatIsStillRunning() async throws {
+        let waiting = job()
+        let fixture = try makeFixture(seed: [waiting])
+        fixture.staging.seed(for: waiting)
+        fixture.repository.chunkGate = { try await Task.sleep(for: .seconds(60)) }
+        fixture.manager.resumeInterruptedJobs()
+        await settle { !fixture.repository.capturedProgressHandlers.isEmpty }
+
+        fixture.device.serverData.signOut()
+        await settle { fixture.store.allJobs().first?.state == .queued }
+
+        #expect(fixture.store.allJobs().first?.state == .queued)
+        #expect(fixture.repository.cancelledUploadIds.isEmpty)
+        #expect(fixture.staging.removedRelativePaths.isEmpty)
+    }
+
+    @Test func nothingIsSentWhileTheAccountIsAGuess() async throws {
+        let waiting = job()
+        let fixture = try makeFixture(seed: [waiting])
+        fixture.staging.seed(for: waiting)
+        fixture.device.signIn(to: home, isSettled: false)
+        fixture.manager.resumeInterruptedJobs()
+        await idle()
+        #expect(fixture.repository.startedUploads.isEmpty)
+
+        #expect(fixture.device.serverData.settle(userId: 1, name: "anna", signInAt: Date()))
+        await settle { fixture.manager.jobs.first?.state == .completed }
+        #expect(fixture.repository.completedUploadIds == ["upload-1"])
+    }
+
+    @Test func anUploadWithoutAnAccountWaitsForTheUserAndStartsOver() async throws {
+        var old = job(state: .uploading(progress: 0.5))
+        old.uploadId = "another-servers-session"
+        let fixture = try makeFixture(seed: [old], isOwned: false)
+        fixture.staging.seed(for: old)
+
+        fixture.manager.resumeInterruptedJobs()
+        await idle()
+        #expect(fixture.repository.uploadedChunkIndexes.isEmpty)
+        #expect(fixture.manager.jobs.isEmpty)
+        #expect(fixture.manager.unassignedJobs.map(\.id) == [old.id])
+
+        fixture.manager.enqueue(file: fixture.manager.stagedFile(for: old), platformId: 8, platformName: "Game Boy")
+        await settle { fixture.manager.jobs.first?.state == .completed }
+        #expect(fixture.repository.startedUploads.map(\.platformId) == [8])
+        #expect(fixture.repository.completedUploadIds == ["upload-1"])
+        #expect(fixture.manager.unassignedJobs.isEmpty)
+        #expect(fixture.store.allJobs().count == 1)
+    }
+
+    @Test func clearingFinishedUploadsLeavesOtherAccountsAlone() async throws {
+        let failed = job(state: .failed("oops"))
+        let fixture = try makeFixture(seed: [failed])
+        fixture.device.signIn(to: home, as: 2)
+        await settle { fixture.manager.jobs.isEmpty }
+
+        fixture.manager.clearFinished()
+
+        #expect(fixture.store.allJobs().map(\.id) == [failed.id])
+        #expect(fixture.staging.removedRelativePaths.isEmpty)
+    }
+
+    /// The queue file of the released app has no account in it.
+    @Test func readsAQueueFromBeforeUploadsHadAnAccount() throws {
+        let json = """
+        {"id":"\(UUID())","fileName":"a.gba","fileSize":10,"platformId":3,"platformName":"GBA",
+        "stagedFilePath":"x/a.gba","nextChunkIndex":0,"totalChunks":1,"state":{"queued":{}}}
+        """
+        #expect(try JSONDecoder().decode(RomUploadJob.self, from: Data(json.utf8)).accountId == nil)
+    }
+
+    /// Long enough for a wrong upload to show up.
+    private func idle() async {
+        try? await Task.sleep(for: .milliseconds(200))
     }
 }

@@ -130,7 +130,13 @@ struct AccountSheet: View {
             Button {
                 select(.uploads)
             } label: {
-                row(icon: "arrow.up.circle", title: String(localized: "Uploads"))
+                row(icon: "arrow.up.circle", title: String(localized: "Uploads")) {
+                    if !RomUploadQueueManager.shared.unassignedJobs.isEmpty {
+                        Image(systemName: "exclamationmark.circle.fill")
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel(Text("Not Assigned"))
+                    }
+                }
             }
         }
     }

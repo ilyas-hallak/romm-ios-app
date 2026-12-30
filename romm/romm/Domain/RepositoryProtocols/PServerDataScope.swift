@@ -1,5 +1,10 @@
 import Foundation
 
+nonisolated extension Notification.Name {
+    /// Posted after a sign-in, a sign-out, or once a guessed account is settled.
+    static let signedInAccountChanged = Notification.Name("SignedInAccountChanged")
+}
+
 /// Keeps the local data of several servers and accounts apart.
 nonisolated protocol PServerDataScope: Sendable {
     /// What downloads are filed under, all accounts of a server share them.

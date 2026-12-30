@@ -20,6 +20,14 @@ struct RomUploadJob: Codable, Identifiable, Equatable {
             case .completed, .failed, .cancelled: return false
             }
         }
+
+        /// Nothing left to send, the staged file is gone.
+        var isSettled: Bool {
+            switch self {
+            case .completed, .cancelled: return true
+            case .queued, .uploading, .finishing, .failed: return false
+            }
+        }
     }
 
     let id: UUID
@@ -33,4 +41,7 @@ struct RomUploadJob: Codable, Identifiable, Equatable {
     var nextChunkIndex: Int
     let totalChunks: Int
     var state: State
+    /// The only account this may be uploaded to. `nil` when that is not known,
+    /// for uploads from before they were kept per account.
+    var accountId: String?
 }
