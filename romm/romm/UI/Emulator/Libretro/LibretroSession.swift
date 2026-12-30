@@ -606,6 +606,12 @@ final class LibretroSession: NSObject {
         attachedControllers.first?.flatMap(ControllerLayout.detect)
     }
 
+    /// Whether player one's sticks can be clicked. `true` without a pad, so
+    /// nothing is hidden before one is connected.
+    var playerOneHasStickClicks: Bool {
+        attachedControllers.first??.extendedGamepad?.hasStickClicks ?? true
+    }
+
     /// Picks up the face-button swap and the menu shortcut changed in the
     /// in-game menu, live. Both only affect how the input bridge reads the pad,
     /// so nothing about the running core has to be touched.

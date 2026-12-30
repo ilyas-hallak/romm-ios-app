@@ -9,6 +9,11 @@ enum SpeedHotkeys: String, CaseIterable, Identifiable, Sendable {
     case thumbsticks
 
     var id: String { rawValue }
+
+    /// What works on a pad: without stick clicks the triggers keep the job.
+    func supported(hasStickClicks: Bool) -> SpeedHotkeys {
+        hasStickClicks ? self : .selectTriggers
+    }
 }
 
 protocol PSpeedHotkeysPreference: AnyObject {

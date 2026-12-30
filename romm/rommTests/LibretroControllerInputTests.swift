@@ -146,6 +146,11 @@ struct LibretroControllerInputTests {
         #expect(LibretroControllerInput.hotkeyButton(for: .r, speedHotkeys: .thumbsticks) == .r1)
     }
 
+    @Test func aPadWithoutStickClicksKeepsTheTriggers() {
+        #expect(SpeedHotkeys.thumbsticks.supported(hasStickClicks: false) == .selectTriggers)
+        #expect(SpeedHotkeys.thumbsticks.supported(hasStickClicks: true) == .thumbsticks)
+    }
+
     @Test func speedHotkeysKeepTheOldButtonsUntilChanged() throws {
         let suite = "SpeedHotkeysTests"
         let defaults = try #require(UserDefaults(suiteName: suite))

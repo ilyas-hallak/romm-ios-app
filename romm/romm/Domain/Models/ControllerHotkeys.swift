@@ -19,6 +19,9 @@ protocol PControllerHotkeyActions: AnyObject {
     func quickSave()
     func quickLoad()
     func setFastForwarding(_ active: Bool)
+    /// Whether this game records anything to rewind to. While it does not, a
+    /// stick click meant for rewinding stays with the game.
+    var canRewind: Bool { get }
     /// A no-op when rewind is off in settings or the core doesn't support it
     /// (`LibretroCore.supportsRewind`): the combo detector doesn't need to
     /// check either itself.

@@ -18,6 +18,7 @@ struct TVControllerSettingsView: View {
     @State private var rumbleIntensity: RumbleIntensity
     @State private var speedHotkeys: SpeedHotkeys
     @State private var connectedLayout: ControllerLayout?
+    @State private var hasStickClicks = true
 
     init(
         controllerProfilePreference: PControllerProfilePreference,
@@ -105,29 +106,36 @@ struct TVControllerSettingsView: View {
                 .onChange(of: speedHotkeys) { _, newValue in
                     speedHotkeysPreference.current = newValue
                 }
-                ForEach(TVHotkeyReference.rows(for: layout, speedHotkeys: speedHotkeys).dropLast()) { row in
+                // Without the Pause/Back row, that is a system press, not a setting.
+                ForEach(TVHotkeyReference.rows(for: layout, speedHotkeys: usedSpeedHotkeys).dropLast()) { row in
                     TVSettingsInfoRow(title: row.combo, value: row.title)
                 }
             }
         }
-        .onAppear { connectedLayout = Self.detectConnectedLayout() }
+        .onAppear { readConnectedPad() }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in
-            connectedLayout = Self.detectConnectedLayout()
+            readConnectedPad()
         }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in
-            connectedLayout = Self.detectConnectedLayout()
+            readConnectedPad()
         }
     }
 
     private var speedHotkeysFooter: String {
         let select = "Hold Select and press the other button. A short Select press on its own still reaches the game"
         guard speedHotkeys == .thumbsticks else { return select }
+        guard hasStickClicks else { return select + ". The sticks of this controller cannot be clicked, so it keeps using Select" }
         return select + ". Clicking the sticks no longer reaches the game"
     }
 
-    /// The Pause/Back row (the Menu button) belongs on the quick menu's
-    /// hotkey bar but not here, it's a system press, not a setting.
-    private static func detectConnectedLayout() -> ControllerLayout? {
-        GCController.controllers().lazy.compactMap { ControllerLayout.detect($0) }.first
+    private var usedSpeedHotkeys: SpeedHotkeys {
+        speedHotkeys.supported(hasStickClicks: hasStickClicks)
+    }
+
+    /// The first pad in the list is player one, as in a game.
+    private func readConnectedPad() {
+        let controller = GCController.controllers().first { $0.extendedGamepad != nil }
+        connectedLayout = controller.flatMap(ControllerLayout.detect)
+        hasStickClicks = controller?.extendedGamepad?.hasStickClicks ?? true
     }
 }

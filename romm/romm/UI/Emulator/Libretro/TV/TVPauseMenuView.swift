@@ -295,7 +295,7 @@ struct TVPauseMenuView: View {
 
     private var hotkeyBar: some View {
         HotkeyBarFlowLayout(spacing: 14, lineSpacing: 14) {
-            ForEach(TVHotkeyReference.rows(for: controllerLayout, speedHotkeys: speedHotkeys)) { row in
+            ForEach(TVHotkeyReference.rows(for: controllerLayout, speedHotkeys: usedSpeedHotkeys)) { row in
                 hotkeyChip(row)
             }
         }
@@ -318,6 +318,12 @@ struct TVPauseMenuView: View {
     /// What the face buttons and symbols follow right now.
     private var controllerLayout: ControllerLayout {
         controllerProfile.layout(detected: session?.playerOneControllerLayout)
+    }
+
+    private var hasStickClicks: Bool { session?.playerOneHasStickClicks ?? true }
+
+    private var usedSpeedHotkeys: SpeedHotkeys {
+        speedHotkeys.supported(hasStickClicks: hasStickClicks)
     }
 
     private var hasState: Bool { session?.hasState(slot: selectedSlot) == true }
@@ -576,7 +582,7 @@ struct TVPauseMenuView: View {
                         toggleSwapFaceButtons()
                     }
                 }
-                if speedHotkeysPreference != nil {
+                if offersSpeedHotkeys {
                     settingsValueRow("Rewind & Fast Forward", value: speedHotkeys.title(for: controllerLayout), item: .speedHotkeys) { _ in
                         toggleSpeedHotkeys()
                     }
@@ -602,6 +608,11 @@ struct TVPauseMenuView: View {
                 settingsCloseButton
             }
         }
+    }
+
+    /// Nothing to choose on a pad whose sticks cannot be clicked.
+    private var offersSpeedHotkeys: Bool {
+        speedHotkeysPreference != nil && hasStickClicks
     }
 
     /// PlayStation only. RGB32 output only takes effect on the next
@@ -712,7 +723,7 @@ struct TVPauseMenuView: View {
     private func isSettingsItemAvailable(_ item: TVSettingsOverlayItem) -> Bool {
         switch item {
         case .controllerProfile, .swapFaceButtons: controllerProfilePreference != nil
-        case .speedHotkeys: speedHotkeysPreference != nil
+        case .speedHotkeys: offersSpeedHotkeys
         case .ps1Resolution: offersPS1Resolution
         case .picture: offersPicture
         case .dualShockAnalog: offersAnalogSticks

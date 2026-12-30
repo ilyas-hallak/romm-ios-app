@@ -100,8 +100,8 @@ final class LibretroControllerInput {
     /// `reloadPreferences(for:)`.
     private var comboButtons: Set<LibretroABI.JoypadButton>
 
-    /// Resolved once and kept current the same way as `comboButtons`.
-    private var speedHotkeys: SpeedHotkeys
+    /// Resolved for the attached pad, along with its button handlers.
+    private var speedHotkeys = SpeedHotkeys.selectTriggers
 
     /// Whether the face buttons are swapped right now, purely a hardware fact
     /// used for the bindings into the core.
@@ -128,7 +128,6 @@ final class LibretroControllerInput {
         self.menuShortcutPreference = menuShortcutPreference
         self.faceButtonSwap = faceButtonSwap
         self.speedHotkeysPreference = speedHotkeysPreference
-        self.speedHotkeys = speedHotkeysPreference?.current ?? .selectTriggers
         self.comboButtons = Self.comboButtons(for: menuShortcutPreference?.current ?? .none)
     }
 
@@ -164,7 +163,6 @@ final class LibretroControllerInput {
         // newly mapped button and leave the old one stuck down in the core.
         releaseFaceButtons()
         resetHotkeyState()
-        speedHotkeys = speedHotkeysPreference?.current ?? .selectTriggers
         guard let pad = controller?.extendedGamepad else {
             Self.log.info("player \(self.player + 1): preference reload found no pad, bindings unchanged")
             return
@@ -310,6 +308,7 @@ final class LibretroControllerInput {
         // be forced against a different pad than what's actually connected.
         menuConfirmsOnTheRight = faceButtonSwap?.confirmsOnTheRight(detected: detected) ?? false
         buttonBindings = Self.bindings(of: pad, faceButtonsSwapped: faceButtonsSwapped)
+        speedHotkeys = (speedHotkeysPreference?.current ?? .selectTriggers).supported(hasStickClicks: pad.hasStickClicks)
         Self.log.info("""
             player \(self.player + 1): \(controller?.vendorName ?? "unknown", privacy: .public) \
             [\(controller?.productCategory ?? "?", privacy: .public), \(String(describing: type(of: pad)), privacy: .public)], \
@@ -398,11 +397,7 @@ final class LibretroControllerInput {
             return true
         }
         if let thumbstick = Self.thumbstick(for: button, speedHotkeys: speedHotkeys) {
-            let action = pressed ? hotkeyEngine.thumbstickPressed(thumbstick) : hotkeyEngine.thumbstickReleased(thumbstick)
-            if let action {
-                perform(action, with: hotkeys)
-            }
-            return true
+            return handleThumbstickHotkey(thumbstick, pressed: pressed, hotkeys: hotkeys)
         }
         guard let hotkeyButton = Self.hotkeyButton(for: button, speedHotkeys: speedHotkeys) else { return false }
         if pressed {
@@ -424,6 +419,25 @@ final class LibretroControllerInput {
             perform(action, with: hotkeys)
         }
         return consumed
+    }
+
+    /// - Returns: `false` when the click belongs to the game: a press while there
+    ///   is nothing to rewind, and the release that goes with it.
+    private func handleThumbstickHotkey(
+        _ thumbstick: ControllerHotkeyEngine.Thumbstick,
+        pressed: Bool,
+        hotkeys: PControllerHotkeyActions
+    ) -> Bool {
+        guard pressed else {
+            guard let action = hotkeyEngine.thumbstickReleased(thumbstick) else { return false }
+            perform(action, with: hotkeys)
+            return true
+        }
+        guard thumbstick == .right || hotkeys.canRewind else { return false }
+        if let action = hotkeyEngine.thumbstickPressed(thumbstick) {
+            perform(action, with: hotkeys)
+        }
+        return true
     }
 
     private func handleSelectHotkey(pressed: Bool, hotkeys: PControllerHotkeyActions) {
@@ -604,6 +618,12 @@ final class LibretroControllerInput {
         pad.buttonOptions?.valueChangedHandler = nil
         pad.leftThumbstick.valueChangedHandler  = nil
         pad.rightThumbstick.valueChangedHandler = nil
+    }
+}
+
+extension GCExtendedGamepad {
+    var hasStickClicks: Bool {
+        leftThumbstickButton != nil && rightThumbstickButton != nil
     }
 }
 
