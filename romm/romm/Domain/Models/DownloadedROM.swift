@@ -12,6 +12,14 @@ struct DownloadedROM: Identifiable, Codable, Equatable, Hashable {
     var files: [DownloadedROMFile]
     let urlCover: String?
     var lastPlayedAt: Date? = nil
+    /// `nil` for downloads stored before this field existed.
+    var siblingIds: [Int]? = nil
+    /// `nil` for downloads from before they were kept per server.
+    var serverId: String? = nil
+
+    /// Not a game of the signed in server, so there is nothing to look up or
+    /// sync there. It still plays from this device.
+    var isDetachedFromServer: Bool { id < 0 }
 
     var formattedSize: String {
         ByteCountFormatter.string(fromByteCount: totalSizeBytes, countStyle: .file)
@@ -52,7 +60,8 @@ struct DownloadedROM: Identifiable, Codable, Equatable, Hashable {
             hasRetroAchievements: false,
             isPlayable: true,
             fileName: files.first?.fileName,
-            platformSlug: platformSlug
+            platformSlug: platformSlug,
+            siblingIds: siblingIds ?? []
         )
     }
 }
@@ -95,6 +104,8 @@ struct ROMMetadata: Codable {
     let files: [ROMFileMetadata]
     let urlCover: String?
     var lastPlayedAt: Date? = nil
+    var siblingIds: [Int]? = nil
+    var serverId: String? = nil
 }
 
 struct ROMFileMetadata: Codable {

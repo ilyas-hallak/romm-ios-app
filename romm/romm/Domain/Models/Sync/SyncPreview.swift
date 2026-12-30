@@ -81,6 +81,8 @@ enum SyncPreviewError: Error, LocalizedError, Equatable {
     case deviceRegistrationFailed
     /// Negotiation itself failed.
     case negotiationFailed(String)
+    /// It is not known whether this game's saves belong to this server.
+    case notAssigned
 
     var errorDescription: String? {
         switch self {
@@ -94,6 +96,8 @@ enum SyncPreviewError: Error, LocalizedError, Equatable {
             return String(localized: "This device could not be registered with the server.")
         case .negotiationFailed(let message):
             return message
+        case .notAssigned:
+            return String(localized: "It is not clear yet whether this game's saves belong to this server. You can assign them under Save Sync.")
         }
     }
 }

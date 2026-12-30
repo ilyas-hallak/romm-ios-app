@@ -14,9 +14,8 @@ import Testing
 @MainActor
 struct IncomingURLRouterTests {
     private func settle(until condition: () -> Bool) async {
-        for _ in 0..<200 {
-            if condition() { return }
-            await Task.yield()
+        for _ in 0..<500 where !condition() {
+            try? await Task.sleep(for: .milliseconds(10))
         }
     }
 

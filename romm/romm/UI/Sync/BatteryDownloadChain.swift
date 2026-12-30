@@ -59,6 +59,7 @@ final class BatteryDownloadChain {
             if let serverUpdatedAt {
                 try? saveStore.setBatteryModifiedAt(romId: romId, date: serverUpdatedAt)
             }
+            try? saveStore.confirmBattery(romId: romId, contentHash: SaveContentHash.of(trimmed))
         }
         await confirmDownload(saveId: saveId, deviceId: deviceId)
         return Result(data: trimmed, wrote: wrote)

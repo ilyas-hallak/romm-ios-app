@@ -13,7 +13,9 @@ struct AppView: View {
     @State private var appViewModel: AppViewModel
     /// `AppData` is a plain `ObservableObject`, not `@Observable` like `AppViewModel`,
     /// so without this it wouldn't trigger a redraw on its own when `errorMessage` changes.
-    @ObservedObject private var appData: AppData
+    /// A `StateObject`, so it stays the one of the kept `appViewModel` when this
+    /// view is built again. Otherwise the selected tab and the user are lost.
+    @StateObject private var appData: AppData
     @Environment(\.scenePhase) private var scenePhase
 
     /// `appViewModel`'s default is built inside the body, not as a parameter
@@ -23,7 +25,7 @@ struct AppView: View {
     init(appViewModel: AppViewModel? = nil) {
         let viewModel = appViewModel ?? AppViewModel()
         _appViewModel = State(initialValue: viewModel)
-        _appData = ObservedObject(wrappedValue: viewModel.appData)
+        _appData = StateObject(wrappedValue: viewModel.appData)
     }
 
     var body: some View {
@@ -119,6 +121,22 @@ struct AppView: View {
             }
         } message: { alert in
             Text(alert.message)
+        }
+        .alert(
+            appViewModel.signInQuestion?.title ?? "",
+            isPresented: Binding(
+                get: { appViewModel.signInQuestion != nil },
+                set: { _ in }
+            ),
+            presenting: appViewModel.signInQuestion
+        ) { question in
+            ForEach(question.choices, id: \.title) { choice in
+                Button(choice.title) {
+                    Task { await appViewModel.answerSignInQuestion(choice.answer) }
+                }
+            }
+        } message: { question in
+            Text(question.message)
         }
         .sheet(item: Binding(
             get: { IncomingRomFileState.shared.pendingFile },

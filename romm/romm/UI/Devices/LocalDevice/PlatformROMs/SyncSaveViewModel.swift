@@ -121,6 +121,7 @@ final class SyncSaveViewModel {
         state = .loading
         errorMessage = nil
         _ = await negotiate()
+        if case .failed(.notAssigned) = state { return }
         statesStatus = await stateSyncCoordinator.statusSummary(romId: rom.id)
         lastSyncMeta = getLastSyncUseCase.execute(romId: rom.id)
     }

@@ -276,7 +276,8 @@ struct CloudSaveSyncServiceTests {
         settings: FakeCloudSaveSyncSettings = FakeCloudSaveSyncSettings(),
         apiClient: PRommAPIClient = NegotiateFailingAPIClient(),
         updateState: PUpdateStateUseCase = UnusedUpdateStateUseCase(),
-        stateSync: PStateSyncCoordinator? = nil
+        stateSync: PStateSyncCoordinator? = nil,
+        serverData: PServerDataScope = SingleServerDataScope()
     ) -> CloudSaveSyncService {
         CloudSaveSyncService(
             config: config,
@@ -295,8 +296,111 @@ struct CloudSaveSyncServiceTests {
             recordSyncUseCase: fakes.recordSync,
             recordRunUseCase: fakes.recordRun,
             apiClient: apiClient,
-            syncDevice: fakes.syncDevice
+            syncDevice: fakes.syncDevice,
+            serverData: serverData
         )
+    }
+
+    /// The save of a game whose server is not known must not reach whatever
+    /// game this server has under the same id (#227).
+    @Test func aGameThatIsNotAssignedIsNeitherPulledNorPushed() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([0x01]))
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+        fakes.listSaves.savesByRomId[1] = [
+            FakeListServerSavesUseCase.makeSchema(id: 5, romId: 1, fileName: "battery.sav", updatedAt: .distantFuture)
+        ]
+        fakes.downloadSave.dataForId[5] = Data([0x02])
+        let service = makeService(
+            store: store, fakes: fakes, config: makeConfig(), serverData: HeldServerData(heldRomId: 1)
+        )
+
+        await service.pullBeforeLaunch()
+        service.pushBattery(data: Data([0x03]))
+        try await Task.sleep(for: .milliseconds(50))
+
+        #expect(try store.readBattery(romId: 1) == Data([0x01]))
+        #expect(fakes.uploadSave.calls.isEmpty)
+    }
+
+    // MARK: - Which saves the server is known to hold (#216)
+
+    private func negotiated(_ action: SyncAction, serverHash: String? = nil) -> NegotiateStubAPIClient {
+        var operation = negotiateOperationJSON(
+            action: action, romId: 1, fileName: "battery.sav", saveId: 5, slot: SaveSlot.battery
+        )
+        operation["server_content_hash"] = serverHash
+        return NegotiateStubAPIClient(response: makeNegotiateResponse(operations: [operation]))
+    }
+
+    @Test func aPullThatLeavesTheUploadOpenDoesNotConfirmTheSave() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 1, data: Data([0x01, 0x02]))
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+
+        await makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: negotiated(.upload)).pullBeforeLaunch()
+
+        #expect(!store.isBatteryOnServer(romId: 1))
+    }
+
+    @Test func aPullConfirmsASaveTheServerHasByteForByte() async throws {
+        let store = makeStore()
+        let data = Data([0x01, 0x02])
+        try store.writeBattery(romId: 1, data: data)
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+
+        let client = negotiated(.noOp, serverHash: SaveContentHash.of(data))
+        await makeService(store: store, fakes: fakes, config: makeConfig(), apiClient: client).pullBeforeLaunch()
+
+        #expect(store.isBatteryOnServer(romId: 1))
+    }
+
+    @Test func onlyASuccessfulPushConfirmsTheSave() async throws {
+        let store = makeStore()
+        let data = Data([0x01, 0x02])
+        try store.writeBattery(romId: 1, data: data)
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "device-1"
+        let service = makeService(store: store, fakes: fakes, config: makeConfig())
+
+        fakes.uploadSave.error = URLError(.notConnectedToInternet)
+        await service.pushBatteryAsync(data: data)
+        #expect(!store.isBatteryOnServer(romId: 1))
+
+        fakes.uploadSave.error = nil
+        await service.pushBatteryAsync(data: data)
+        #expect(store.isBatteryOnServer(romId: 1))
+
+        try store.writeBattery(romId: 1, data: Data([0x03]))
+        #expect(!store.isBatteryOnServer(romId: 1))
+    }
+
+    /// Without a connection a push waits for its timeout, long enough to sign
+    /// in to another server, where the same id is a different game (#227).
+    @Test(arguments: [true, false])
+    func aPushStillWaitingNeverReachesTheNextServer(isNegotiated: Bool) async throws {
+        let device = try TestDevice()
+        device.signIn(to: "https://home.example")
+        let client = NegotiateStubAPIClient(calls: [{
+            device.signIn(to: "https://friend.example")
+            guard isNegotiated else { throw URLError(.timedOut) }
+            return makeNegotiateResponse(operations: [
+                negotiateOperationJSON(action: .upload, romId: 1, fileName: "battery.sav", slot: SaveSlot.battery)
+            ])
+        }])
+        let fakes = Fakes()
+        fakes.syncDevice.deviceIdToReturn = "home-device"
+        let (scope, store) = device.syncAccess()
+        let service = makeService(
+            store: store, fakes: fakes, config: makeConfig(), apiClient: client, serverData: scope
+        )
+
+        await service.pushBatteryAsync(data: Data([0x01]))
+
+        #expect(fakes.uploadSave.calls.isEmpty)
     }
 
     /// Two slots saved seconds apart must not build on the same snapshot,

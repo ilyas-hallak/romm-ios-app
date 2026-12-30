@@ -25,6 +25,11 @@ final class SyncOverviewViewModel {
     private(set) var lastSyncReport: SaveSyncReport?
     private(set) var isSyncing = false
 
+    /// Games left out of every sync because their server is not known.
+    private(set) var unassignedGameCount = 0
+
+    private let matchLocalGames: PMatchLocalGamesUseCase
+    private let assignLocalGame: PAssignLocalGameUseCase
     private let previewUseCase: PSyncPreviewUseCase
     private let getDownloadedROM: PGetDownloadedROMUseCase
     private let scanExternalSaves: PScanExternalSavesUseCase
@@ -32,6 +37,8 @@ final class SyncOverviewViewModel {
     private let syncRunner: PSaveSyncRunner
 
     init(factory: PDependencyFactory = DefaultDependencyFactory.shared) {
+        self.matchLocalGames = factory.makeMatchLocalGamesUseCase()
+        self.assignLocalGame = factory.makeAssignLocalGameUseCase()
         self.previewUseCase = factory.makeSyncPreviewUseCase()
         self.getDownloadedROM = factory.makeGetDownloadedROMUseCase()
         self.scanExternalSaves = factory.makeScanExternalSavesUseCase()
@@ -47,6 +54,8 @@ final class SyncOverviewViewModel {
         externalScans: [ExternalEmulatorID: ExternalSaveScan] = [:],
         factory: PDependencyFactory = DefaultDependencyFactory.shared
     ) {
+        self.matchLocalGames = factory.makeMatchLocalGamesUseCase()
+        self.assignLocalGame = factory.makeAssignLocalGameUseCase()
         self.previewUseCase = factory.makeSyncPreviewUseCase()
         self.getDownloadedROM = factory.makeGetDownloadedROMUseCase()
         self.scanExternalSaves = factory.makeScanExternalSavesUseCase()
@@ -141,7 +150,13 @@ final class SyncOverviewViewModel {
         rescanExternalFolders()
 
         state = .loading
+        await matchLocalGames.execute()
+        refreshUnassignedGames()
         _ = await negotiate()
+    }
+
+    func refreshUnassignedGames() {
+        unassignedGameCount = assignLocalGame.unassignedGames().count
     }
 
     /// Asks the server what would change and puts the answer on screen.

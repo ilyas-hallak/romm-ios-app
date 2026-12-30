@@ -10,15 +10,12 @@ final class FakeSaveStore: PSaveStore, @unchecked Sendable {
     var batteryModifiedAtByRomId: [Int: Date] = [:]
 
     func listRomIds() throws -> [Int] { romIds }
-    func deleteSaves(romId: Int) throws {
-        romIds.removeAll { $0 == romId }
-        batteryData[romId] = nil
-        batteryModifiedAtByRomId[romId] = nil
-    }
     func readBattery(romId: Int) throws -> Data? { batteryData[romId] }
     func writeBattery(romId: Int, data: Data) throws { batteryData[romId] = data }
     func batteryModifiedAt(romId: Int) -> Date? { batteryModifiedAtByRomId[romId] }
     func setBatteryModifiedAt(romId: Int, date: Date) throws { batteryModifiedAtByRomId[romId] = date }
+    func confirmedBatteryHash(romId: Int) throws -> String? { nil }
+    func confirmBattery(romId: Int, contentHash: String) throws {}
     func backupBattery(romId: Int, data: Data, origin: BatteryBackupOrigin) throws {}
 
     func listStates(romId: Int) throws -> [SaveStateEntry] { [] }

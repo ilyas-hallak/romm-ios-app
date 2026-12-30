@@ -108,6 +108,10 @@ final class LaunchEmulatorUseCase: PLaunchEmulatorUseCase {
         logger.info("[LaunchEmulator] platformSlug='\(platformSlug)', preference=\(pref.rawValue), "
             + "supported=\(supported.map { $0.rawValue })")
         let chosen: EmulatorEngine = {
+            #if !APP_STORE
+            // The web player runs on the server, which does not have this game.
+            if rom.id < 0, supported.contains(.native) { return .native }
+            #endif
             switch pref {
             case .web:
                 if supported.contains(.web) { return .web }

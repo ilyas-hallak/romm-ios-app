@@ -4,6 +4,7 @@ final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloud
     static let shared = CloudSaveSyncSettings()
 
     private let userDefaults = UserDefaults.standard
+    private let serverData: PServerDataScope = ServerDataRepository.shared
     private enum Keys {
         static let enabled = "cloud_save_sync_enabled"
         static let lastSyncDatePrefix = "cloud_save_sync_last_date_"
@@ -30,42 +31,47 @@ final class CloudSaveSyncSettings: ObservableObject, PCloudSaveSyncStore, PCloud
     /// it last happened. Called both by the automatic session sync and the
     /// manual sync sheet.
     func recordSync(romId: Int, trigger: SyncTrigger, date: Date = Date()) {
-        userDefaults.set(date.timeIntervalSince1970, forKey: Keys.lastSyncDatePrefix + "\(romId)")
-        userDefaults.set(trigger.rawValue, forKey: Keys.lastSyncTriggerPrefix + "\(romId)")
+        userDefaults.set(date.timeIntervalSince1970, forKey: Keys.lastSyncDatePrefix + serverData.key(for: romId).path)
+        userDefaults.set(trigger.rawValue, forKey: Keys.lastSyncTriggerPrefix + serverData.key(for: romId).path)
     }
 
     func lastSync(romId: Int) -> SyncMetadata? {
-        let dateKey = Keys.lastSyncDatePrefix + "\(romId)"
+        let dateKey = Keys.lastSyncDatePrefix + serverData.key(for: romId).path
         guard userDefaults.object(forKey: dateKey) != nil else { return nil }
         let timestamp = userDefaults.double(forKey: dateKey)
         guard timestamp > 0 else { return nil }
-        let trigger = SyncTrigger(rawValue: userDefaults.string(forKey: Keys.lastSyncTriggerPrefix + "\(romId)") ?? "") ?? .automatic
+        let trigger = SyncTrigger(rawValue: userDefaults.string(forKey: Keys.lastSyncTriggerPrefix + serverData.key(for: romId).path) ?? "") ?? .automatic
         return SyncMetadata(date: Date(timeIntervalSince1970: timestamp), trigger: trigger)
     }
 
     // MARK: - Last run
 
     func recordRun(_ outcome: SaveSyncOutcome) {
-        userDefaults.set(outcome.date.timeIntervalSince1970, forKey: Keys.lastRunDate)
-        userDefaults.set(outcome.uploaded, forKey: Keys.lastRunUploaded)
-        userDefaults.set(outcome.downloaded, forKey: Keys.lastRunDownloaded)
-        userDefaults.set(outcome.conflicts, forKey: Keys.lastRunConflicts)
-        userDefaults.set(outcome.failed, forKey: Keys.lastRunFailed)
-        userDefaults.set(outcome.failureReason, forKey: Keys.lastRunFailureReason)
+        userDefaults.set(outcome.date.timeIntervalSince1970, forKey: accountKey(Keys.lastRunDate))
+        userDefaults.set(outcome.uploaded, forKey: accountKey(Keys.lastRunUploaded))
+        userDefaults.set(outcome.downloaded, forKey: accountKey(Keys.lastRunDownloaded))
+        userDefaults.set(outcome.conflicts, forKey: accountKey(Keys.lastRunConflicts))
+        userDefaults.set(outcome.failed, forKey: accountKey(Keys.lastRunFailed))
+        userDefaults.set(outcome.failureReason, forKey: accountKey(Keys.lastRunFailureReason))
+    }
+
+    /// The badge must not show the last run of someone else.
+    private func accountKey(_ key: String) -> String {
+        serverData.currentAccountId.map { "\(key).\($0)" } ?? key
     }
 
     func lastRun() -> SaveSyncOutcome? {
         // Checked for presence rather than for a non-zero date: a run is only
         // absent when nothing ever wrote one, and "no run yet" must not be
         // confused with a run that found nothing to do.
-        guard userDefaults.object(forKey: Keys.lastRunDate) != nil else { return nil }
+        guard userDefaults.object(forKey: accountKey(Keys.lastRunDate)) != nil else { return nil }
         return SaveSyncOutcome(
-            date: Date(timeIntervalSince1970: userDefaults.double(forKey: Keys.lastRunDate)),
-            uploaded: userDefaults.integer(forKey: Keys.lastRunUploaded),
-            downloaded: userDefaults.integer(forKey: Keys.lastRunDownloaded),
-            conflicts: userDefaults.integer(forKey: Keys.lastRunConflicts),
-            failed: userDefaults.integer(forKey: Keys.lastRunFailed),
-            failureReason: userDefaults.string(forKey: Keys.lastRunFailureReason)
+            date: Date(timeIntervalSince1970: userDefaults.double(forKey: accountKey(Keys.lastRunDate))),
+            uploaded: userDefaults.integer(forKey: accountKey(Keys.lastRunUploaded)),
+            downloaded: userDefaults.integer(forKey: accountKey(Keys.lastRunDownloaded)),
+            conflicts: userDefaults.integer(forKey: accountKey(Keys.lastRunConflicts)),
+            failed: userDefaults.integer(forKey: accountKey(Keys.lastRunFailed)),
+            failureReason: userDefaults.string(forKey: accountKey(Keys.lastRunFailureReason))
         )
     }
 }

@@ -14,9 +14,11 @@ final class FetchServerLastPlayedUseCase: PFetchServerLastPlayedUseCase {
     }
 
     func execute(romIds: [Int]) async throws -> [Int: Date] {
-        guard !romIds.isEmpty else { return [:] }
+        // Negative ids are local games this server does not have.
+        let serverIds = romIds.filter { $0 > 0 }
+        guard !serverIds.isEmpty else { return [:] }
 
-        let roms = try await romsRepository.getRoms(byIds: romIds)
+        let roms = try await romsRepository.getRoms(byIds: serverIds)
 
         var result: [Int: Date] = [:]
         for rom in roms {

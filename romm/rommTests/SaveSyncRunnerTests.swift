@@ -6,11 +6,13 @@ import Foundation
 
 private final class FakeUploadSaveUseCase: PUploadSaveUseCase, @unchecked Sendable {
     var errorForRomId: [Int: Error] = [:]
+    var whileUploading: (() -> Void)?
     private(set) var calls: [(romId: Int, emulator: String?, slot: String?, deviceId: String?, sessionId: String?, autocleanup: Bool?, overwrite: Bool?, fileName: String, fileData: Data)] = []
     private var nextId = 1000
 
     func execute(romId: Int, emulator: String?, slot: String?, deviceId: String?, sessionId: String?, autocleanup: Bool?, overwrite: Bool?, fileName: String, fileData: Data, screenshotData: Data?) async throws -> SaveSchema {
         if let error = errorForRomId[romId] { throw error }
+        whileUploading?()
         calls.append((romId, emulator, slot, deviceId, sessionId, autocleanup, overwrite, fileName, fileData))
         nextId += 1
         return Self.makeSchema(id: nextId, romId: romId, fileName: fileName)
@@ -31,9 +33,11 @@ private final class FakeUploadSaveUseCase: PUploadSaveUseCase, @unchecked Sendab
 
 private final class FakeDownloadSaveUseCase: PDownloadSaveUseCase, @unchecked Sendable {
     var dataForId: [Int: Data] = [:]
+    var whileDownloading: (() -> Void)?
     private(set) var calls: [(id: Int, deviceId: String?, sessionId: String?)] = []
 
     func execute(id: Int, deviceId: String?, sessionId: String?) async throws -> Data {
+        whileDownloading?()
         calls.append((id, deviceId, sessionId))
         guard let data = dataForId[id] else { throw URLError(.fileDoesNotExist) }
         return data
@@ -71,9 +75,11 @@ private final class FakeConfirmSaveDownloadUseCase: PConfirmSaveDownloadUseCase,
 /// and download are resolved from the plan itself (see `SyncPreviewOperation`).
 private final class FakeListServerSavesUseCase: PListServerSavesUseCase, @unchecked Sendable {
     var savesByRomId: [Int: [SaveSchema]] = [:]
+    var whileListing: (() -> Void)?
     private(set) var requestedRomIds: [Int] = []
 
     func execute(romId: Int) async throws -> [SaveSchema] {
+        whileListing?()
         requestedRomIds.append(romId)
         return savesByRomId[romId] ?? []
     }
@@ -122,9 +128,11 @@ private final class FakeUpdateStateUseCase: PUpdateStateUseCase, @unchecked Send
 
 private final class FakeDownloadStateUseCase: PDownloadStateUseCase, @unchecked Sendable {
     var dataForId: [Int: Data] = [:]
+    var whileDownloading: (() -> Void)?
     private(set) var requestedIds: [Int] = []
 
     func execute(id: Int) async throws -> Data {
+        whileDownloading?()
         requestedIds.append(id)
         guard let data = dataForId[id] else { throw URLError(.fileDoesNotExist) }
         return data
@@ -216,7 +224,9 @@ struct SaveSyncRunnerTests {
         let getDownloadedROM = FakeGetDownloadedROMUseCase()
     }
 
-    private func makeRunner(store: PSaveStore, fakes: Fakes) -> SaveSyncRunner {
+    private func makeRunner(
+        store: PSaveStore, fakes: Fakes, serverData: PServerDataScope = SingleServerDataScope()
+    ) -> SaveSyncRunner {
         SaveSyncRunner(
             saveStore: store,
             uploadSaveUseCase: fakes.uploadSave,
@@ -230,8 +240,112 @@ struct SaveSyncRunnerTests {
             completeSyncSessionUseCase: fakes.completeSession,
             externalSaveFolderStore: fakes.folderStore,
             recordRunUseCase: fakes.recordRun,
-            getDownloadedROMUseCase: fakes.getDownloadedROM
+            getDownloadedROMUseCase: fakes.getDownloadedROM,
+            serverData: serverData
         )
+    }
+
+    // MARK: - Signing in elsewhere during a run (#227)
+
+    /// Ids of the first server mean other games on the second one, so nothing
+    /// that is still on its way may be stored or sent any more.
+    @Test func aRunStopsWhenAnotherServerIsSignedInTo() async throws {
+        let device = try TestDevice()
+        let own = Data([0x01]), downloaded = Data([0x02])
+        device.signIn(to: "https://friend.example")
+        try device.saves.writeBattery(romId: 2, data: own)
+        try device.saves.setBatteryModifiedAt(romId: 2, date: .distantPast)
+        try device.saves.writeState(romId: 3, slot: 0, data: own)
+        device.signIn(to: "https://home.example")
+        try device.saves.writeState(romId: 3, slot: 0, data: own)
+
+        let fakes = Fakes()
+        fakes.downloadSave.dataForId[9] = downloaded
+        fakes.downloadSave.whileDownloading = { device.signIn(to: "https://friend.example") }
+        let (scope, store) = device.syncAccess()
+        let preview = SyncPreview(
+            deviceId: "d1", reportedSaveCount: 0,
+            operations: [downloadOp(romId: 2, serverUpdatedAt: Date(), saveId: 9)]
+        )
+        _ = await makeRunner(store: store, fakes: fakes, serverData: scope)
+            .run(preview: preview, externalScans: [:], stateRomIds: [3])
+
+        #expect(try device.saves.readBattery(romId: 2) == own)
+        #expect(fakes.confirmDownload.calls.isEmpty)
+        #expect(fakes.uploadState.calls.isEmpty)
+    }
+
+    /// The same bytes on both servers, so a hash filed under the wrong one
+    /// would pass off a save as safe that its server never got (#216).
+    @Test func anUploadThatEndsAfterASwitchConfirmsNothingForTheNextServer() async throws {
+        let device = try TestDevice()
+        for url in ["https://friend.example", "https://home.example"] {
+            device.signIn(to: url)
+            try device.saves.writeBattery(romId: 7, data: Data([0x01]))
+        }
+
+        let fakes = Fakes()
+        fakes.uploadSave.whileUploading = { device.signIn(to: "https://friend.example") }
+        let (scope, store) = device.syncAccess()
+        _ = await makeRunner(store: store, fakes: fakes, serverData: scope).run(
+            preview: SyncPreview(deviceId: "d1", reportedSaveCount: 1, operations: [uploadOp(romId: 7)]),
+            externalScans: [:], stateRomIds: []
+        )
+
+        #expect(fakes.uploadSave.calls.count == 1)
+        #expect(!device.saves.isBatteryOnServer(romId: 7))
+        device.signIn(to: "https://home.example")
+        #expect(!device.saves.isBatteryOnServer(romId: 7))
+    }
+
+    @Test func aStateDownloadedMeanwhileIsNotStoredForAnotherServer() async throws {
+        let device = try TestDevice()
+        let own = Data([0x01])
+        device.signIn(to: "https://friend.example")
+        try device.saves.writeState(romId: 3, slot: 0, data: own)
+        device.signIn(to: "https://home.example")
+
+        let fakes = Fakes()
+        fakes.listStates.statesByRomId[3] = [FakeListServerStatesUseCase.makeSchema(
+            id: 4, romId: 3, fileName: StateSlots.fileName(slot: 0), updatedAt: Date()
+        )]
+        fakes.downloadState.dataForId[4] = Data([0x02])
+        fakes.downloadState.whileDownloading = { device.signIn(to: "https://friend.example") }
+        let (scope, store) = device.syncAccess()
+        _ = await makeRunner(store: store, fakes: fakes, serverData: scope).run(
+            preview: SyncPreview(deviceId: "d1", reportedSaveCount: 0, operations: []),
+            externalScans: [:], stateRomIds: [3]
+        )
+
+        #expect(fakes.downloadState.requestedIds == [4])
+        #expect(try device.saves.readState(romId: 3, slot: 0) == own)
+    }
+
+    @Test func anExternalSaveIsNotUploadedToTheNextServer() async throws {
+        let device = try TestDevice()
+        device.signIn(to: "https://home.example")
+        let file = device.root.appendingPathComponent("a.srm")
+        try Data([0x01]).write(to: file)
+
+        let fakes = Fakes()
+        fakes.folderStore.grantsByEmulator[.retroarch] = device.root
+        fakes.listSaves.whileListing = { device.signIn(to: "https://friend.example") }
+        let (scope, store) = device.syncAccess()
+        let scan = ExternalSaveScan(
+            emulator: .retroarch,
+            matched: [ExternalSaveFile(
+                candidate: ExternalSaveCandidate(url: file, fileName: "a.srm", sizeBytes: 1, modifiedAt: Date()),
+                romId: 20
+            )],
+            unmatchedFileNames: [], isStale: false
+        )
+        _ = await makeRunner(store: store, fakes: fakes, serverData: scope).run(
+            preview: SyncPreview(deviceId: "d1", reportedSaveCount: 0, operations: []),
+            externalScans: [.retroarch: scan], stateRomIds: []
+        )
+
+        #expect(fakes.listSaves.requestedRomIds == [20])
+        #expect(fakes.uploadSave.calls.isEmpty)
     }
 
     // MARK: - What the account badge reads
@@ -273,6 +387,16 @@ struct SaveSyncRunnerTests {
         #expect(report.uploaded == 0)
         #expect(report.failed == 0)
         #expect(fakes.uploadSave.calls.isEmpty)
+    }
+
+    @Test func anUploadConfirmsTheSave() async throws {
+        let store = makeStore()
+        try store.writeBattery(romId: 7, data: Data([0x01]))
+
+        let preview = SyncPreview(deviceId: "d1", reportedSaveCount: 1, operations: [uploadOp(romId: 7)])
+        _ = await makeRunner(store: store, fakes: Fakes()).run(preview: preview, externalScans: [:], stateRomIds: [])
+
+        #expect(store.isBatteryOnServer(romId: 7))
     }
 
     /// Even with a local file present, a plan computed against a server state

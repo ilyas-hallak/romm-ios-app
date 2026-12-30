@@ -8,13 +8,14 @@ struct GetLocalDataSummaryUseCaseTests {
 
     private func makeUseCase(
         roms: [DownloadedROM] = [],
-        lastSyncByRomId: [Int: Date] = [:]
+        coreSaves: [CoreSave] = [],
+        serverData: PServerDataScope = SingleServerDataScope()
     ) -> (GetLocalDataSummaryUseCase, LocalSaveStoreRepository) {
         let store = LocalSaveStoreRepository(rootDirectory: root)
         let useCase = GetLocalDataSummaryUseCase(
             localROMRepository: RecordingLocalROMs(roms: roms),
-            saveStore: store,
-            syncStore: FixedSyncStore(lastSyncByRomId: lastSyncByRomId)
+            deviceSaves: OneAccountSaves(store: store, saves: coreSaves),
+            serverData: serverData
         )
         return (useCase, store)
     }
@@ -27,27 +28,72 @@ struct GetLocalDataSummaryUseCaseTests {
         #expect(summary == LocalDataSummary(downloadedROMCount: 2, downloadedBytes: 3_500, gamesWithUnsyncedSaves: 0))
     }
 
-    @Test func batterySaveWithoutAnyRecordedSyncIsUnsynced() throws {
+    @Test func batterySaveTheServerNeverConfirmedIsUnsynced() throws {
         let (useCase, store) = makeUseCase()
         try store.writeBattery(romId: 7, data: Data([1, 2, 3]))
 
         #expect(try useCase.execute().gamesWithUnsyncedSaves == 1)
     }
 
-    @Test func batterySaveWrittenAfterTheLastSyncIsUnsynced() throws {
-        let (useCase, store) = makeUseCase(lastSyncByRomId: [7: Date(timeIntervalSince1970: 1_000)])
-        try store.writeBattery(romId: 7, data: Data([1, 2, 3]))
-        try store.setBatteryModifiedAt(romId: 7, date: Date(timeIntervalSince1970: 2_000))
+    @Test func confirmedBatterySaveIsSyncedUntilItChanges() throws {
+        let (useCase, store) = makeUseCase()
+        let data = Data([1, 2, 3])
+        try store.writeBattery(romId: 7, data: data)
+        try store.confirmBattery(romId: 7, contentHash: SaveContentHash.of(data))
+        #expect(try useCase.execute().gamesWithUnsyncedSaves == 0)
+
+        try store.writeBattery(romId: 7, data: Data([1, 2, 4]))
+        #expect(try useCase.execute().gamesWithUnsyncedSaves == 1)
+    }
+
+    @Test func blankBatterySaveIsNothingToLose() throws {
+        let (useCase, store) = makeUseCase()
+        try store.writeBattery(romId: 7, data: Data(repeating: 0xFF, count: 64))
+
+        #expect(try useCase.execute().gamesWithUnsyncedSaves == 0)
+    }
+
+    @Test func savesWithoutAServerAreUnsyncedEvenWhenOnceConfirmed() throws {
+        let (useCase, store) = makeUseCase(serverData: HeldServerData(heldRomId: 7))
+        let data = Data([1, 2, 3])
+        for romId in [7, 8] {
+            try store.writeBattery(romId: romId, data: data)
+            try store.confirmBattery(romId: romId, contentHash: SaveContentHash.of(data))
+        }
 
         #expect(try useCase.execute().gamesWithUnsyncedSaves == 1)
     }
 
-    @Test func batterySaveOlderThanTheLastSyncIsSynced() throws {
-        let (useCase, store) = makeUseCase(lastSyncByRomId: [7: Date(timeIntervalSince1970: 2_000)])
-        try store.writeBattery(romId: 7, data: Data([1, 2, 3]))
-        try store.setBatteryModifiedAt(romId: 7, date: Date(timeIntervalSince1970: 1_000))
+    @Test func aSaveThatCannotBeReadIsUnsyncedAndDoesNotHideTheRest() throws {
+        let (useCase, store) = makeUseCase()
+        try store.writeState(romId: 3, slot: 1, data: Data([1]))
+        try Data("damaged".utf8).write(to: root.appendingPathComponent("3/states/1.baseline.json"))
+        try store.writeBattery(romId: 4, data: Data([1]))
 
-        #expect(try useCase.execute().gamesWithUnsyncedSaves == 0)
+        #expect(try useCase.execute().gamesWithUnsyncedSaves == 2)
+    }
+
+    /// What a crash leaves behind: the core has saved, the store has not.
+    @Test func aNewerCoreSaveNextToTheROMIsUnsynced() throws {
+        let stored = Data([1, 2, 3])
+        func coreSave(_ romId: Int, _ bytes: [UInt8], _ modifiedAt: Date) -> CoreSave {
+            CoreSave(
+                games: [ServerDataKey(accountId: nil, romId: romId)], name: "", data: Data(bytes), modifiedAt: modifiedAt
+            )
+        }
+        let (useCase, store) = makeUseCase(coreSaves: [
+            coreSave(1, [1, 2, 4], .distantFuture),
+            // Handed to the core in a shorter layout.
+            coreSave(2, [1, 2], .distantFuture),
+            coreSave(3, [0, 1], .distantPast),
+            coreSave(4, [1, 2, 4], .distantFuture)
+        ])
+        for romId in [1, 2, 3] {
+            try store.writeBattery(romId: romId, data: stored)
+            try store.confirmBattery(romId: romId, contentHash: SaveContentHash.of(stored))
+        }
+
+        #expect(try useCase.execute().gamesWithUnsyncedSaves == 2)
     }
 
     @Test func stateMatchingItsBaselineIsSynced() throws {
@@ -93,21 +139,26 @@ struct DeleteLocalGameDataUseCaseTests {
     private let root = FileManager.default.temporaryDirectory
         .appendingPathComponent("LogoutTests-\(UUID().uuidString)", isDirectory: true)
 
+    private func deviceSaves(_ roms: PLocalROMRepository) -> PDeviceSavesRepository {
+        DeviceSavesRepository(localROMRepository: roms, documents: root, caches: root, temporaryFolder: root)
+    }
+
     @Test func deletesEveryDownloadedROM() throws {
         let repository = RecordingLocalROMs(roms: [rom(1), rom(2), rom(3)])
-        let store = LocalSaveStoreRepository(rootDirectory: root)
 
-        try DeleteLocalGameDataUseCase(localROMRepository: repository, saveStore: store).execute()
+        try DeleteLocalGameDataUseCase(localROMRepository: repository, deviceSaves: deviceSaves(repository)).execute()
 
         #expect(repository.deletedIds == [1, 2, 3])
     }
 
     @Test func deletesSavesAndStatesIncludingUnsyncedOnes() throws {
-        let store = LocalSaveStoreRepository(rootDirectory: root)
+        let store = LocalSaveStoreRepository(rootDirectory: root.appendingPathComponent("Saves"))
         try store.writeBattery(romId: 1, data: Data([1]))
         try store.writeState(romId: 2, slot: 1, data: Data([2]))
 
-        try DeleteLocalGameDataUseCase(localROMRepository: RecordingLocalROMs(roms: []), saveStore: store).execute()
+        try DeleteLocalGameDataUseCase(
+            localROMRepository: RecordingLocalROMs(roms: []), deviceSaves: deviceSaves(RecordingLocalROMs(roms: []))
+        ).execute()
 
         #expect(try store.listRomIds().isEmpty)
         #expect(try store.readBattery(romId: 1) == nil)
@@ -116,11 +167,11 @@ struct DeleteLocalGameDataUseCaseTests {
 
     @Test func keepsGoingPastAFailureAndReportsIt() throws {
         let repository = RecordingLocalROMs(roms: [rom(1), rom(2), rom(3)], failingIds: [2])
-        let store = LocalSaveStoreRepository(rootDirectory: root)
+        let store = LocalSaveStoreRepository(rootDirectory: root.appendingPathComponent("Saves"))
         try store.writeBattery(romId: 1, data: Data([1]))
 
         #expect(throws: (any Error).self) {
-            try DeleteLocalGameDataUseCase(localROMRepository: repository, saveStore: store).execute()
+            try DeleteLocalGameDataUseCase(localROMRepository: repository, deviceSaves: deviceSaves(repository)).execute()
         }
         #expect(repository.deletedIds == [1, 3])
         #expect(try store.listRomIds().isEmpty)
@@ -146,15 +197,55 @@ struct LogoutMessageTests {
     @Test func warnsThatDeletingLosesUnsyncedSaves() {
         let summary = LocalDataSummary(downloadedROMCount: 2, downloadedBytes: 1_000, gamesWithUnsyncedSaves: 3)
 
-        #expect(ProfileViewModel.logoutMessage(for: summary).hasSuffix("\n\nWarning: 3 games have saves that are not synced "
-            + "to the server yet. Deleting downloads deletes them for good."))
+        #expect(ProfileViewModel.logoutMessage(for: summary).hasPrefix("⚠️ 3 games have saves that may not be "
+            + "on the server. Deleting downloads deletes them for good.\n\nYou have 2 ROMs"))
     }
 
-    @Test func saysUnsyncedSavesStayWhenNothingCanBeDeleted() {
-        let summary = LocalDataSummary(downloadedROMCount: 0, downloadedBytes: 0, gamesWithUnsyncedSaves: 1)
+    @Test func saysWhenOtherServersOrAccountsAreAffected() {
+        var summary = LocalDataSummary(downloadedROMCount: 2, downloadedBytes: 1_000, hasSavesOfOthers: true)
+        let ending = "all saves and save states on this device, including those from other servers and accounts."
+        #expect(ProfileViewModel.logoutMessage(for: summary).hasPrefix("You have 2 ROMs"))
+        #expect(ProfileViewModel.logoutMessage(for: summary).hasSuffix(ending))
 
-        #expect(ProfileViewModel.logoutMessage(for: summary) == "No ROMs are downloaded on this device.\n\n"
-            + "1 game has saves that are not synced to the server yet. They stay on this device.")
+        summary.gamesWithUnsyncedSaves = 3
+        summary.unsyncedGamesOfOthers = 1
+        #expect(ProfileViewModel.logoutMessage(for: summary).hasPrefix("⚠️ 3 games have saves that may not be "
+            + "on the server, 1 of them from another server or account. Deleting"))
+
+        summary.unsyncedGamesOfOthers = 3
+        #expect(ProfileViewModel.logoutMessage(for: summary).hasPrefix("⚠️ 3 games have saves that may not be "
+            + "on the server, from another server or account. Deleting"))
+    }
+
+    @Test func offersToDeleteSavesWithoutDownloads() {
+        var summary = LocalDataSummary(hasSaves: true)
+        #expect(summary.hasAnythingToDelete)
+        #expect(ProfileViewModel.logoutMessage(for: summary) == "No ROMs are downloaded, but there are saves on "
+            + "this device. Deleting saves removes all saves and save states on this device.")
+
+        summary.gamesWithUnsyncedSaves = 1
+        #expect(ProfileViewModel.logoutMessage(for: summary).hasPrefix("⚠️ 1 game has saves that may not be on the "
+            + "server. Deleting saves deletes them for good.\n\nNo ROMs"))
+
+        summary.hasSavesOfOthers = true
+        #expect(ProfileViewModel.logoutMessage(for: summary).hasSuffix("including those from other servers and accounts."))
+    }
+
+    /// Nobody can count what the web player has not uploaded, so it is said.
+    @Test func saysThatWebPlayerDataGoesToo() {
+        let ending = " This includes any saves the web player has not uploaded yet, which can't be counted here."
+
+        #expect(ProfileViewModel.logoutMessage(for: LocalDataSummary(downloadedROMCount: 1, hasWebPlayerData: true))
+            .hasSuffix(ending))
+        #expect(ProfileViewModel.logoutMessage(for: LocalDataSummary(hasWebPlayerData: true)).hasSuffix(ending))
+        #expect(ProfileViewModel.logoutMessage(for: LocalDataSummary(hasWebPlayerData: true)).hasPrefix("No ROMs are "
+            + "downloaded, but there may be saves from the web player on this device."))
+        #expect(LocalDataSummary(hasWebPlayerData: true).hasAnythingToDelete)
+    }
+
+    @Test func hasNothingToDeleteOnAnEmptyDevice() {
+        #expect(!LocalDataSummary().hasAnythingToDelete)
+        #expect(ProfileViewModel.logoutMessage(for: LocalDataSummary()) == "No ROMs or saves are on this device.")
     }
 }
 
@@ -179,7 +270,7 @@ struct ProfileViewModelLogoutTests {
             request = RestartRequest(notice: $0.userInfo?[RestartSetupNotice.userInfoKey] as? String)
         }
         defer { center.removeObserver(token) }
-        await makeViewModel().logout(deletingDownloads: deletingDownloads)
+        await makeViewModel().logout(deletingData: deletingDownloads)
         return request
     }
 
@@ -194,6 +285,7 @@ struct ProfileViewModelLogoutTests {
         let request = await logout(deletingDownloads: false)
 
         #expect(factory.delete.calls == 0)
+        #expect(factory.webPlayerData.deletions == 0)
         #expect(factory.clearSetup.calls == 1)
         #expect(request != nil)
     }
@@ -202,6 +294,7 @@ struct ProfileViewModelLogoutTests {
         let request = await logout(deletingDownloads: true)
 
         #expect(factory.delete.calls == 1)
+        #expect(factory.webPlayerData.deletions == 1)
         #expect(factory.clearSetup.calls == 1)
         #expect(request != nil)
         #expect(request?.notice == nil)
@@ -212,8 +305,19 @@ struct ProfileViewModelLogoutTests {
 
         let request = await logout(deletingDownloads: true)
 
+        #expect(factory.webPlayerData.deletions == 1)
         #expect(factory.clearSetup.calls == 1)
         #expect(request?.notice == "Some downloads or saves could not be deleted.")
+    }
+
+    @Test(arguments: [false, true])
+    func webPlayerDataIsPartOfTheQuestion(hasData: Bool) async {
+        factory.webPlayerData.isFilled = hasData
+        let viewModel = makeViewModel()
+
+        await viewModel.prepareLogout()
+
+        #expect(viewModel.logoutSummary?.hasWebPlayerData == hasData)
     }
 
     @Test func anUnreadableSummaryStillAsksHowToLogOut() async {
@@ -234,11 +338,21 @@ private final class LogoutFactory: MockDependencyFactory {
     let summary = SummaryStub()
     let delete = DeleteSpy()
     let clearSetup = ClearSetupSpy()
+    let webPlayerData = WebPlayerDataSpy()
 
+    override func makeWebPlayerDataRepository() -> PWebPlayerDataRepository { webPlayerData }
     override func makeGetLocalDataSummaryUseCase() -> PGetLocalDataSummaryUseCase { summary }
     override func makeDeleteLocalGameDataUseCase() -> PDeleteLocalGameDataUseCase { delete }
     override func makeClearSetupConfigurationUseCase() -> PClearSetupConfigurationUseCase { clearSetup }
     override func makeGetServerConnectionUseCase() -> PGetServerConnectionUseCase { NoServerConnection() }
+}
+
+private final class WebPlayerDataSpy: PWebPlayerDataRepository {
+    var isFilled = false
+    private(set) var deletions = 0
+
+    func hasData() async -> Bool { isFilled }
+    func deleteAll() async { deletions += 1 }
 }
 
 private final class SummaryStub: PGetLocalDataSummaryUseCase, @unchecked Sendable {
@@ -269,6 +383,7 @@ private struct NoServerConnection: PGetServerConnectionUseCase {
 
 private final class DownloadsSpy: PDownloadCancelling {
     private(set) var cancelAllCalls = 0
+    func clearCompleted() {}
     func cancelAll() { cancelAllCalls += 1 }
 }
 
@@ -292,7 +407,7 @@ private final class RecordingLocalROMs: PLocalROMRepository {
     let roms: [DownloadedROM]
     let failingIds: Set<Int>
     private(set) var deletedIds: [Int] = []
-    var romsBaseURL: URL { FileManager.default.temporaryDirectory }
+    let romsBaseURL = FileManager.default.temporaryDirectory.appendingPathComponent("NoROMs", isDirectory: true)
 
     init(roms: [DownloadedROM], failingIds: Set<Int> = []) {
         self.roms = roms
@@ -311,11 +426,14 @@ private final class RecordingLocalROMs: PLocalROMRepository {
     func getDownloadedROMsCount() throws -> Int { roms.count }
 }
 
-private struct FixedSyncStore: PCloudSaveSyncStore {
-    let lastSyncByRomId: [Int: Date]
+/// The save store of one account, plus core files made up by the test.
+private struct OneAccountSaves: PDeviceSavesRepository {
+    let store: PSaveStore
+    let saves: [CoreSave]
 
-    func recordSync(romId: Int, trigger: SyncTrigger, date: Date) {}
-    func lastSync(romId: Int) -> SyncMetadata? {
-        lastSyncByRomId[romId].map { SyncMetadata(date: $0, trigger: .manual) }
-    }
+    func accountIds() throws -> [String?] { [nil] }
+    func saves(of accountId: String?) -> PSaveStore { store }
+    func hasWaitingSaves(_ key: ServerDataKey) -> Bool { false }
+    func coreSaves() throws -> [CoreSave] { saves }
+    func deleteAll() throws {}
 }

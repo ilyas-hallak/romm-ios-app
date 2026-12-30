@@ -517,6 +517,11 @@ class MockDependencyFactory: PDependencyFactory {
         )
     }
 
+    let serverData: PServerDataRepository = ServerDataRepository(
+        fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json"),
+        files: NoServerDataFiles(),
+        userDefaults: UserDefaults(suiteName: "MockDependencyFactory.serverData")!
+    )
     lazy var saveStore: PSaveStore = LocalSaveStoreRepository()
     lazy var cloudSaveSyncStore: PCloudSaveSyncStore = CloudSaveSyncSettings.shared
     /// In memory rather than the shared settings: the last run is read back in
@@ -545,6 +550,25 @@ class MockDependencyFactory: PDependencyFactory {
 
     func makeEmulatorSaveStatesUseCase() -> PEmulatorSaveStatesUseCase {
         EmulatorSaveStatesUseCase(saveStore: saveStore)
+    }
+
+    func makeActivateServerDataUseCase() -> PActivateServerDataUseCase {
+        ActivateServerDataUseCase(
+            setupRepository: setupRepository, authRepository: authRepository, apiClient: apiClient,
+            serverData: serverData, downloads: IdleDownloads()
+        )
+    }
+
+    func makeMatchLocalGamesUseCase() -> PMatchLocalGamesUseCase {
+        MatchLocalGamesUseCase(
+            localROMRepository: _injectedLocalROMRepository ?? RecordingLocalROMRepository(), romsRepository: romsRepository, serverData: serverData
+        )
+    }
+
+    func makeAssignLocalGameUseCase() -> PAssignLocalGameUseCase {
+        AssignLocalGameUseCase(
+            localROMRepository: _injectedLocalROMRepository ?? RecordingLocalROMRepository(), romsRepository: romsRepository, serverData: serverData
+        )
     }
 
     func makeSyncPreviewUseCase() -> PSyncPreviewUseCase {
@@ -602,6 +626,10 @@ class MockDependencyFactory: PDependencyFactory {
         )
     }
 
+    @MainActor func makeGetWebPlayerStorageUseCase() -> PGetWebPlayerStorageUseCase {
+        GetWebPlayerStorageUseCase(serverData: serverData, session: WebPlayerSession(dataStore: .nonPersistent()))
+    }
+
     @MainActor func makeLibretroEmulatorViewModel(rom: Rom, core: LibretroCore) -> LibretroEmulatorViewModel {
         LibretroEmulatorViewModel(
             rom: rom,
@@ -640,10 +668,20 @@ class MockDependencyFactory: PDependencyFactory {
     }
 
     func makeGetLocalDataSummaryUseCase() -> PGetLocalDataSummaryUseCase {
-        GetLocalDataSummaryUseCase(localROMRepository: localROMRepository, saveStore: saveStore, syncStore: cloudSaveSyncStore)
+        GetLocalDataSummaryUseCase(
+            localROMRepository: localROMRepository,
+            deviceSaves: DeviceSavesRepository(localROMRepository: localROMRepository),
+            serverData: serverData
+        )
+    }
+    @MainActor func makeWebPlayerDataRepository() -> PWebPlayerDataRepository {
+        WebPlayerDataRepository(dataStores: { [] })
     }
     func makeDeleteLocalGameDataUseCase() -> PDeleteLocalGameDataUseCase {
-        DeleteLocalGameDataUseCase(localROMRepository: localROMRepository, saveStore: saveStore)
+        DeleteLocalGameDataUseCase(
+            localROMRepository: localROMRepository,
+            deviceSaves: DeviceSavesRepository(localROMRepository: localROMRepository)
+        )
     }
 
     func makeGetROMShareFilesUseCase() -> PGetROMShareFilesUseCase {
@@ -718,4 +756,18 @@ class MockDependencyFactory: PDependencyFactory {
             getDownloadedROMUseCase: makeGetDownloadedROMUseCase()
         )
     }
+}
+
+/// A device without any games from before servers were kept apart.
+nonisolated struct NoServerDataFiles: PServerDataFiles {
+    func legacyRomIds() throws -> Set<Int> { [] }
+    func legacySaveIds() throws -> Set<Int> { [] }
+    func hasROM(serverId: String, romId: Int) -> Bool { false }
+    func hasSaves(accountId: String, romId: Int) -> Bool { false }
+    func hasSaves(accountId: String) -> Bool { false }
+}
+
+struct IdleDownloads: PDownloadCancelling {
+    func cancelAll() {}
+    func clearCompleted() {}
 }

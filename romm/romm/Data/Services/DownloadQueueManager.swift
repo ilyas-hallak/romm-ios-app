@@ -1,11 +1,6 @@
 import Foundation
 import Observation
 
-/// What logging out needs from the download queue.
-protocol PDownloadCancelling {
-    func cancelAll()
-}
-
 /// The app-wide download queue as the screens see it: a flat list of ROMs with
 /// a status each.
 ///

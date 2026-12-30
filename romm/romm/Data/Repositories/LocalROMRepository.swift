@@ -25,6 +25,13 @@ protocol PLocalROMRepository {
     /// Gets the base URL for ROM storage
     var romsBaseURL: URL { get }
 
+    /// Directories in use, including those of games that are not listed
+    /// because they belong to another server.
+    func occupiedDirectories() throws -> [String]
+
+    /// The ROMs of every server, with the ids they were stored under.
+    func romsOfAllServers() throws -> [DownloadedROM]
+
     /// Stamps the local "last played" time for sorting downloaded ROMs offline.
     func recordPlayed(romId: Int) throws
 
@@ -33,6 +40,8 @@ protocol PLocalROMRepository {
 }
 
 extension PLocalROMRepository {
+    func occupiedDirectories() throws -> [String] { try getAllDownloadedROMs().map(\.localDirectory) }
+    func romsOfAllServers() throws -> [DownloadedROM] { try getAllDownloadedROMs() }
     // Test doubles that don't exercise the "last played" sort have nothing to opt into.
     func recordPlayed(romId: Int) throws {}
     func recordPlayed(_ datesByRomId: [Int: Date]) throws {}
@@ -47,7 +56,10 @@ class LocalROMRepository: PLocalROMRepository {
     /// Structure: Documents/ROMs/{Platform}/{ROM-Name}/
     let romsBaseURL: URL
 
-    init(romsBaseURL: URL? = nil) {
+    private let serverData: PServerDataScope
+
+    init(romsBaseURL: URL? = nil, serverData: PServerDataScope? = nil) {
+        self.serverData = serverData ?? (romsBaseURL == nil ? ServerDataRepository.shared : SingleServerDataScope())
         if let romsBaseURL {
             self.romsBaseURL = romsBaseURL
         } else {
@@ -61,6 +73,17 @@ class LocalROMRepository: PLocalROMRepository {
     // MARK: - Public Methods
 
     func getAllDownloadedROMs() throws -> [DownloadedROM] {
+        try romsOfAllServers().compactMap { rom in
+            guard let id = serverData.visibleROMId(storedId: rom.id, serverId: rom.serverId) else { return nil }
+            return rom.listed(as: id)
+        }
+    }
+
+    func occupiedDirectories() throws -> [String] {
+        try romsOfAllServers().map(\.localDirectory)
+    }
+
+    func romsOfAllServers() throws -> [DownloadedROM] {
         var downloadedROMs: [DownloadedROM] = []
 
         // Scan all platform directories
@@ -132,7 +155,7 @@ class LocalROMRepository: PLocalROMRepository {
 
         // Create metadata
         let metadata = ROMMetadata(
-            romId: rom.id,
+            romId: abs(rom.id),
             romName: rom.name,
             platformName: rom.platformName,
             platformSlug: rom.platformSlug,
@@ -145,7 +168,9 @@ class LocalROMRepository: PLocalROMRepository {
                 )
             },
             urlCover: rom.urlCover,
-            lastPlayedAt: rom.lastPlayedAt
+            lastPlayedAt: rom.lastPlayedAt,
+            siblingIds: rom.siblingIds,
+            serverId: rom.serverId
         )
 
         // Save metadata to .metadata.json
@@ -260,7 +285,9 @@ class LocalROMRepository: PLocalROMRepository {
             localDirectory: relativePath,
             files: downloadedFiles,
             urlCover: metadata.urlCover,
-            lastPlayedAt: metadata.lastPlayedAt
+            lastPlayedAt: metadata.lastPlayedAt,
+            siblingIds: metadata.siblingIds,
+            serverId: metadata.serverId
         )
     }
 
@@ -277,5 +304,16 @@ class LocalROMRepository: PLocalROMRepository {
         var result = name.replacingOccurrences(of: "/", with: "-")
         result = result.replacingOccurrences(of: ":", with: "-")
         return result
+    }
+}
+
+private extension DownloadedROM {
+    func listed(as id: Int) -> DownloadedROM {
+        DownloadedROM(
+            id: id, name: name, platformName: platformName, platformSlug: platformSlug,
+            downloadedAt: downloadedAt, totalSizeBytes: totalSizeBytes, localDirectory: localDirectory,
+            files: files, urlCover: urlCover, lastPlayedAt: lastPlayedAt,
+            siblingIds: siblingIds, serverId: serverId
+        )
     }
 }

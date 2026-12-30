@@ -107,15 +107,18 @@ class ROMDownloadFinalizer: PROMDownloadFinalizer {
 
     private let repository: PLocalROMRepository
     private let storageProbe: PDeviceStorageProbe
+    private let serverData: PServerDataScope
     private let fileManager = FileManager.default
     private let logger = Logger.data
 
     init(
         repository: PLocalROMRepository = LocalROMRepository(),
-        storageProbe: PDeviceStorageProbe = LocalDeviceStorageProbe()
+        storageProbe: PDeviceStorageProbe = LocalDeviceStorageProbe(),
+        serverData: PServerDataScope = ServerDataRepository.shared
     ) {
         self.repository = repository
         self.storageProbe = storageProbe
+        self.serverData = serverData
     }
 
     func prepare(
@@ -133,10 +136,7 @@ class ROMDownloadFinalizer: PROMDownloadFinalizer {
             )
         }
 
-        let relativePath = LocalROMRepository.createROMDirectoryPath(
-            platformName: Self.platformName(of: rom),
-            romName: rom.name
-        )
+        let relativePath = directoryPath(for: rom)
         let directoryURL = repository.romsBaseURL.appendingPathComponent(relativePath)
         let didCreateDirectory = !fileManager.fileExists(atPath: directoryURL.path)
 
@@ -225,7 +225,9 @@ class ROMDownloadFinalizer: PROMDownloadFinalizer {
             totalSizeBytes: validatedFiles.reduce(0) { $0 + $1.fileSizeBytes },
             localDirectory: destination.relativePath,
             files: validatedFiles,
-            urlCover: rom.listCoverURL
+            urlCover: rom.listCoverURL,
+            siblingIds: rom.siblingIds,
+            serverId: serverData.currentServerId
         )
 
         do {
@@ -250,6 +252,35 @@ class ROMDownloadFinalizer: PROMDownloadFinalizer {
     }
 
     // MARK: - Private Helper Methods
+
+    /// Variants of a game often share one name, so a ROM with siblings gets its
+    /// id in the directory name. Otherwise the second download would overwrite
+    /// the first one's metadata. Has to give the same answer again after a
+    /// restart, when `prepare` runs a second time for the same download.
+    private func directoryPath(for rom: Rom) -> String {
+        let downloaded = (try? repository.getAllDownloadedROMs()) ?? []
+        if let existing = downloaded.first(where: { $0.id == rom.id }) {
+            return existing.localDirectory
+        }
+
+        let platformName = Self.platformName(of: rom)
+        let plainPath = LocalROMRepository.createROMDirectoryPath(platformName: platformName, romName: rom.name)
+        let occupied = Set(((try? repository.occupiedDirectories()) ?? []).map { $0.lowercased() })
+        func isFree(_ path: String) -> Bool { !occupied.contains(path.lowercased()) }
+        if rom.siblingIds.isEmpty, isFree(plainPath) { return plainPath }
+
+        let pathWithId = LocalROMRepository.createROMDirectoryPath(
+            platformName: platformName,
+            romName: "\(rom.name) (\(rom.id))"
+        )
+        guard !isFree(pathWithId), let serverId = serverData.currentServerId else { return pathWithId }
+
+        // Another server has the same game under the same id.
+        return LocalROMRepository.createROMDirectoryPath(
+            platformName: platformName,
+            romName: "\(rom.name) (\(rom.id), \(serverId))"
+        )
+    }
 
     /// The platform name the ROM directory is filed under. The slug stands in
     /// when the platform was not loaded with the ROM.
