@@ -15,6 +15,8 @@ struct TVHomeView: View {
     let dependencies: TVDependencies
     let isSelectedTab: Bool
     @FocusState private var isContinueFocused: Bool
+    /// Whether this visit to the tab already put focus on the Continue button.
+    @State private var hasPlacedFocus = false
 
     /// Wide enough for a 2:3 cover to read clearly at focus distance, narrower
     /// than the platform grid's cards so several fit on one shelf.
@@ -69,13 +71,13 @@ struct TVHomeView: View {
             // A game started from a detail screen or another tab moves to
             // the front.
             continuePlaying.reload()
-        }
-        // Not in `onAppear`, that also runs after Back, where focus belongs to
-        // the card that was opened.
-        .onChange(of: isSelectedTab, initial: true) {
-            guard isSelectedTab else { return }
-            continuePlaying.reload()
+            // After Back, focus belongs to the card that was opened.
+            guard !hasPlacedFocus else { return }
+            hasPlacedFocus = true
             isContinueFocused = continuePlaying.entries.first != nil
+        }
+        .onChange(of: isSelectedTab) {
+            if !isSelectedTab { hasPlacedFocus = false }
         }
     }
 }

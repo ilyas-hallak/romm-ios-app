@@ -111,10 +111,12 @@ struct TVTabView: View {
             .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
             .first
         guard root?.presentedViewController == nil else { return false }
-        let tabBarController = root?.firstDescendant(UITabBarController.self)
-        let stack = tabBarController?.selectedViewController?.firstDescendant(UINavigationController.self)
+        // Without the tab bar controller nothing tells how deep the tab is, so stay.
+        guard let tabBarController = root?.firstDescendant(UITabBarController.self) else { return false }
         // UIKit has crashed inside this animation, so a new one waits for it.
-        return tabBarController?.transitionCoordinator == nil && (stack?.viewControllers.count ?? 0) <= 1
+        guard tabBarController.transitionCoordinator == nil else { return false }
+        let stack = tabBarController.selectedViewController?.firstDescendant(UINavigationController.self)
+        return (stack?.viewControllers.count ?? 0) <= 1
     }
 }
 
