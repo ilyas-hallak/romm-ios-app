@@ -132,6 +132,8 @@ extension TVStreamDialog {
             return TVStreamDialog(title: "The Server Is Busy", message: message, choices: [.tryAgain, .close])
         case .launchFailed, .launchTimedOut, .unreachable:
             return TVStreamDialog(title: "Can't Start the Stream", message: message, choices: [.tryAgain, .close])
+        case .streamingServerUnreachable:
+            return TVStreamDialog(title: "Streaming Server Not Reachable", message: message, choices: [.tryAgain, .cancel])
         case .notAllowed, .notStreamable, .invalidRoomAddress:
             return TVStreamDialog(title: "Can't Start the Stream", message: message)
         case .notReleased:

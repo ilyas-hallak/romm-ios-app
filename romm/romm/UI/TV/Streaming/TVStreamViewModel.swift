@@ -35,6 +35,8 @@ final class TVStreamViewModel {
     /// Somebody who still taps the buttons of the game must not quit it when
     /// the connection drops.
     private static let accidentalPressTime = Duration.seconds(2)
+    /// Giving a game back takes seconds, unless the streaming server is gone.
+    private static let returnLimit = Duration.seconds(30)
     /// Background time kept back for telling the server.
     private static let releaseReserve = 10.0
 
@@ -101,6 +103,7 @@ final class TVStreamViewModel {
     @ObservationIgnored private var savingRounds = 0
     @ObservationIgnored private var busyChoiceTask: Task<Void, Never>?
     @ObservationIgnored private var beginTask: Task<Void, Never>?
+    @ObservationIgnored private var returnLimitTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var statisticsTask: Task<Void, Never>?
     @ObservationIgnored private var graceTask: Task<Void, Never>?
@@ -174,12 +177,26 @@ final class TVStreamViewModel {
         // The game before is still being given back.
         followsSession = false
         screen = .dialog(.savingPreviousGame)
+        returnLimitTask = Task {
+            try? await sleep(Self.returnLimit)
+            guard !Task.isCancelled else { return }
+            stopWaiting()
+            screen = .dialog(.failed(.streamingServerUnreachable))
+        }
         beginTask = Task {
             await coordinator.end(saving: true)
             guard !Task.isCancelled else { return }
+            returnLimitTask?.cancel()
             beginTask = nil
             if step(coordinator) { followsSession = true } else { screen = .dialog(.failed(.unreachable)) }
         }
+    }
+
+    /// For the game before to be given back.
+    private func stopWaiting() {
+        beginTask?.cancel()
+        beginTask = nil
+        returnLimitTask?.cancel()
     }
 
     private func isOpenedGame(_ running: RunningStream) -> Bool {
@@ -248,8 +265,7 @@ final class TVStreamViewModel {
     /// Closes without ending the game, which can go on on another device.
     private func leaveRunning() {
         followsSession = false
-        beginTask?.cancel()
-        beginTask = nil
+        stopWaiting()
         coordinator.leaveRunning()
         close()
         Task { [audioSession] in await audioSession.giveBack() }
@@ -263,8 +279,7 @@ final class TVStreamViewModel {
         isLeaving = true
         followsSession = false
         savingRounds = 0
-        beginTask?.cancel()
-        beginTask = nil
+        stopWaiting()
         stopStream()
         screen = .dialog(.closing)
         leaveTask = Task {
@@ -291,12 +306,22 @@ final class TVStreamViewModel {
     func dismissed() {
         guard screen != .closed else { return }
         if mayRunElsewhere, followsSession { return leaveRunning() }
+        closeNow()
+    }
+
+    /// Closes at once, the server is told meanwhile. A server that does not
+    /// answer must not hold up a player who did not even play yet.
+    private func closeNow() {
         followsSession = false
-        beginTask?.cancel()
+        savingRounds = 0
+        graceTask?.cancel()
+        stopWaiting()
         close()
-        Task { [coordinator, audioSession] in
+        backgroundTime.begin()
+        Task { [coordinator, audioSession, backgroundTime] in
             await coordinator.end(saving: true)
             await audioSession.giveBack()
+            backgroundTime.end()
         }
     }
 
@@ -571,11 +596,9 @@ final class TVStreamViewModel {
             reconnect(showing: .connecting)
         case .leaveRunning: leaveRunning()
         case .cancel where mayRunElsewhere && followsSession: leaveRunning()
-        case .cancel, .saveAndQuit, .releaseAgain: leave()
-        case .close:
-            close()
-            // A start without a clear answer may have reserved the server.
-            Task { [coordinator] in await coordinator.end(saving: true) }
+        case .saveAndQuit, .releaseAgain: leave()
+        // Also after a failed start, which may have reserved the server.
+        case .cancel, .close: closeNow()
         }
     }
 }

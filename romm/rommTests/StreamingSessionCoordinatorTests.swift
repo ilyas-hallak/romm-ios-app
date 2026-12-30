@@ -124,6 +124,70 @@ struct StreamingSessionCoordinatorTests {
         #expect(coordinator.state == .failed(.unreachable))
     }
 
+    // MARK: - The streaming server is gone
+
+    /// The server still tries to reach it and can reserve after all.
+    @Test func aReservationThatComesTooLateIsGivenBack() async {
+        repository.holdsClaims = true
+        let coordinator = makeCoordinator(limitPasses: true)
+        coordinator.start(romId: 7, memoryCard: nil)
+        await over(coordinator)
+        #expect(coordinator.state == .failed(.streamingServerUnreachable))
+        #expect(!hasReleased)
+
+        repository.holdsClaims = false
+        await until { hasReleased }
+        #expect(repository.calls == [.claim(romId: 7, memoryCard: nil), .release(claimedAt: "now", saving: true)])
+    }
+
+    /// The server would only answer that the player's own claim is in the way.
+    @Test func tryingAgainWaitsForTheLateReservation() async {
+        repository.holdsClaims = true
+        let coordinator = makeCoordinator(limitPasses: true)
+        coordinator.start(romId: 7, memoryCard: nil)
+        await over(coordinator)
+        #expect(coordinator.start(romId: 7, memoryCard: nil))
+        await over(coordinator)
+        #expect(coordinator.state == .failed(.streamingServerUnreachable))
+        #expect(repository.calls.count == 1)
+    }
+
+    @Test func endingAfterTheLimitWaitsForTheLateReservation() async {
+        repository.holdsClaims = true
+        let coordinator = makeCoordinator(limitPasses: true)
+        coordinator.start(romId: 7, memoryCard: nil)
+        await over(coordinator)
+        let ending = Task { await coordinator.end(saving: true) }
+        repository.holdsClaims = false
+        await ending.value
+        #expect(hasReleased)
+    }
+
+    /// The server needs 5 seconds to notice that the container is silent.
+    @Test func aLaunchWithoutASignOfTheContainerFails() async {
+        let time = FakeTime()
+        repository.statuses = [.success(.launching(isUnpacking: false))]
+        repository.onStatus = { time.pass(.seconds(5)) }
+        let coordinator = makeCoordinator(now: time.now)
+        coordinator.start(romId: 7, memoryCard: nil)
+        await over(coordinator)
+        #expect(coordinator.state == .failed(.streamingServerUnreachable))
+        #expect(repository.calls.filter { $0 == .status }.count == 6)
+        await until { hasReleased }
+    }
+
+    @Test(arguments: [(false, Duration.seconds(1)), (true, .seconds(5))])
+    func aSlowStartIsNotCutShort(isUnpacking: Bool, answerTime: Duration) async {
+        let time = FakeTime()
+        repository.statuses = Array(repeating: .success(.launching(isUnpacking: isUnpacking)), count: 300) + [.success(.ready(Fake.room))]
+        repository.onStatus = { time.pass(answerTime) }
+        let clock = FakeClock(stopsAfter: 300)
+        let coordinator = makeCoordinator(clock, now: time.now)
+        coordinator.start(romId: 7, memoryCard: nil)
+        await clock.waitUntilStopped()
+        #expect(coordinator.state == .ready(Fake.room))
+    }
+
     // MARK: - Failures give the server back
 
     @Test(arguments: [
@@ -671,8 +735,15 @@ struct StreamingSessionCoordinatorTests {
         repository.calls.contains { if case .release = $0 { true } else { false } }
     }
 
-    private func makeCoordinator(_ clock: FakeClock = FakeClock(stopsAfter: .max)) -> StreamingSessionCoordinator {
-        StreamingSessionCoordinator(repository: repository, sleep: { try await clock.sleep($0) })
+    /// - Parameter limitPasses: Whether everything takes longer than the player should wait.
+    private func makeCoordinator(
+        _ clock: FakeClock = FakeClock(stopsAfter: .max), limitPasses: Bool = false,
+        now: @escaping @Sendable () -> SuspendingClock.Instant = { SuspendingClock().now }
+    ) -> StreamingSessionCoordinator {
+        StreamingSessionCoordinator(
+            repository: repository, sleep: { try await clock.sleep($0) },
+            waitForLimit: { _ in try await Task.sleep(for: limitPasses ? .milliseconds(20) : .seconds(3600)) }, now: now
+        )
     }
 
     private func over(_ coordinator: StreamingSessionCoordinator) async {
@@ -687,6 +758,13 @@ struct StreamingSessionCoordinatorTests {
     private func until(_ condition: () -> Bool) async {
         while !condition(), !Task.isCancelled { await Task.yield() }
     }
+}
+
+private nonisolated final class FakeTime: Sendable {
+    private let instant = OSAllocatedUnfairLock(initialState: SuspendingClock().now)
+
+    var now: @Sendable () -> SuspendingClock.Instant { { self.instant.withLock { $0 } } }
+    func pass(_ duration: Duration) { instant.withLock { $0 += duration } }
 }
 
 /// Lets every sleep pass at once until it stops, from then on they last until

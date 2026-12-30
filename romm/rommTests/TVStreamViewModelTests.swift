@@ -94,6 +94,32 @@ struct TVStreamViewModelTests {
         await until { setup.viewModel.screen == .dialog(.reserving) }
     }
 
+    @Test func tellsWhenTheGameBeforeIsNeverGivenBack() async {
+        let setup = Setup()
+        setup.coordinator.refusals = 1
+        setup.coordinator.holdsEnd = true
+        setup.viewModel.start()
+        let expected = TVStreamViewModel.Screen.dialog(.failed(.streamingServerUnreachable))
+        await setup.clock.pass(.seconds(30), until: { setup.viewModel.screen == expected })
+        #expect(setup.viewModel.focusItems == [.choice(.tryAgain), .choice(.cancel)])
+        setup.coordinator.holdsEnd = false
+        setup.viewModel.activate(.choice(.tryAgain))
+        #expect(setup.viewModel.screen == .dialog(.reserving))
+    }
+
+    /// The server is told meanwhile, also when the player leaves the app then.
+    @Test func cancellingAStartClosesAtOnce() async {
+        let setup = Setup()
+        setup.coordinator.holdsEnd = true
+        setup.viewModel.start()
+        setup.viewModel.exitPressed()
+        #expect(setup.viewModel.screen == .closed)
+        #expect(setup.background.isRunning)
+        setup.coordinator.holdsEnd = false
+        await until { !setup.background.isRunning }
+        #expect(setup.coordinator.calls.last == .end(saving: true))
+    }
+
     /// Nobody can ask the server how long it still saves.
     @Test func keepsWaitingWhileThePreviousGameIsSaved() async {
         let setup = Setup()
@@ -395,7 +421,7 @@ struct TVStreamViewModelTests {
         setup.viewModel.goBack()
         #expect(setup.viewModel.screen == .dialog(.reserving))
         setup.viewModel.exitPressed()
-        #expect(setup.viewModel.screen == .dialog(.closing))
+        #expect(setup.viewModel.screen == .closed)
     }
 
     @Test func theAnalogButtonWaitsForANewFrameRate() async {

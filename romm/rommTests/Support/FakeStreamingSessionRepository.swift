@@ -21,17 +21,25 @@ final class FakeStreamingSessionRepository: PStreamingSessionRepository {
     var heartbeats: [Result<Bool, Error>] = [.success(true)]
     var releases: [Result<Void, Error>] = [.success(())]
     private(set) var calls: [Call] = []
+    /// Claims wait for as long as this is set.
+    var holdsClaims = false
+    var onStatus: () -> Void = {}
 
     func availability() async throws -> StreamingAvailability {
         try await answer(.availability, from: \.availabilities)
     }
 
     func claim(romId: Int, memoryCard: MemoryCardDecision?) async throws -> StreamingSession {
-        try await answer(.claim(romId: romId, memoryCard: memoryCard), from: \.claims)
+        let call = Call.claim(romId: romId, memoryCard: memoryCard)
+        guard holdsClaims else { return try await answer(call, from: \.claims) }
+        calls.append(call)
+        while holdsClaims { try await Task.sleep(for: .milliseconds(1)) }
+        return try claims[0].get()
     }
 
     func status(of session: StreamingSession) async throws -> StreamingSessionStatus {
-        try await answer(.status, from: \.statuses)
+        onStatus()
+        return try await answer(.status, from: \.statuses)
     }
 
     func heartbeat(_ session: StreamingSession) async throws -> Bool {
