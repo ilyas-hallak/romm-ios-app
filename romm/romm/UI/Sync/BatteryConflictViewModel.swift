@@ -63,7 +63,7 @@ final class BatteryConflictViewModel: Identifiable {
         )
         do {
             let saves = try await listSavesUseCase.execute(romId: romId)
-            let match = saveId.map { id in saves.first { $0.id == id } } ?? saves.max { $0.updatedAt < $1.updatedAt }
+            let match = saveId.map { id in saves.first { $0.id == id } } ?? saves.newestAvailable
             guard let server = match else {
                 state = saveId == nil
                     ? .ready(local: localSide, server: nil)

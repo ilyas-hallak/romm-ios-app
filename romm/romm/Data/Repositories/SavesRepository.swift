@@ -42,7 +42,27 @@ final class SavesRepository: PSavesRepository {
 
     func downloadSave(id: Int, deviceId: String?, sessionId: String?) async throws -> Data {
         logger.info("☁️ Downloading save id=\(id) device=\(deviceId ?? "-")")
-        return try await apiClient.downloadSave(id: id, deviceId: deviceId, sessionId: sessionId)
+        do {
+            return try await apiClient.downloadSave(id: id, deviceId: deviceId, sessionId: sessionId)
+        } catch APIClientError.invalidResponse(404, _) {
+            // RomM before 4.7.0 has no such route and serves the bare file.
+            return try await downloadSaveFile(id: id)
+        }
+    }
+
+    private func downloadSaveFile(id: Int) async throws -> Data {
+        let save = try await apiClient.get("api/saves/\(id)", responseType: SaveSchema.self)
+        // Sent unescaped, with a timestamp that only defeats caches.
+        let path = save.downloadPath.components(separatedBy: "?timestamp=")[0]
+        guard let escaped = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
+            throw APIClientError.invalidURL(path)
+        }
+        let data = try await apiClient.getBinary(escaped)
+        // A missing file is answered with 200 and an error text.
+        guard data.count == save.fileSizeBytes else {
+            throw APIClientError.invalidResponse(404, "Save file not found")
+        }
+        return data
     }
 
     func deleteSaves(ids: [Int]) async throws {

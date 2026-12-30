@@ -30,7 +30,6 @@ final class CloudSaveSyncService {
 
     private let config: Config
     private let saveStore: PSaveStore
-    private let listSavesUseCase: PListServerSavesUseCase
     private let uploadSaveUseCase: PUploadSaveUseCase
     private let updateSaveUseCase: PUpdateSaveUseCase
     private let settings: PCloudSaveSyncSettings
@@ -41,11 +40,6 @@ final class CloudSaveSyncService {
     private let serverData: PServerDataScope
     private let matchLocalGamesUseCase: PMatchLocalGamesUseCase?
 
-    private var serverBatteryId: Int?
-    /// When that row was last written, as far as this session knows. Updating
-    /// it in place is only safe while the server still agrees (see
-    /// `batteryTarget`).
-    private var serverBatteryUpdatedAt: Date?
     /// The last state push. Each one waits for the one before, since two
     /// slots saved seconds apart would otherwise both build on the same
     /// snapshot and the second would come back as a branch.
@@ -56,6 +50,8 @@ final class CloudSaveSyncService {
     /// Runs the download/trim/write/confirm chain this service shares with
     /// `SaveSyncRunner` and `BatteryConflictResolver` (see issue #212).
     private let batteryDownloadChain: BatteryDownloadChain
+    /// Stands in for the server's plan where there is none.
+    private let unplannedBatteryCheck: UnplannedBatteryCheck
 
     init(
         config: Config,
@@ -80,7 +76,6 @@ final class CloudSaveSyncService {
     ) {
         self.config = config
         self.saveStore = saveStore
-        self.listSavesUseCase = listSavesUseCase
         self.uploadSaveUseCase = uploadSaveUseCase
         self.updateSaveUseCase = updateSaveUseCase
         self.settings = settings
@@ -102,6 +97,11 @@ final class CloudSaveSyncService {
             downloadSaveUseCase: downloadSaveUseCase,
             confirmSaveDownloadUseCase: confirmSaveDownloadUseCase
         )
+        self.unplannedBatteryCheck = UnplannedBatteryCheck(
+            saveStore: saveStore,
+            listSavesUseCase: listSavesUseCase,
+            downloadSaveUseCase: downloadSaveUseCase
+        )
     }
 
     var isEnabled: Bool { settings.isEnabled }
@@ -114,7 +114,7 @@ final class CloudSaveSyncService {
     /// `negotiate` round: the server returns an explicit plan so we only touch
     /// what actually changed instead of blind-listing everything. States stay
     /// on the proven list-based pull as the authority; a successful negotiate
-    /// owns the battery decision, otherwise we fall back to the legacy pull.
+    /// owns the battery decision, otherwise the two saves are compared here.
     /// Errors are swallowed and logged so a failed pull never blocks launch.
     /// An unreachable server is skipped up front, since each of the calls
     /// below would otherwise hold the launch until it times out.
@@ -133,10 +133,9 @@ final class CloudSaveSyncService {
             logger.info("Battery of ROM \(config.romId) is still undecided, starting without pulling it")
             recordPushRun(conflicts: 1)
         } else if await !tryNegotiatedPull() {
-            await pullBattery()
+            await pullBatteryWithoutPlan()
         }
         await pullStates()
-        await learnBatteryUpdatedAt()
         guard !saveStore.isBatteryUndecided(romId: config.romId) else { return }
         recordSyncUseCase.execute(romId: config.romId, trigger: .automatic)
     }
@@ -144,8 +143,8 @@ final class CloudSaveSyncService {
     // MARK: - Negotiated pull (RomM 5.0+)
 
     /// Registers a device and negotiates a sync plan for this ROM. Returns
-    /// `true` when negotiate succeeded (so the caller skips the legacy battery
-    /// pull), `false` on an old server or any error (caller falls back).
+    /// `true` when negotiate succeeded (so the caller does not compare the
+    /// saves itself), `false` on an old server or any error.
     private func tryNegotiatedPull() async -> Bool {
         guard let deviceId = await syncDevice.deviceId() else { return false }
         let localStates = buildClientStates()
@@ -169,28 +168,10 @@ final class CloudSaveSyncService {
                 }
                 logger.debug("  op \(op.action.rawValue) file=\(op.fileName ?? "?") slot=\(op.slot ?? "-") reason=\(op.reason ?? "-")\(hashNote)")
             }
-            // `saveId` is filled on every action, not just `download` (a
-            // `noOp` or `upload` verdict still names the row the server
-            // already holds), so learn it here regardless of action.
-            // Otherwise the next pushBattery() has no id to update and POSTs
-            // a brand-new row instead of PUTting in place. State ops share
-            // the same response and are excluded by their `.state` filename.
-            //
-            // There is no unique constraint on (rom_id, slot) server-side, so
-            // more than one candidate row can come back for this ROM. Picking
-            // deterministically (exact filename match, else the first
-            // candidate) mirrors pullBattery()'s own tie-break below, instead
-            // of letting whichever operation happens to sort last in the
-            // response silently win and get overwritten by the next push.
-            if let match = pickBatteryOperation(in: response.operations, requireSaveId: true) {
-                serverBatteryId = match.saveId
-                serverBatteryUpdatedAt = match.serverUpdatedAt
-            }
             // Issue #208: a save uploaded through the web UI (or any other
             // client) can land under a different slot, e.g. "autosave". The
             // winning candidate across every non-null, non-state slot of this
-            // ROM is the one applied to the local battery; only `serverBatteryId`
-            // learning above stays restricted to this device's own slot.
+            // ROM is the one applied to the local battery.
             if let conflict = BatteryConflict(in: response.operations, romId: config.romId, saveStore: saveStore) {
                 await settle(conflict)
                 return true
@@ -235,28 +216,14 @@ final class CloudSaveSyncService {
         return result
     }
 
-    /// A negotiate operation is a battery operation when its file is not a
-    /// `.state` and its slot is either unset (pre-slot server rows) or the
-    /// battery slot itself. Shared by the `serverBatteryId` pick above and by
-    /// `applyDownload` below so the two can never drift apart: a mismatch
-    /// there would let a foreign-slot download get written into, and later
-    /// pushed over, this device's own battery file.
-    private func isBatteryOperation(_ op: SyncOperationSchema) -> Bool {
-        guard let fileName = op.fileName else { return false }
-        return !fileName.hasSuffix(".state") && (op.slot == nil || op.slot == SaveSlot.battery)
-    }
-
-    /// Picks the one battery operation for this ROM out of a negotiate
-    /// response. There is no unique constraint on (rom_id, slot) server-side,
-    /// so more than one candidate can come back; the exact filename match
-    /// wins, else the first candidate, so the pick stays deterministic
-    /// instead of depending on response order. `requireSaveId` is set by the
-    /// pre-launch pull, which only cares about operations that name a row it
-    /// can later update in place; the push path also needs the upload-without
-    /// a row case, so it leaves this off.
-    private func pickBatteryOperation(in operations: [SyncOperationSchema], requireSaveId: Bool = false) -> SyncOperationSchema? {
+    /// The one battery operation for this ROM. There is no unique constraint on
+    /// (rom_id, slot) server-side, so more than one can come back; the exact
+    /// filename match wins, else the first, so the pick does not depend on the
+    /// order alone. A `nil` slot is a row from before slots existed.
+    private func pickBatteryOperation(in operations: [SyncOperationSchema]) -> SyncOperationSchema? {
         let candidates = operations.filter { op in
-            op.romId == config.romId && isBatteryOperation(op) && (!requireSaveId || op.saveId != nil)
+            op.romId == config.romId && op.fileName.map { !$0.hasSuffix(".state") } == true
+                && (op.slot == nil || op.slot == SaveSlot.battery)
         }
         return candidates.first(where: { $0.fileName == config.batteryFileName }) ?? candidates.first
     }
@@ -301,13 +268,6 @@ final class CloudSaveSyncService {
             } else {
                 logger.info("Negotiate down: candidate battery is blank, keeping the local save")
             }
-            // A foreign-slot row (e.g. a web upload under "autosave") must
-            // never become the row the next push PUTs into; only this
-            // device's own slot is ever learned as `serverBatteryId`.
-            if isBatteryOperation(op) {
-                serverBatteryId = saveId
-                serverBatteryUpdatedAt = op.serverUpdatedAt
-            }
         } catch {
             logger.error("Negotiate battery download failed (id=\(saveId)): \(error.localizedDescription)")
         }
@@ -318,7 +278,7 @@ final class CloudSaveSyncService {
     /// asks before the start, so this is only left with what it could not see.
     private func settle(_ conflict: BatteryConflict) async {
         guard conflict.mayTakeServer, let newest = conflict.newest, let saveId = newest.saveId else {
-            holdBack(conflict)
+            holdBack(reason: conflict.reason)
             return
         }
         let localIsBlank = BatteryLocalBattery.isBlankOrMissing(in: saveStore, romId: config.romId)
@@ -332,12 +292,12 @@ final class CloudSaveSyncService {
             logger.info("Conflict settled: \(result.wrote ? "took the server's save" : "server save is blank, kept the local one")")
         } catch {
             logger.error("Conflict could not be settled (id=\(saveId)): \(error.localizedDescription)")
-            holdBack(conflict)
+            holdBack(reason: conflict.reason)
         }
     }
 
-    private func holdBack(_ conflict: BatteryConflict) {
-        logger.warning("Battery conflict left to the player (\(conflict.reason ?? "-"))")
+    private func holdBack(reason: String?) {
+        logger.warning("Battery conflict left to the player (\(reason ?? "-"))")
         do {
             try saveStore.setBatteryUndecided(romId: config.romId, true)
         } catch {
@@ -346,35 +306,38 @@ final class CloudSaveSyncService {
         recordPushRun(conflicts: 1)
     }
 
-    private func pullBattery() async {
+    private func pullBatteryWithoutPlan() async {
         do {
-            let saves = try await listSavesUseCase.execute(romId: config.romId)
-            let match = saves.first { $0.fileName == config.batteryFileName } ?? saves.first
-            guard let match else { return }
-            serverBatteryId = match.id
-            serverBatteryUpdatedAt = match.updatedAt
-
-            let localMTime = saveStore.batteryModifiedAt(romId: config.romId)
-            let localIsBlank = BatteryLocalBattery.isBlankOrMissing(in: saveStore, romId: config.romId)
-            guard BatteryDownloadDecision.shouldApply(
-                candidateUpdatedAt: match.updatedAt, localModifiedAt: localMTime, localIsBlank: localIsBlank
-            ) else { return }
-
-            let deviceId = await syncDevice.deviceId()
-            let result = try await batteryDownloadChain.apply(
-                romId: config.romId, saveId: match.id, deviceId: deviceId,
-                serverUpdatedAt: match.updatedAt, platformSlug: config.platformSlug
-            ) { trimmed in
-                BatteryDownloadDecision.mayReplaceLocal(downloaded: trimmed, localIsBlank: localIsBlank)
-            }
-            if result.wrote {
-                logger.info("Battery pulled (\(result.data.count) bytes)")
-            } else {
-                logger.info("Battery pull: candidate is blank, keeping the local save")
+            let local = try saveStore.readBattery(romId: config.romId)
+            let result = try await unplannedBatteryCheck.run(
+                romId: config.romId, local: local, platformSlug: config.platformSlug
+            )
+            guard let save = result.save else { return }
+            switch result.verdict {
+            case .identical: confirmBattery(local)
+            case .keepLocal: logger.info("Battery pull: nothing on the server to take")
+            case .ask: holdBack(reason: BatteryConflict.differentSaves)
+            case .takeServer: try await takeServerBattery(save)
             }
         } catch {
             logger.error("Battery pull failed: \(error.localizedDescription)")
         }
+    }
+
+    private func takeServerBattery(_ save: SaveSchema) async throws {
+        let localIsBlank = BatteryLocalBattery.isBlankOrMissing(in: saveStore, romId: config.romId)
+        let result = try await batteryDownloadChain.apply(
+            romId: config.romId, saveId: save.id, deviceId: await syncDevice.deviceId(),
+            serverUpdatedAt: save.updatedAt, platformSlug: config.platformSlug
+        ) { BatteryDownloadDecision.mayReplaceLocal(downloaded: $0, localIsBlank: localIsBlank) }
+        // The core's file can carry a newer date than the server's save.
+        if result.wrote { try saveStore.markBatteryChosen(romId: config.romId) }
+        logger.info("Battery pulled (\(result.data.count) bytes)")
+    }
+
+    private func confirmBattery(_ data: Data?) {
+        guard let data else { return }
+        try? saveStore.confirmBattery(romId: config.romId, contentHash: SaveContentHash.of(data))
     }
 
     private func pullStates() async {
@@ -404,9 +367,8 @@ final class CloudSaveSyncService {
     ///
     /// Lets the server's `negotiate` verdict decide what to do with the just
     /// flushed bytes, the same way the pre-launch pull does, instead of the
-    /// client comparing timestamps itself. Falls back to the legacy
-    /// `batteryTarget()` path when there is no device id or negotiate itself
-    /// fails (old server, offline), so those servers keep working unchanged.
+    /// client comparing timestamps itself. Without a device id, or when
+    /// negotiate fails (old server, offline), the two saves are compared here.
     func pushBatteryAsync(data: Data) async {
         guard !BatterySaveBlank.isBlank(data) else {
             logger.info("Battery push skipped: local save is blank")
@@ -418,7 +380,7 @@ final class CloudSaveSyncService {
             return
         }
         guard let deviceId = await syncDevice.deviceId() else {
-            await pushBatteryViaLegacyTarget(data: data)
+            await pushBatteryWithoutPlan(data: data)
             return
         }
         let response: SyncNegotiateResponse
@@ -430,7 +392,7 @@ final class CloudSaveSyncService {
             ))
         } catch {
             logger.warning("Negotiate failed at push, falling back: \(error.localizedDescription)")
-            await pushBatteryViaLegacyTarget(data: data)
+            await pushBatteryWithoutPlan(data: data)
             return
         }
         guard let operation = pickBatteryOperation(in: response.operations) else {
@@ -439,7 +401,7 @@ final class CloudSaveSyncService {
         }
         if let conflict = BatteryConflict(in: response.operations, romId: config.romId, saveStore: saveStore),
            !conflict.mayTakeServer {
-            holdBack(conflict)
+            holdBack(reason: conflict.reason)
             return
         }
         await applyBatteryPush(operation, data: data, deviceId: deviceId)
@@ -466,9 +428,9 @@ final class CloudSaveSyncService {
     }
 
     /// `serverId` set means there is an existing server row to update in
-    /// place; nil means upload a fresh one. Shared by the negotiated push and
-    /// its legacy fallback, which only differ in how they arrive at `serverId`.
-    private func uploadBattery(data: Data, deviceId: String?, serverId: Int?) async {
+    /// place; nil means upload a fresh one. Shared by the push with and without
+    /// a plan, which only differ in how they arrive at `serverId`.
+    private func uploadBattery(data: Data, deviceId: String?, serverId: Int?, fileName: String? = nil) async {
         // Getting here can take a request that ran into its timeout.
         guard serverData.canSync(romId: config.romId) else {
             logger.info("Battery push skipped: another server was signed in to")
@@ -476,9 +438,10 @@ final class CloudSaveSyncService {
         }
         guard !saveStore.isBatteryUndecided(romId: config.romId) else { return }
         do {
-            let result = try await writeBattery(data: data, deviceId: deviceId, serverId: serverId)
-            recordBattery(result)
-            try? saveStore.confirmBattery(romId: config.romId, contentHash: SaveContentHash.of(data))
+            let result = try await writeBattery(
+                data: data, deviceId: deviceId, serverId: serverId, fileName: fileName ?? config.batteryFileName
+            )
+            confirmBattery(data)
             recordAutoSync()
             recordPushRun(uploaded: 1)
             logger.info("Battery pushed id=\(result.id)")
@@ -493,14 +456,14 @@ final class CloudSaveSyncService {
         }
     }
 
-    private func writeBattery(data: Data, deviceId: String?, serverId: Int?) async throws -> SaveSchema {
+    private func writeBattery(data: Data, deviceId: String?, serverId: Int?, fileName: String) async throws -> SaveSchema {
         guard let serverId else { return try await createBattery(data: data, deviceId: deviceId) }
         do {
             return try await updateSaveUseCase.execute(
                 id: serverId,
                 emulator: config.emulator,
                 deviceId: deviceId,
-                fileName: config.batteryFileName,
+                fileName: fileName,
                 fileData: data,
                 screenshotData: nil
             )
@@ -531,19 +494,31 @@ final class CloudSaveSyncService {
         )
     }
 
-    /// Pre-negotiate push path: client-side timestamp comparison against the
-    /// server row this session last read or wrote. Kept for servers negotiate
-    /// is unavailable on (no device id registered, or the call itself failed).
-    private func pushBatteryViaLegacyTarget(data: Data) async {
-        switch await batteryTarget() {
-        case .leaveAlone(let reason):
-            logger.warning("Battery push skipped: \(reason)")
-        case .update(let serverId):
-            let deviceId = await syncDevice.deviceId()
-            await uploadBattery(data: data, deviceId: deviceId, serverId: serverId)
-        case .create:
-            let deviceId = await syncDevice.deviceId()
-            await uploadBattery(data: data, deviceId: deviceId, serverId: nil)
+    /// `PUT` has no conflict guard, and an old server's `POST` replaces a save
+    /// of the same name, so what is up there is always looked at first. That
+    /// leaves the gap between the look and the request that follows it.
+    private func pushBatteryWithoutPlan(data: Data) async {
+        let result: UnplannedBatteryCheck.Result
+        do {
+            result = try await unplannedBatteryCheck.run(
+                romId: config.romId, local: data, platformSlug: config.platformSlug
+            )
+        } catch {
+            logger.warning("Battery push skipped: could not check the server's save (\(error.localizedDescription))")
+            recordPushRun(failed: 1)
+            return
+        }
+        switch result.verdict {
+        case .identical: confirmBattery(data)
+        case .takeServer: logger.info("Battery push skipped: server save is newer, next launch pulls it")
+        case .ask: holdBack(reason: BatteryConflict.differentSaves)
+        case .keepLocal:
+            // Another slot belongs to someone else, like the web player.
+            let own = result.save.flatMap { $0.slot == nil || $0.slot == SaveSlot.battery ? $0 : nil }
+            // RomM 4.7 and older write to the name they are given, not to the row's.
+            await uploadBattery(
+                data: data, deviceId: await syncDevice.deviceId(), serverId: own?.id, fileName: own?.fileName
+            )
         }
     }
 
@@ -581,60 +556,6 @@ final class CloudSaveSyncService {
         }
     }
 
-    /// What a push may do with the row this session has been writing to.
-    private enum BatteryTarget {
-        /// No row known yet. The upload carries this device's id, so the
-        /// server's own conflict guard decides.
-        case create
-        /// Still the row this session last read or wrote, safe to replace.
-        case update(id: Int)
-        /// It moved, or could not be checked. `PUT` has no conflict guard of
-        /// its own, so this is the only thing between a push from a long
-        /// session and a save another device wrote in the meantime.
-        case leaveAlone(reason: String)
-    }
-
-    /// This narrows the window in which another device can write the row down
-    /// to the gap between this check and the request that follows it, rather
-    /// than closing it: `PUT` has no guard of its own to fall back on.
-    private func batteryTarget() async -> BatteryTarget {
-        guard let serverId = serverBatteryId else { return .create }
-
-        let saves: [SaveSchema]
-        do {
-            saves = try await listSavesUseCase.execute(romId: config.romId)
-        } catch {
-            return .leaveAlone(reason: "could not check the server row (\(error.localizedDescription))")
-        }
-        guard let current = saves.first(where: { $0.id == serverId }) else {
-            // Deleted, or pruned by autocleanup. A fresh upload is guarded.
-            return .create
-        }
-        // No baseline, so there is nothing this could be compared against.
-        // Writing anyway, because a session that never learned a timestamp
-        // still has to get its save up (`learnBatteryUpdatedAt` keeps this
-        // rare).
-        guard let knownUpdatedAt = serverBatteryUpdatedAt else { return .update(id: serverId) }
-        guard current.updatedAt <= knownUpdatedAt else {
-            return .leaveAlone(reason: "another device wrote save \(serverId) in the meantime")
-        }
-        return .update(id: serverId)
-    }
-
-    /// A negotiate response may name the row without saying when it was last
-    /// written, and a `noOp` verdict usually does. Without that timestamp the
-    /// push at the end of the session has no baseline, so it is fetched here,
-    /// while the row is still the one this device just read.
-    private func learnBatteryUpdatedAt() async {
-        guard let serverId = serverBatteryId, serverBatteryUpdatedAt == nil else { return }
-        guard let saves = try? await listSavesUseCase.execute(romId: config.romId) else { return }
-        serverBatteryUpdatedAt = saves.first(where: { $0.id == serverId })?.updatedAt
-    }
-
-    private func recordBattery(_ save: SaveSchema) {
-        serverBatteryId = save.id
-        serverBatteryUpdatedAt = save.updatedAt
-    }
     private func recordAutoSync() { recordSyncUseCase.execute(romId: config.romId, trigger: .automatic) }
 
     /// The account badge only reads recorded runs, so every push is recorded as

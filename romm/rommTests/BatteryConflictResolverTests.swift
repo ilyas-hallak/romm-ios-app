@@ -149,6 +149,10 @@ struct BatteryConflictResolverTests {
         return try FileManager.default.contentsOfDirectory(atPath: dir.path).count
     }
 
+    private func backups(in store: PSaveStore) throws -> [Data] {
+        try store.listBatteryBackups(romId: 1).map { try store.readBatteryBackup(romId: 1, fileName: $0.fileName) }
+    }
+
     private func makeResolver(store: PSaveStore, fakes: Fakes) -> BatteryConflictResolver {
         BatteryConflictResolver(
             saveStore: store,
@@ -214,22 +218,22 @@ struct BatteryConflictResolverTests {
         #expect(abs(mtime.timeIntervalSince(serverUpdatedAt)) < 1)
     }
 
-    @Test func keepServerAbortsWhenDeviceIdIsNil() async throws {
-        let (store, root) = makeStore()
-        try store.writeBattery(romId: 1, data: Data(repeating: 0xAB, count: 512))
+    /// RomM before 4.9.0.
+    @Test func keepServerWorksOnAServerWithoutDevices() async throws {
+        let (store, _) = makeStore()
+        let mine = Data(repeating: 0xAB, count: 512), theirs = Data(repeating: 0xCD, count: 512)
+        try store.writeBattery(romId: 1, data: mine)
+        try store.setBatteryUndecided(romId: 1, true)
         let fakes = Fakes()
         fakes.syncDevice.deviceIdToReturn = nil
-        fakes.download.dataForId[42] = Data(repeating: 0xCD, count: 512)
-        let resolver = makeResolver(store: store, fakes: fakes)
+        fakes.download.dataForId[42] = theirs
 
-        await #expect(throws: BatteryConflictResolutionError.self) {
-            try await resolver.keepServer(romId: 1, saveId: 42, serverUpdatedAt: nil)
-        }
+        try await makeResolver(store: store, fakes: fakes).keepServer(romId: 1, saveId: 42, serverUpdatedAt: nil)
 
-        #expect(try store.readBattery(romId: 1) == Data(repeating: 0xAB, count: 512))
-        #expect(fakes.download.calls.isEmpty)
+        #expect(try store.readBattery(romId: 1) == theirs)
+        #expect(try backups(in: store) == [mine])
+        #expect(!store.isBatteryUndecided(romId: 1))
         #expect(fakes.confirm.calls.isEmpty)
-        #expect(try backupCount(in: SaveStorePaths.backupsDir(root: root, key: ServerDataKey(accountId: nil, romId: 1))) == 0)
     }
 
     @Test func keepServerSkipsBackupWhenLocalIsBlank() async throws {
@@ -322,21 +326,20 @@ struct BatteryConflictResolverTests {
         #expect(try backupCount(in: SaveStorePaths.backupsDir(root: root, key: ServerDataKey(accountId: nil, romId: 1))) == 0)
     }
 
-    @Test func keepThisDeviceAbortsWhenDeviceIdIsNil() async throws {
-        let (store, root) = makeStore()
-        try store.writeBattery(romId: 1, data: Data(repeating: 0x42, count: 100))
+    @Test func keepThisDeviceWorksOnAServerWithoutDevices() async throws {
+        let (store, _) = makeStore()
+        let mine = Data(repeating: 0x42, count: 100), theirs = Data(repeating: 0x99, count: 200)
+        try store.writeBattery(romId: 1, data: mine)
+        try store.setBatteryUndecided(romId: 1, true)
         let fakes = Fakes()
         fakes.syncDevice.deviceIdToReturn = nil
-        fakes.download.dataForId[42] = Data(repeating: 0x99, count: 200)
-        let resolver = makeResolver(store: store, fakes: fakes)
+        fakes.download.dataForId[42] = theirs
 
-        await #expect(throws: BatteryConflictResolutionError.self) {
-            try await resolver.keepThisDevice(romId: 1, saveId: 42)
-        }
+        try await makeResolver(store: store, fakes: fakes).keepThisDevice(romId: 1, saveId: 42)
 
-        #expect(fakes.download.calls.isEmpty)
-        #expect(fakes.upload.calls.isEmpty)
-        #expect(try backupCount(in: SaveStorePaths.backupsDir(root: root, key: ServerDataKey(accountId: nil, romId: 1))) == 0)
+        #expect(fakes.upload.calls.map(\.fileData) == [mine])
+        #expect(try backups(in: store) == [theirs])
+        #expect(!store.isBatteryUndecided(romId: 1))
     }
 
     @Test func keepThisDeviceAbortsWhenNoLocalBattery() async throws {
