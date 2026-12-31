@@ -30,9 +30,12 @@ struct TVAboutView: View {
             }
 
             #if REMOTE_LOGS
-            TVSettingsSection(footer: "Test builds only. Logs go to the server this build was made with.") {
-                RemoteLogStatusReader { status in
+            RemoteLogStatusReader { status, isSending in
+                TVSettingsSection(
+                    footer: "Test builds only. While sending is off, logs are kept and sent later, until the app is closed."
+                ) {
                     TVSettingsInfoRow(title: "Log Server", value: status)
+                    TVSettingsToggleRow(title: "Send Logs", isOn: isSending)
                 }
             }
             #endif
