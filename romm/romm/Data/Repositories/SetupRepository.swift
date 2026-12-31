@@ -135,6 +135,17 @@ class SetupRepository: PSetupRepository {
             return nil
         }
 
+        logLoadedOnce(config)
+        return config
+    }
+    
+    /// The configuration is read for every request, one entry per launch is enough.
+    private static var hasLoggedLoad = false
+
+    private func logLoadedOnce(_ config: SetupConfiguration) {
+        guard !Self.hasLoggedLoad else { return }
+        Self.hasLoggedLoad = true
+
         logger.info("Setup configuration loaded")
         logger.debug("Server URL: \(config.serverURL)")
         logger.debug("Has username: \(!config.username.isEmpty)")
@@ -144,9 +155,8 @@ class SetupRepository: PSetupRepository {
         logger.debug("Allow Incompatible Version Login: \(config.allowIncompatibleVersionLogin)")
         logger.debug("Setup Date: \(config.setupDate)")
         logger.debug("Version: \(config.version)")
-        return config
     }
-    
+
     func isSetupComplete() -> Bool {
         let config = getSetupConfiguration()
         let isComplete = config != nil
@@ -342,7 +352,6 @@ class SetupRepository: PSetupRepository {
                 }
 
                 logger.info("Token received successfully")
-                logger.debug("Token length: \(accessToken.count)")
                 await connectionLogger.logAuthSuccess()
                 return accessToken
 

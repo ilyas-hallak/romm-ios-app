@@ -74,7 +74,6 @@ class DefaultConfigurationService: ConfigurationService {
             return nil
         }
 
-        logger.info("Configuration loaded - Server: \(config.serverURL)")
         return AppConfiguration(
             serverURL: config.serverURL,
             username: config.username,
@@ -157,12 +156,10 @@ class DefaultConfigurationService: ConfigurationService {
                 }
                 
                 logger.info("Token refreshed successfully")
-                logger.debug("New access token length: \(newAccessToken.count)")
                 return true
                 
             } else {
                 logger.error("Token refresh failed with status: \(httpResponse.statusCode)")
-                logger.debug("Response: \(String(data: data, encoding: .utf8) ?? "nil")")
                 return false
             }
             
