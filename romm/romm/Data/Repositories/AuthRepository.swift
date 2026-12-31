@@ -47,7 +47,7 @@ class AuthRepository: PAuthRepository {
                 self.isAuthenticated = true
             }
             
-            logger.info("Current user retrieved: \(domainUser.username)")
+            logger.info("Current user retrieved")
             return domainUser
         } catch let error as APIClientError {
             if case .authenticationRequired = error {

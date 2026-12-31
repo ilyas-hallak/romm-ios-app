@@ -1,0 +1,28 @@
+// RemoteLogs.xcconfig.template
+//
+// Test builds can send their logs to a log server on your own network
+// (VictoriaLogs, or anything that takes JSON lines). To turn it on, copy this
+// file to one of these places and fill it in:
+//
+//     ~/.config/app-logs/RemoteLogs.xcconfig    for all checkouts and worktrees
+//     romm/Config/RemoteLogs.xcconfig           for this checkout, wins if present
+//
+// Neither is ever committed. Without the file, or with an empty password,
+// everything builds as usual and nothing is sent.
+//
+// The file is read by scripts/write-remote-logs-config.sh and deliberately not
+// included in Shared.xcconfig: as build settings the values would show up in
+// build logs and in "xcodebuild -showBuildSettings". Everything after "=" is
+// taken as it is, so a password may contain any character and needs no quotes.
+
+REMOTE_LOG_HOST = logs.example
+REMOTE_LOG_PORT = 9428
+
+// Used when the name above does not answer, for example an IP address. Optional,
+// without a port of its own it uses the one above.
+REMOTE_LOG_FALLBACK_HOST =
+REMOTE_LOG_FALLBACK_PORT =
+REMOTE_LOG_USER = app-write
+
+// The only line that has to be kept secret.
+REMOTE_LOG_PASSWORD =

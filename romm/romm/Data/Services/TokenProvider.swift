@@ -49,7 +49,7 @@ class TokenProvider: PTokenProvider {
         // Try to get token from setup repository first (preferred)
         if let setupConfig = setupRepository.getSetupConfiguration() {
             logger.info("Setup config found - Server: \(setupConfig.serverURL)")
-            logger.debug("Setup config found - Username: \(setupConfig.username)")
+            logger.debug("Setup config found - Has username: \(!setupConfig.username.isEmpty)")
             logger.debug("Setup config found - Setup Date: \(setupConfig.setupDate)")
             logger.debug("Setup config has refresh token: \(setupConfig.refreshToken != nil)")
             
@@ -132,14 +132,14 @@ class TokenProvider: PTokenProvider {
         
         // Try to get from setup repository first (preferred)
         if let setupConfig = setupRepository.getSetupConfiguration() {
-            logger.info("Username found in setup repository: \(setupConfig.username)")
+            logger.info("Username found in setup repository")
             return setupConfig.username
         }
         
         // Fallback to configuration service
         if let config = configurationService.getConfiguration() {
             let username = config.username
-            logger.info("Username found in configuration service: \(username)")
+            logger.info("Username found in configuration service")
             return username
         }
         

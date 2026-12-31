@@ -65,9 +65,9 @@ class LogConfiguration: ObservableObject {
     @Published var includeSourceLocation = true
 
     private init() {
-        // In Debug-Builds: Logging automatisch aktiviert
+        // In Debug- und Test-Builds: Logging automatisch aktiviert
         // In Release-Builds: Nur wenn manuell aktiviert
-        #if DEBUG
+        #if DEBUG || REMOTE_LOGS
         self.isLoggingEnabled = UserDefaults.standard.object(forKey: "logging.enabled") as? Bool ?? true
         #else
         self.isLoggingEnabled = UserDefaults.standard.object(forKey: "logging.enabled") as? Bool ?? false

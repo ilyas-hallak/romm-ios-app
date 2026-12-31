@@ -14,5 +14,13 @@
 // appends its own suffix, e.g. $(ROMM_BUNDLE_ID_PREFIX).rommanagerplus.
 ROMM_BUNDLE_ID_PREFIX = de.ilyashallak
 
+// Sends the app's logs to a log server, see RemoteLogs.xcconfig.template. Always
+// on in Debug. Release test builds ask for it with ROMM_REMOTE_LOGS=YES on the
+// xcodebuild command line. Archives refuse to build with it.
+ROMM_REMOTE_LOGS = NO
+ROMM_REMOTE_LOGS[config=Debug] = YES
+ROMM_REMOTE_LOGS_CONDITION_YES = REMOTE_LOGS
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) $(ROMM_REMOTE_LOGS_CONDITION_$(ROMM_REMOTE_LOGS))
+
 // Pull in per-developer overrides if present. Must come last so it wins.
 #include? "Signing.xcconfig"

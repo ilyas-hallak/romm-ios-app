@@ -116,6 +116,16 @@ def verify_ipa!(ipa_path, expect_delta_cores:)
   end
 end
 
+# Only test builds may send logs to the log server, nothing that is uploaded.
+def verify_no_remote_logs!(ipa_path)
+  Dir.mktmpdir do |dir|
+    sh("unzip", "-q", ipa_path, "-d", dir)
+    app = Dir.glob(File.join(dir, "Payload", "*.app")).first
+    UI.user_error!("No .app inside #{File.basename(ipa_path)}") if app.nil?
+    sh(File.join(project_dir, "scripts", "check-remote-logs.sh"), app, "absent")
+  end
+end
+
 # Next build number = highest in App Store Connect + 1. Both schemes share the
 # app record, so this stays unique no matter which variant went up last.
 # Applied via xcargs, so project.pbxproj stays untouched (no agvtool needed).
@@ -184,6 +194,7 @@ def build_and_upload(scheme:, label:, expect_delta_cores:, skip_upload:)
     clean: true
   )
 
+  verify_no_remote_logs!(lane_context[SharedValues::IPA_OUTPUT_PATH])
   verify_ipa!(
     lane_context[SharedValues::IPA_OUTPUT_PATH],
     expect_delta_cores: expect_delta_cores
@@ -237,6 +248,7 @@ platform :ios do
     path = options[:ipa] ||
       Dir.glob(File.join(project_dir, "build", "romm-AppStore-*.ipa")).max_by { |f| File.mtime(f) }
     UI.user_error!("No .ipa given and none found in build/") if path.nil?
+    verify_no_remote_logs!(path)
     verify_ipa!(path, expect_delta_cores: false)
     upload_to_testflight(
       api_key: asc_api_key,

@@ -112,7 +112,7 @@ class SetupRepository: PSetupRepository {
     func saveSetupConfiguration(_ config: SetupConfiguration) throws {
         logger.info("Saving setup configuration as JSON...")
         logger.debug("Server URL: \(config.serverURL)")
-        logger.debug("Username: \(config.username)")
+        logger.debug("Has username: \(!config.username.isEmpty)")
         logger.debug("Setup Date: \(config.setupDate)")
         logger.debug("Version: \(config.version)")
         logger.debug("Has Password: \(config.password != nil)")
@@ -155,7 +155,7 @@ class SetupRepository: PSetupRepository {
             
             logger.info("Setup configuration loaded from JSON")
             logger.debug("Server URL: \(config.serverURL)")
-            logger.debug("Username: \(config.username)")
+            logger.debug("Has username: \(!config.username.isEmpty)")
             logger.debug("Has Password: \(config.password != nil)")
             logger.debug("Has Access Token: \(config.token != nil)")
             logger.debug("Has Refresh Token: \(config.refreshToken != nil)")
@@ -236,7 +236,7 @@ class SetupRepository: PSetupRepository {
 
         logger.info("Starting configuration validation and save...")
         logger.debug("Server URL: \(serverURL)")
-        logger.debug("Username: \(username)")
+        logger.debug("Has username: \(!username.isEmpty)")
         logger.debug("Allow Incompatible Version Login: \(allowIncompatibleVersionLogin)")
 
         // Clean URL

@@ -143,6 +143,21 @@ Several of those pin their own `DEVELOPMENT_TEAM`, so a device build needs your 
 
 </details>
 
+<details>
+<summary><b>Sending logs from test builds to your own server</b></summary>
+
+<br />
+
+Debug builds can send their logs to a log server on your network, so that they are at hand when something goes wrong on a device.
+To set it up, copy `romm/Config/RemoteLogs.xcconfig.template` as described in the file.
+Without it nothing is sent.
+
+A Release build only does this when it is asked to with `ROMM_REMOTE_LOGS=YES` on the `xcodebuild` command line.
+Archives refuse that switch, and `romm/scripts/check-remote-logs.sh <App.app> absent` proves that a finished app contains no trace of it.
+The settings show under Logging Configuration whether sending works.
+
+</details>
+
 ## Contributing
 
 Issues and pull requests are welcome.
