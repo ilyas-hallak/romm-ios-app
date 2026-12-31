@@ -18,6 +18,8 @@ struct SaveSyncReport: Equatable {
     /// failures, just nothing to do anymore.
     var skipped = 0
     var failed = 0
+    /// Saves of other apps kept on this device until the server answers again.
+    var waiting = 0
     var errors: [String] = []
     /// What the run did with each external app's matched saves. Kept apart
     /// from the totals because nothing is ever written back into those
@@ -32,12 +34,16 @@ struct SaveSyncReport: Equatable {
         /// folder. Counted apart from failures: nothing went wrong here, the
         /// save just did not make it up.
         var conflicts = 0
+        /// Saves kept on this device until the server answers again.
+        var waiting = 0
+        /// Saves that may belong to another account.
+        var notOwn = 0
     }
 
     /// One line describing what this run did. Shared between the overview and
     /// the per-game sheet so the two never phrase the same report differently.
     var summaryText: String {
-        if uploaded == 0, downloaded == 0, skippedConflicts == 0, skipped == 0, failed == 0 {
+        if uploaded == 0, downloaded == 0, skippedConflicts == 0, skipped == 0, failed == 0, waiting == 0 {
             return String(localized: "Nothing to sync, everything is up to date.")
         }
         var parts = [
@@ -49,6 +55,9 @@ struct SaveSyncReport: Equatable {
         }
         if skipped > 0 {
             parts.append(String(localized: "\(skipped) skipped"))
+        }
+        if waiting > 0 {
+            parts.append(String(localized: "\(waiting) waiting"))
         }
         var summary = parts.joined(separator: ", ")
         if failed > 0 {
@@ -64,6 +73,12 @@ struct SaveSyncReport: Equatable {
         let remaining = errors.count - shown.count
         guard remaining > 0 else { return shown }
         return shown + [String(localized: "and \(remaining) more")]
+    }
+
+    static func waitingText(_ count: Int) -> String {
+        count == 1
+            ? String(localized: "1 save from another app is waiting for the server.")
+            : String(localized: "\(count) saves from other apps are waiting for the server.")
     }
 
     static func conflictsLeft(_ count: Int) -> String {
@@ -85,6 +100,10 @@ protocol PSaveSyncRunner {
         externalScans: [ExternalEmulatorID: ExternalSaveScan],
         stateRomIds: [Int]?
     ) async -> SaveSyncReport
+    /// For when the server gave no plan: keeps the external apps' saves, which
+    /// may be written over before it is back.
+    /// - Returns: `nil` when there was nothing to keep.
+    func holdExternalSaves(_ scans: [ExternalEmulatorID: ExternalSaveScan]) -> SaveSyncReport?
 }
 
 /// Executes an already-negotiated `SyncPreview`, plus the external emulator
@@ -101,12 +120,8 @@ final class SaveSyncRunner: PSaveSyncRunner {
 
     private let saveStore: PSaveStore
     private let uploadSaveUseCase: PUploadSaveUseCase
-    /// Only used by `runExternalUpload`'s freshness gate now: battery upload and
-    /// download are resolved from the plan itself (`SyncPreviewOperation`), which
-    /// already carries the save id and content hash the server negotiated.
-    private let listServerSavesUseCase: PListServerSavesUseCase
     private let completeSyncSessionUseCase: PCompleteSyncSessionUseCase
-    private let externalSaveFolderStore: PExternalSaveFolderStore
+    private let externalSaveUploader: PExternalSaveUploader
     private let recordRunUseCase: PRecordSaveSyncRunUseCase
     /// Resolves a ROM's platform slug to gate the GBA RTC footer trim;
     /// local-only, no network, so cheap to call per download.
@@ -125,23 +140,21 @@ final class SaveSyncRunner: PSaveSyncRunner {
         uploadSaveUseCase: PUploadSaveUseCase,
         downloadSaveUseCase: PDownloadSaveUseCase,
         confirmSaveDownloadUseCase: PConfirmSaveDownloadUseCase,
-        listServerSavesUseCase: PListServerSavesUseCase,
         listServerStatesUseCase: PListServerStatesUseCase,
         uploadStateUseCase: PUploadStateUseCase,
         updateStateUseCase: PUpdateStateUseCase,
         downloadStateUseCase: PDownloadStateUseCase,
         stateSyncCoordinator: PStateSyncCoordinator? = nil,
         completeSyncSessionUseCase: PCompleteSyncSessionUseCase,
-        externalSaveFolderStore: PExternalSaveFolderStore,
+        externalSaveUploader: PExternalSaveUploader,
         recordRunUseCase: PRecordSaveSyncRunUseCase,
         getDownloadedROMUseCase: PGetDownloadedROMUseCase,
         serverData: PServerDataScope = SingleServerDataScope()
     ) {
         self.saveStore = saveStore
         self.uploadSaveUseCase = uploadSaveUseCase
-        self.listServerSavesUseCase = listServerSavesUseCase
         self.completeSyncSessionUseCase = completeSyncSessionUseCase
-        self.externalSaveFolderStore = externalSaveFolderStore
+        self.externalSaveUploader = externalSaveUploader
         self.recordRunUseCase = recordRunUseCase
         self.getDownloadedROMUseCase = getDownloadedROMUseCase
         self.serverData = serverData
@@ -206,14 +219,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
             }
         }
 
-        for (emulator, outcomes) in await runExternalUploads(scans: externalScans, deviceId: preview.deviceId) {
-            var perApp = SaveSyncReport.ExternalAppOutcome()
-            for outcome in outcomes {
-                apply(outcome, to: &report)
-                apply(outcome, to: &perApp)
-            }
-            report.externalApps[emulator] = perApp
-        }
+        apply(await externalSaveUploader.upload(scans: externalScans, deviceId: preview.deviceId), to: &report)
 
         logger.info("Manual sync finished: uploaded=\(report.uploaded) "
             + "downloaded=\(report.downloaded) conflicts=\(report.skippedConflicts) "
@@ -222,13 +228,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         // What the account badge reads. Recorded here because this is the one
         // place a whole run ends with a real result, so the badge never has to
         // negotiate with the server just to have something to show.
-        recordRunUseCase.execute(SaveSyncOutcome(
-            date: Date(),
-            uploaded: report.uploaded,
-            downloaded: report.downloaded,
-            conflicts: report.skippedConflicts,
-            failed: report.failed
-        ))
+        record(report)
 
         // Purely the server's own bookkeeping (see CompleteSyncSessionUseCase),
         // and only meaningful when negotiate actually opened a session.
@@ -245,6 +245,36 @@ final class SaveSyncRunner: PSaveSyncRunner {
         }
 
         return report
+    }
+
+    func holdExternalSaves(_ scans: [ExternalEmulatorID: ExternalSaveScan]) -> SaveSyncReport? {
+        var report = SaveSyncReport()
+        apply(externalSaveUploader.hold(scans: scans), to: &report)
+        guard report.waiting + report.failed > 0 else { return nil }
+        record(report)
+        return report
+    }
+
+    private func apply(_ results: [ExternalEmulatorID: [ExternalSaveOutcome]], to report: inout SaveSyncReport) {
+        for (emulator, outcomes) in results {
+            var perApp = SaveSyncReport.ExternalAppOutcome()
+            for outcome in outcomes {
+                apply(outcome, to: &report)
+                apply(outcome, to: &perApp)
+            }
+            report.externalApps[emulator] = perApp
+        }
+    }
+
+    private func record(_ report: SaveSyncReport) {
+        recordRunUseCase.execute(SaveSyncOutcome(
+            date: Date(),
+            uploaded: report.uploaded,
+            downloaded: report.downloaded,
+            conflicts: report.skippedConflicts,
+            failed: report.failed + report.waiting,
+            failureReason: report.failed == 0 && report.waiting > 0 ? SaveSyncReport.waitingText(report.waiting) : nil
+        ))
     }
 
     // MARK: - Battery (this device)
@@ -387,93 +417,6 @@ final class SaveSyncRunner: PSaveSyncRunner {
 
     // MARK: - External emulator apps (upload only)
 
-    /// Uploads a matched external save only when it is newer than what the
-    /// server already has for that ROM. Nothing is ever written back into the
-    /// app's folder; reading only happens inside the folder's security scope.
-    ///
-    /// These files were never part of the negotiated plan, so unlike the
-    /// battery uploads above this never sends a `sessionId`.
-    private func runExternalUploads(
-        scans: [ExternalEmulatorID: ExternalSaveScan],
-        deviceId: String
-    ) async -> [ExternalEmulatorID: [StepOutcome]] {
-        var outcomes: [ExternalEmulatorID: [StepOutcome]] = [:]
-        // Several matched files (even across different external apps) can
-        // point at the same ROM; fetch that ROM's server saves once per run
-        // instead of once per file.
-        var serverSavesByRomId: [Int: [SaveSchema]] = [:]
-        for (emulator, scan) in scans {
-            guard !scan.matched.isEmpty, let grant = externalSaveFolderStore.grantedFolder(for: emulator) else { continue }
-            // An entry even when nothing had to be uploaded, so the overview
-            // can tell "everything already up there" apart from an app this
-            // run never looked at.
-            var appOutcomes: [StepOutcome] = []
-            for file in scan.matched where serverData.canSync(romId: file.romId) {
-                let existing: [SaveSchema]
-                if let cached = serverSavesByRomId[file.romId] {
-                    existing = cached
-                } else {
-                    existing = (try? await listServerSavesUseCase.execute(romId: file.romId)) ?? []
-                    serverSavesByRomId[file.romId] = existing
-                }
-                // Listing them can take long enough to sign in elsewhere.
-                guard serverData.canSync(romId: file.romId) else { continue }
-                if let outcome = await runExternalUpload(file: file, emulator: emulator, grant: grant, existing: existing, deviceId: deviceId) {
-                    appOutcomes.append(outcome)
-                }
-            }
-            outcomes[emulator] = appOutcomes
-        }
-        return outcomes
-    }
-
-    private func runExternalUpload(
-        file: ExternalSaveFile,
-        emulator: ExternalEmulatorID,
-        grant: ExternalSaveFolderGrant,
-        existing: [SaveSchema],
-        deviceId: String
-    ) async -> StepOutcome? {
-        // States and this ROM's own slot are not carried by an external app's
-        // file listing, so the only freshness signal available here is a
-        // straight timestamp compare against whatever the server already has.
-        if let newestOnServer = existing.map(\.updatedAt).max(), file.modifiedAt <= newestOnServer {
-            return nil
-        }
-
-        let data: Data
-        do {
-            data = try grant.withAccess { _ in try Data(contentsOf: file.url) }
-        } catch {
-            return .failed("\(emulator.emulator.displayName): could not read \(file.fileName) "
-                + "(\(error.localizedDescription))")
-        }
-
-        do {
-            _ = try await uploadSaveUseCase.execute(
-                romId: file.romId,
-                emulator: emulator.rawValue,
-                slot: SaveSlot.battery,
-                deviceId: deviceId,
-                sessionId: nil,
-                autocleanup: true,
-                // Only reached when this file is newer than every row the
-                // server holds for the ROM (see the check above), so the same
-                // reasoning as the battery upload applies.
-                overwrite: true,
-                fileName: file.fileName,
-                fileData: data,
-                screenshotData: nil
-            )
-        } catch APIClientError.conflict {
-            return .conflict
-        } catch {
-            return .failed("\(emulator.emulator.displayName): upload of \(file.fileName) failed "
-                + "(\(error.localizedDescription))")
-        }
-        return .uploaded
-    }
-
     // MARK: - Report bookkeeping
 
     private enum StepOutcome {
@@ -503,12 +446,24 @@ final class SaveSyncRunner: PSaveSyncRunner {
 
     /// The same outcome again, for the one app it belongs to. Its row says
     /// what happened to that app's saves, which the run totals cannot.
-    private func apply(_ outcome: StepOutcome, to app: inout SaveSyncReport.ExternalAppOutcome) {
+    private func apply(_ outcome: ExternalSaveOutcome, to app: inout SaveSyncReport.ExternalAppOutcome) {
         switch outcome {
         case .uploaded: app.uploaded += 1
         case .failed: app.failed += 1
         case .conflict: app.conflicts += 1
-        case .downloaded, .skipped: break
+        case .waiting: app.waiting += 1
+        case .notOwn: app.notOwn += 1
+        case .notNewer: break
+        }
+    }
+
+    private func apply(_ outcome: ExternalSaveOutcome, to report: inout SaveSyncReport) {
+        switch outcome {
+        case .uploaded: apply(StepOutcome.uploaded, to: &report)
+        case .conflict: apply(StepOutcome.conflict, to: &report)
+        case .failed(let message): apply(StepOutcome.failed(message), to: &report)
+        case .waiting: report.waiting += 1
+        case .notNewer, .notOwn: break
         }
     }
 

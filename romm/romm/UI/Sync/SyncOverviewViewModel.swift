@@ -21,6 +21,11 @@ final class SyncOverviewViewModel {
     /// `state`, since a granted folder is readable whether the server answers.
     private(set) var externalScans: [ExternalEmulatorID: ExternalSaveScan] = [:]
 
+    /// Saves of other apps the server could not be asked about, newest first.
+    private(set) var waitingSaves: [ExternalSaveCopy] = []
+    /// Saves of other apps that may belong to another account.
+    private(set) var notOwnSaves: [ExternalEmulatorID: [ExternalSaveFile]] = [:]
+
     /// Set once a run finishes, cleared again the next time one starts.
     private(set) var lastSyncReport: SaveSyncReport?
     private(set) var isSyncing = false
@@ -35,6 +40,8 @@ final class SyncOverviewViewModel {
     private let scanExternalSaves: PScanExternalSavesUseCase
     private let setupStore: PExternalEmulatorSetupStore
     private let syncRunner: PSaveSyncRunner
+    private let waitingExternalSaves: PWaitingExternalSaveStore
+    private let externalSaveOwners: PExternalSaveOwnerStore
 
     init(factory: PDependencyFactory = DefaultDependencyFactory.shared) {
         self.matchLocalGames = factory.makeMatchLocalGamesUseCase()
@@ -44,6 +51,8 @@ final class SyncOverviewViewModel {
         self.scanExternalSaves = factory.makeScanExternalSavesUseCase()
         self.setupStore = factory.externalEmulatorSetupStore
         self.syncRunner = factory.makeSaveSyncRunner()
+        self.waitingExternalSaves = factory.makeWaitingExternalSaveStore()
+        self.externalSaveOwners = factory.externalSaveOwnerStore
     }
 
     /// Starts in a given state, for previews: every state this screen shows
@@ -61,6 +70,8 @@ final class SyncOverviewViewModel {
         self.scanExternalSaves = factory.makeScanExternalSavesUseCase()
         self.setupStore = factory.externalEmulatorSetupStore
         self.syncRunner = factory.makeSaveSyncRunner()
+        self.waitingExternalSaves = factory.makeWaitingExternalSaveStore()
+        self.externalSaveOwners = factory.externalSaveOwnerStore
         self.state = state
         self.romNames = romNames
         self.externalScans = externalScans
@@ -90,7 +101,19 @@ final class SyncOverviewViewModel {
     /// state work. A run that truly finds nothing to do is harmless, the
     /// report just says so.
     var canSyncNow: Bool {
-        preview != nil && !isSyncing
+        offersSyncNow && !isSyncing
+    }
+
+    /// Also without an answer from the server: other apps' saves are then kept
+    /// for later.
+    var offersSyncNow: Bool { preview != nil || isServerSilent }
+
+    private var isServerSilent: Bool {
+        guard case .failed(let error) = state else { return false }
+        switch error {
+        case .negotiationFailed, .serverVersionUnknown, .deviceRegistrationFailed: return true
+        case .notConnected, .serverTooOld, .notAssigned: return false
+        }
     }
 
     /// One line describing what the last run did, or nil before any run.
@@ -100,6 +123,13 @@ final class SyncOverviewViewModel {
     /// run actually had that app's files in hand: whether a file is newer than
     /// the server's copy is only known once the run has listed them.
     func lastSyncDetail(for emulator: ExternalEmulatorID) -> String {
+        if let count = notOwnSaves[emulator]?.count, count > 0 {
+            return String(localized: "\(count) not assigned")
+        }
+        let waiting = waitingSaves.filter { $0.emulator == emulator }.count
+        if waiting > 0 {
+            return String(localized: "\(waiting) waiting")
+        }
         guard let outcome = lastSyncReport?.externalApps[emulator] else { return "" }
         if outcome.failed > 0 {
             return String(localized: "\(outcome.failed) failed")
@@ -116,6 +146,7 @@ final class SyncOverviewViewModel {
     /// Whether the row should read as a warning: something went wrong, or a
     /// save stayed behind because the server refused it.
     func lastSyncNeedsAttention(for emulator: ExternalEmulatorID) -> Bool {
+        if notOwnSaves[emulator]?.isEmpty == false || waitingSaves.contains(where: { $0.emulator == emulator }) { return true }
         guard let outcome = lastSyncReport?.externalApps[emulator] else { return false }
         return outcome.failed > 0 || outcome.conflicts > 0
     }
@@ -134,12 +165,17 @@ final class SyncOverviewViewModel {
     /// save another device wrote in the meantime. Negotiating right before the
     /// run narrows that window to the run itself.
     func syncNow() async {
-        guard preview != nil, !isSyncing else { return }
+        guard canSyncNow else { return }
         isSyncing = true
         defer { isSyncing = false }
 
-        // No plan, nothing to act on: the failure is already on screen.
-        guard let fresh = await negotiate() else { return }
+        // The failure is already on screen.
+        guard let fresh = await negotiate() else {
+            rescanExternalFolders()
+            lastSyncReport = isServerSilent ? syncRunner.holdExternalSaves(externalScans) : nil
+            refreshWaitingSaves()
+            return
+        }
 
         lastSyncReport = await syncRunner.run(preview: fresh, externalScans: externalScans, stateRomIds: nil)
         await load()
@@ -164,7 +200,7 @@ final class SyncOverviewViewModel {
     private func negotiate() async -> SyncPreview? {
         do {
             let preview = try await previewUseCase.execute(romIds: nil)
-            romNames = resolveNames(for: preview)
+            romNames.merge(resolveNames(for: preview)) { $1 }
             state = .loaded(preview)
             return preview
         } catch let error as SyncPreviewError {
@@ -179,6 +215,23 @@ final class SyncOverviewViewModel {
         externalScans = Dictionary(
             uniqueKeysWithValues: scanExternalSaves.executeForAllGranted().map { ($0.emulator, $0) }
         )
+        notOwnSaves = externalScans.mapValues { scan in
+            scan.matched.filter { !externalSaveOwners.isOwn($0, in: scan.emulator) }
+        }
+        refreshWaitingSaves()
+    }
+
+    func refreshWaitingSaves() {
+        waitingSaves = waitingExternalSaves.all().sorted { $0.modifiedAt > $1.modifiedAt }
+        for save in waitingSaves where romNames[save.romId] == nil {
+            romNames[save.romId] = (try? getDownloadedROM.execute(romId: save.romId))?.rom.name
+        }
+    }
+
+    /// From now on this save is synced with the signed in account.
+    func claim(_ file: ExternalSaveFile, in emulator: ExternalEmulatorID) {
+        externalSaveOwners.claim(file, in: emulator)
+        notOwnSaves[emulator]?.removeAll { $0 == file }
     }
 
     /// The name to show for a ROM, falling back to its id for a save another

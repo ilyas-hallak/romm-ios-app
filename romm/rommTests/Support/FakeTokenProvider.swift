@@ -12,12 +12,13 @@ import Foundation
 final class FakeTokenProvider: PTokenProvider, @unchecked Sendable {
     var serverURL: String? = "https://example.org"
     var hasScopeResult = true
+    var password: String?
 
     func getServerURL() -> String? { serverURL }
     func getKnownServerURLs() -> [String] { serverURL.map { [$0] } ?? [] }
     func getAuthToken() -> String? { "token" }
     func getUsername() -> String? { "tester" }
-    func getPassword() -> String? { nil }
+    func getPassword() -> String? { password }
     func isConfigured() -> Bool { serverURL != nil }
     func getAuthMethod() -> AuthMethod { .classic }
     func getClientToken() -> String? { nil }

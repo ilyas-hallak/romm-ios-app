@@ -338,7 +338,7 @@ class SetupRepository: PSetupRepository {
             let sessionDelegate = PrivateNetworkURLSessionDelegate()
             let configuration = URLSessionConfiguration.default.withoutCookies()
             configuration.timeoutIntervalForRequest = 30.0
-            configuration.waitsForConnectivity = true
+            configuration.waitsForConnectivity = false
             let session = URLSession(configuration: configuration, delegate: sessionDelegate, delegateQueue: nil)
 
             let (data, response) = try await session.data(for: request)

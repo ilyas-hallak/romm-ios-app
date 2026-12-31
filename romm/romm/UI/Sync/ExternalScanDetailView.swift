@@ -7,11 +7,19 @@ import SwiftUI
 /// a wrong folder recognisable.
 struct ExternalScanDetailView: View {
     let scan: ExternalSaveScan
+    /// Saves that may belong to another account.
+    var notOwn: [ExternalSaveFile] = []
     let romName: (Int) -> String
+    var onClaim: (ExternalSaveFile) -> Void = { _ in }
+
+    private var own: [ExternalSaveFile] { scan.matched.filter { !notOwn.contains($0) } }
 
     var body: some View {
         List {
-            if !scan.matched.isEmpty {
+            if !notOwn.isEmpty {
+                notOwnSection
+            }
+            if !own.isEmpty {
                 matchedSection
             }
             if !scan.unmatchedFileNames.isEmpty {
@@ -24,14 +32,32 @@ struct ExternalScanDetailView: View {
 
     private var matchedSection: some View {
         Section {
-            ForEach(scan.matched) { save in
+            ForEach(own) { save in
                 matchedRow(save)
             }
         } header: {
             Text("Saves For Your Games")
         } footer: {
-            Text("These will be part of the sync plan once syncing writes to "
-                + "emulator apps. Nothing is uploaded or changed yet.")
+            Text("\"Sync Now\" uploads these when they are newer than what the "
+                + "server has. Nothing is ever written to the app.")
+        }
+    }
+
+    private var notOwnSection: some View {
+        Section {
+            ForEach(notOwn) { save in
+                HStack {
+                    matchedRow(save)
+                    Spacer()
+                    Button("Assign") { onClaim(save) }
+                        .buttonStyle(.borderless)
+                }
+            }
+        } header: {
+            Text("Not Assigned")
+        } footer: {
+            Text("More than one account is used on this device, and this app keeps a single "
+                + "save per game. Assign a save if it is yours, until then it is not uploaded.")
         }
     }
 
