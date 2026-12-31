@@ -27,6 +27,18 @@ struct LibretroStateDeltaTests {
         #expect(LibretroStateDelta.decode(delta, into: bData) == aData)
     }
 
+    /// The encoder skips unchanged blocks, so changes around their borders are
+    /// where it could go wrong.
+    @Test(arguments: [0..<1, 255..<257, 250..<800, 256..<512, 999..<1000, 0..<1000])
+    func roundTripsChangesAcrossBlockBorders(changed: Range<Int>) {
+        let a = Data(repeating: 0x42, count: 1000)
+        var b = a
+        for i in changed { b[i] = 0x17 }
+        let delta = LibretroStateDelta.encode(a, b)
+        #expect(LibretroStateDelta.decode(delta, into: a) == b)
+        #expect(LibretroStateDelta.decode(delta, into: b) == a)
+    }
+
     @Test func compressesLargeMostlyUnchangedStates() {
         // Stands in for two PS1 save states a few core frames apart: a large
         // buffer where only a small, contiguous region actually changed.
