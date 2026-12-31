@@ -35,6 +35,16 @@ struct LoggingConfigurationView: View {
                 Text("When disabled, no logs will be collected and the system has no performance impact.")
             }
 
+            #if REMOTE_LOGS
+            Section {
+                RemoteLogStatusReader { status in
+                    LabeledContent("Log Server", value: status)
+                }
+            } footer: {
+                Text("Test builds only. Logs go to the server this build was made with.")
+            }
+            #endif
+
             if config.isLoggingEnabled {
                 // MARK: - Global Settings
                 Section {

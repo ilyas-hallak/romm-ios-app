@@ -1063,6 +1063,7 @@
 				8E084055CB36C06A2CE3DB01 /* Sources */,
 				AE4E598EB5AE0EBB4E9E0A29 /* Frameworks */,
 				356A549C035586F937316BDA /* Resources */,
+				5D0117A00000000000000002 /* Write Remote Logs Config */,
 				964D919EAE31F36E26039BC3 /* Embed Frameworks */,
 			);
 			buildRules = (
@@ -1089,6 +1090,7 @@
 				5DA7E41C2E43D870003680D9 /* Sources */,
 				5DA7E41D2E43D870003680D9 /* Frameworks */,
 				5DA7E41E2E43D870003680D9 /* Resources */,
+				5D0117A00000000000000001 /* Write Remote Logs Config */,
 				5D7501372E97A35300DAE612 /* Embed Frameworks */,
 			);
 			buildRules = (
@@ -1159,6 +1161,7 @@
 				5D0256A00000000000000011 /* Sources */,
 				5D0256A00000000000000012 /* Frameworks */,
 				5D0256A00000000000000013 /* Resources */,
+				5D0117A00000000000000003 /* Write Remote Logs Config */,
 				5D0256A00000000000000014 /* Embed Frameworks */,
 				5D0282A00000000000000021 /* Embed Foundation Extensions */,
 			);
@@ -1406,6 +1409,69 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		5D0117A00000000000000001 /* Write Remote Logs Config */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Config/RemoteLogs.xcconfig",
+				"$(HOME)/.config/app-logs/RemoteLogs.xcconfig",
+				"$(SRCROOT)/scripts/write-remote-logs-config.sh",
+			);
+			name = "Write Remote Logs Config";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/RemoteLogs.plist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SCRIPT_INPUT_FILE_2\"\n";
+			showEnvVarsInLog = 0;
+		};
+		5D0117A00000000000000003 /* Write Remote Logs Config */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Config/RemoteLogs.xcconfig",
+				"$(HOME)/.config/app-logs/RemoteLogs.xcconfig",
+				"$(SRCROOT)/scripts/write-remote-logs-config.sh",
+			);
+			name = "Write Remote Logs Config";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/RemoteLogs.plist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SCRIPT_INPUT_FILE_2\"\n";
+			showEnvVarsInLog = 0;
+		};
+		5D0117A00000000000000002 /* Write Remote Logs Config */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Config/RemoteLogs.xcconfig",
+				"$(HOME)/.config/app-logs/RemoteLogs.xcconfig",
+				"$(SRCROOT)/scripts/write-remote-logs-config.sh",
+			);
+			name = "Write Remote Logs Config";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/RemoteLogs.plist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SCRIPT_INPUT_FILE_2\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		5DA7E41C2E43D870003680D9 /* Sources */ = {

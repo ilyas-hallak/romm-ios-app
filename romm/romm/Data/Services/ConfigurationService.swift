@@ -58,7 +58,7 @@ class DefaultConfigurationService: ConfigurationService {
     func saveConfiguration(serverURL: String, username: String, password: String) async throws {
         logger.info("Save configuration called - this is now handled by SetupRepository")
         logger.debug("Input URL: '\(serverURL)'")
-        logger.debug("Input Username: '\(username)'")
+        logger.debug("Has username: \(!username.isEmpty)")
         
         // This method is deprecated - configuration is now saved via SetupRepository.saveAndValidateConfiguration
         // Just validate the connection for backward compatibility
@@ -74,7 +74,7 @@ class DefaultConfigurationService: ConfigurationService {
             return nil
         }
 
-        logger.info("Configuration loaded - Server: \(config.serverURL), Username: \(config.username)")
+        logger.info("Configuration loaded - Server: \(config.serverURL)")
         return AppConfiguration(
             serverURL: config.serverURL,
             username: config.username,
@@ -177,7 +177,7 @@ class DefaultConfigurationService: ConfigurationService {
     private func testBasicAuthConnection(serverURL: String, username: String, password: String) async throws {
         logger.info("Testing Basic Auth connection...")
         logger.debug("Server URL: \(serverURL)")
-        logger.debug("Username: \(username)")
+        logger.debug("Has username: \(!username.isEmpty)")
 
         guard let url = URL(string: "\(serverURL)/api/users/me") else {
             logger.error("Invalid URL: \(serverURL)/api/users/me")
