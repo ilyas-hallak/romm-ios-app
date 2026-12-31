@@ -9,7 +9,8 @@ actor RemoteLogShipper {
     typealias Transport = @Sendable (URLRequest) async throws -> Int
 
     nonisolated struct Limits: Sendable {
-        var capacity = 2_000
+        /// About 40 minutes of a running game while sending is paused.
+        var capacity = 5_000
         var flushThreshold = 100
         var maxBatch = 500
         var flushInterval: Duration = .seconds(5)
@@ -37,6 +38,7 @@ actor RemoteLogShipper {
     private var endpointIndex = 0
     private var isSending = false
     private var isStopped = false
+    private(set) var isPaused = false
     private var lastSuccess: Date?
     private var scheduledFlush: Task<Void, Never>?
     private var scheduledFlushIsImmediate = false
@@ -55,6 +57,7 @@ actor RemoteLogShipper {
 
     var status: RemoteLogStatus {
         if isStopped { return .credentialsRefused }
+        if isPaused { return .paused(waiting: buffer.count) }
         if failures > 0 { return .failing(lastSuccess: lastSuccess) }
         return lastSuccess.map { .working(lastSuccess: $0) } ?? .nothingSentYet
     }
@@ -66,10 +69,22 @@ actor RemoteLogShipper {
         scheduleFlush()
     }
 
+    /// Paused, lines are still collected and go out once sending resumes. That
+    /// way a game can be compared with and without sending. Not remembered
+    /// across launches, or a forgotten pause would lose every later log.
+    func setPaused(_ paused: Bool) {
+        guard paused != isPaused else { return }
+        isPaused = paused
+        enqueue(RemoteLogRecord(
+            time: Date(), level: "notice", category: "RemoteLog",
+            message: paused ? "sending paused" : "sending resumed", source: ""
+        ))
+    }
+
     /// Sends everything that is waiting, until the buffer is empty or a batch
     /// does not get through.
     func flush() async {
-        guard !isSending, !isStopped else { return }
+        guard !isSending, !isStopped, !isPaused else { return }
         isSending = true
         defer {
             isSending = false
@@ -80,7 +95,7 @@ actor RemoteLogShipper {
         // arrive out of order.
         buffer.sort { $0.time < $1.time }
 
-        while !buffer.isEmpty {
+        while !buffer.isEmpty, !isPaused {
             // Taken out while sending, new lines may push old ones out meanwhile.
             let batch = Array(buffer.prefix(limits.maxBatch))
             buffer.removeFirst(batch.count)
@@ -115,7 +130,7 @@ actor RemoteLogShipper {
     // MARK: - Scheduling
 
     private func scheduleFlush() {
-        guard !isSending, !isStopped, !buffer.isEmpty else { return }
+        guard !isSending, !isStopped, !isPaused, !buffer.isEmpty else { return }
         let immediate = failures == 0 && buffer.count >= limits.flushThreshold
         if scheduledFlush != nil, scheduledFlushIsImmediate || !immediate { return }
 
