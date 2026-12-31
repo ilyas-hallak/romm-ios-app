@@ -42,7 +42,7 @@ final class UserDefaultsExternalSaveFolderStore: PExternalSaveFolderStore {
             // A grant that no longer resolves is dropped rather than kept and
             // retried: it stays broken until the user picks the folder again,
             // and keeping it would show the app as connected when it is not.
-            logger.warning("Save folder for \(emulator.rawValue) no longer resolves: \(error.localizedDescription)")
+            logger.warning("Save folder for \(emulator.rawValue) no longer resolves: \(error.logText)")
             forget(emulator)
             return nil
         }

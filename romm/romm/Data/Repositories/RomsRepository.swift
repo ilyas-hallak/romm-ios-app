@@ -215,9 +215,9 @@ class RomsRepository: PRomsRepository {
             if let apiError = error as? APIClientError {
                 switch apiError {
                 case .invalidResponse(let code, let message):
-                    logger.error("❌ API returned status \(code): \(message)")
+                    logger.error("❌ API returned status \(code): \(ResponseSummary.describeError(message))")
                 case .networkError(let networkError):
-                    logger.error("❌ Network error: \(networkError.localizedDescription)")
+                    logger.error("❌ Network error: \(networkError.logText)")
                 case .noConfiguration:
                     logger.error("❌ No API configuration found")
                 case .noCredentials:

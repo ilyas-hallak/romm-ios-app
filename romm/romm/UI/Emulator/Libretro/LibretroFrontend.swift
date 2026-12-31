@@ -474,12 +474,12 @@ final class LibretroFrontend {
             frameAccumulator = frameAccumulator.truncatingRemainder(dividingBy: coreInterval)
         }
 
-        #if DEBUG
+        #if DEBUG || REMOTE_LOGS
         countFrames(ran: runs, throttled: throttled)
         #endif
     }
 
-    #if DEBUG
+    #if DEBUG || REMOTE_LOGS
     // MARK: - Pacing diagnostics
 
     private var frameRateWindowStart: CFTimeInterval = 0

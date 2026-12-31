@@ -84,7 +84,7 @@ final class SyncDeviceRepository: PSyncDeviceRepository {
                 self.logger.info("Registered sync device id=\(device.id)")
                 return device.id
             } catch {
-                self.logger.error("Device registration failed: \(error.localizedDescription)")
+                self.logger.error("Device registration failed: \(error.logText)")
                 return nil
             }
         }

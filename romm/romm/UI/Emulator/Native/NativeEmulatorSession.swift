@@ -407,7 +407,7 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
             do {
                 try await self.loadState(slot: slot)
             } catch {
-                self.logger.error("Resume from slot \(slot) failed: \(error.localizedDescription)")
+                self.logger.error("Resume from slot \(slot) failed: \(error.logText)")
                 self.onResumeFailed?("Couldn't resume from slot \(slot). \(error.localizedDescription)")
             }
             self.viewController.resumeEmulation()

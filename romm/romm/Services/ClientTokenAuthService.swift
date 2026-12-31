@@ -129,13 +129,9 @@ extension ClientTokenAuthService {
         case 429:
             throw ClientTokenError.rateLimited
         default:
-            let message = String(data: data, encoding: .utf8) ?? "Unknown error"
-            throw ClientTokenError.exchangeFailed("HTTP \(httpResponse.statusCode): \(message)")
+            // The body can echo the pairing code, and this error ends up in the log.
+            throw ClientTokenError.exchangeFailed("HTTP \(httpResponse.statusCode)")
         }
-
-        // Log raw response for debugging
-        let rawResponse = String(data: data, encoding: .utf8) ?? "non-utf8"
-        logger.debug("Exchange raw response: \(rawResponse)")
 
         // Response contains the full token object with "raw_token" field
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -214,17 +210,12 @@ extension ClientTokenAuthService {
         logger.debug("Token validation response status: \(httpResponse.statusCode)")
 
         guard (200...299).contains(httpResponse.statusCode) else {
-            let body = String(data: data, encoding: .utf8) ?? "non-utf8"
-            logger.error("Token validation failed - HTTP \(httpResponse.statusCode): \(body)")
+            logger.error("Token validation failed - HTTP \(httpResponse.statusCode)")
             if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
                 throw ClientTokenError.tokenInvalid
             }
             throw ClientTokenError.scopeFetchFailed
         }
-
-        // Log raw response for debugging
-        let rawResponse = String(data: data, encoding: .utf8) ?? "non-utf8"
-        logger.debug("Token validation raw response: \(rawResponse)")
 
         // Try to parse the response — server may return an array or a single object
         // Fields may vary by server version
@@ -297,7 +288,7 @@ extension ClientTokenAuthService {
         do {
             try keychainService.save(key: Self.tokenKeychainKey, value: token)
         } catch {
-            logger.error("Failed to save client token to Keychain: \(error.localizedDescription)")
+            logger.error("Failed to save client token to Keychain: \(error.logText)")
             throw ClientTokenError.tokenSaveFailed
         }
 
@@ -310,7 +301,7 @@ extension ClientTokenAuthService {
         } catch let error as ClientTokenError {
             throw error
         } catch {
-            logger.error("Failed to save client token info to Keychain: \(error.localizedDescription)")
+            logger.error("Failed to save client token info to Keychain: \(error.logText)")
             throw ClientTokenError.tokenSaveFailed
         }
 

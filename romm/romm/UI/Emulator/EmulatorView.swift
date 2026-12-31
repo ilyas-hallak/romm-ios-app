@@ -404,7 +404,7 @@ struct EmulatorWebView: UIViewRepresentable {
             webView.evaluateJavaScript("document.body ? 'body exists' : 'no body'") {
                 result, error in
                 if let error = error {
-                    self.logger.error("❌ JavaScript test failed: \(error.localizedDescription)")
+                    self.logger.error("❌ JavaScript test failed: \(error.logText)")
                 } else if let result = result {
                     self.logger.info("✅ JavaScript working: \(result)")
                 }
@@ -510,7 +510,7 @@ struct EmulatorWebView: UIViewRepresentable {
 
             webView.evaluateJavaScript(javascript) { result, error in
                 if let error = error {
-                    self.logger.error("❌ Failed to inject CSS: \(error.localizedDescription)")
+                    self.logger.error("❌ Failed to inject CSS: \(error.logText)")
                     return
                 }
                 guard let raw = result as? [String: Any] else {
@@ -545,7 +545,7 @@ struct EmulatorWebView: UIViewRepresentable {
         func webView(
             _ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error
         ) {
-            logger.error("❌ WebView navigation failed: \(error.localizedDescription)")
+            logger.error("❌ WebView navigation failed: \(error.logText)")
 
             cancelLoadTimeout()
 
@@ -566,7 +566,7 @@ struct EmulatorWebView: UIViewRepresentable {
             _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
             withError error: Error
         ) {
-            logger.error("❌ WebView provisional navigation failed: \(error.localizedDescription)")
+            logger.error("❌ WebView provisional navigation failed: \(error.logText)")
 
             cancelLoadTimeout()
 

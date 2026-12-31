@@ -220,9 +220,8 @@ class RommAPIClient: PRommAPIClient {
         do {
             return try JSONDecoder().decode(responseType, from: data)
         } catch {
-            let responsePreview = String(data: data.prefix(200), encoding: .utf8) ?? "Binary data"
             logger.error("Decoding error for \(responseType) at path \(path): \(error)")
-            logger.error("Response data preview: \(responsePreview)")
+            logger.error("Response was: \(ResponseSummary.describe(data))")
             throw APIClientError.decodingError(error)
         }
     }
@@ -280,23 +279,23 @@ class RommAPIClient: PRommAPIClient {
 
                 // 403 is a regular error, never a logout trigger. Only 401 means the
                 // credentials themselves are rejected.
-                logger.error("Forbidden (\(httpResponse.statusCode)): \(msg)")
+                logger.error("Forbidden (\(httpResponse.statusCode)): \(ResponseSummary.describeError(msg))")
                 throw APIClientError.invalidResponse(httpResponse.statusCode, msg)
             case 409:
                 let msg = String(data: data, encoding: .utf8) ?? "Conflict"
-                logger.warning("Conflict (409): \(msg)")
+                logger.warning("Conflict (409): \(ResponseSummary.describeError(msg))")
                 throw APIClientError.conflict(msg)
             case 400...499:
                 let msg = String(data: data, encoding: .utf8) ?? "Client error"
-                logger.error("Client error (\(httpResponse.statusCode)): \(msg)")
+                logger.error("Client error (\(httpResponse.statusCode)): \(ResponseSummary.describeError(msg))")
                 throw APIClientError.invalidResponse(httpResponse.statusCode, msg)
             case 500...599:
                 let msg = String(data: data, encoding: .utf8) ?? "Server error"
-                logger.error("Server error (\(httpResponse.statusCode)): \(msg)")
+                logger.error("Server error (\(httpResponse.statusCode)): \(ResponseSummary.describeError(msg))")
                 throw APIClientError.invalidResponse(httpResponse.statusCode, msg)
             default:
                 let msg = String(data: data, encoding: .utf8) ?? "Unknown error"
-                logger.error("Unexpected status (\(httpResponse.statusCode)): \(msg)")
+                logger.error("Unexpected status (\(httpResponse.statusCode)): \(ResponseSummary.describeError(msg))")
                 throw APIClientError.invalidResponse(httpResponse.statusCode, msg)
             }
         } catch let error as URLError {
@@ -331,9 +330,6 @@ class RommAPIClient: PRommAPIClient {
         request.timeoutInterval = 60.0
 
         logger.debug("Download URL: \(url.absoluteString)")
-        #if DEBUG
-        logger.debug("Download Auth header (debug-only): \(authHeader)")
-        #endif
 
         return request
     }
@@ -480,7 +476,7 @@ class RommAPIClient: PRommAPIClient {
                 message = "Download request failed"
             }
             try? FileManager.default.removeItem(at: tempURL)
-            logger.error("Download failed (\(httpResponse.statusCode)): \(message)")
+            logger.error("Download failed (\(httpResponse.statusCode)): \(ResponseSummary.describeError(message))")
             throw APIClientError.invalidResponse(httpResponse.statusCode, message)
 
         default:
@@ -543,23 +539,23 @@ class RommAPIClient: PRommAPIClient {
 
                 // 403 is a regular error, never a logout trigger. Only 401 means the
                 // credentials themselves are rejected.
-                logger.error("Multipart forbidden (\(httpResponse.statusCode)): \(msg)")
+                logger.error("Multipart forbidden (\(httpResponse.statusCode)): \(ResponseSummary.describeError(msg))")
                 throw APIClientError.invalidResponse(httpResponse.statusCode, msg)
             case 409:
                 let msg = String(data: data, encoding: .utf8) ?? "Conflict"
-                logger.warning("Multipart conflict (409): \(msg)")
+                logger.warning("Multipart conflict (409): \(ResponseSummary.describeError(msg))")
                 throw APIClientError.conflict(msg)
             case 400...499:
                 let msg = String(data: data, encoding: .utf8) ?? "Client error"
-                logger.error("Multipart client error (\(httpResponse.statusCode)): \(msg)")
+                logger.error("Multipart client error (\(httpResponse.statusCode)): \(ResponseSummary.describeError(msg))")
                 throw APIClientError.invalidResponse(httpResponse.statusCode, msg)
             case 500...599:
                 let msg = String(data: data, encoding: .utf8) ?? "Server error"
-                logger.error("Multipart server error (\(httpResponse.statusCode)): \(msg)")
+                logger.error("Multipart server error (\(httpResponse.statusCode)): \(ResponseSummary.describeError(msg))")
                 throw APIClientError.invalidResponse(httpResponse.statusCode, msg)
             default:
                 let msg = String(data: data, encoding: .utf8) ?? "Unknown error"
-                logger.error("Multipart unexpected status (\(httpResponse.statusCode)): \(msg)")
+                logger.error("Multipart unexpected status (\(httpResponse.statusCode)): \(ResponseSummary.describeError(msg))")
                 throw APIClientError.invalidResponse(httpResponse.statusCode, msg)
             }
         } catch let error as URLError {

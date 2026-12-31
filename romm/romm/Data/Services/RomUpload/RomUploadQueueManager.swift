@@ -229,7 +229,7 @@ final class RomUploadQueueManager {
                 update(id: job.id) { $0.state = .failed(romError.localizedDescription) }
                 return
             }
-            logger.error("ROM upload \(job.id) failed: \(error.localizedDescription)")
+            logger.error("ROM upload \(job.id) failed: \(error.logText)")
             update(id: job.id) { $0.state = .failed(error.localizedDescription) }
         }
     }
