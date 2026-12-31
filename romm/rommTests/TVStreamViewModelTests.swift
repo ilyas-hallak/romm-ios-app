@@ -116,6 +116,23 @@ struct TVStreamViewModelTests {
         #expect(setup.viewModel.screen == .closed)
     }
 
+    @Test func aNewDialogStartsAtItsFirstChoice() async {
+        let setup = Setup()
+        setup.viewModel.start()
+        #expect(setup.viewModel.focusItems == [.choice(.cancel)])
+        setup.coordinator.state = .failed(.streamingServerUnreachable)
+        await until { setup.viewModel.focusItems.contains(.choice(.tryAgain)) }
+        #expect(setup.viewModel.focus(after: .choice(.cancel), in: setup.viewModel.focusItems) == .choice(.tryAgain))
+    }
+
+    @Test func theFocusStaysInTheMenuWhenItsRowsChange() async {
+        let setup = Setup()
+        await setup.play()
+        setup.pad.onMenuRequested?()
+        #expect(setup.viewModel.focus(after: .tile(.quit), in: setup.viewModel.focusItems) == .tile(.quit))
+        #expect(setup.viewModel.focus(after: .closeSettings, in: setup.viewModel.focusItems) == .tile(.resume))
+    }
+
     /// The server can still reserve after the app gave up.
     @Test func leavingTheAppAfterAFailedStartGivesTheServerBack() async {
         let setup = Setup()

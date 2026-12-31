@@ -531,6 +531,14 @@ final class TVStreamViewModel {
         }
     }
 
+    /// Where the focus goes once `items` are on screen. A new dialog starts at its
+    /// first choice, even when the one before had the focused choice as well.
+    func focus(after current: TVStreamFocus?, in items: [TVStreamFocus]) -> TVStreamFocus? {
+        if case .dialog = screen { return items.first }
+        guard let current, items.contains(current) else { return items.first }
+        return current
+    }
+
     var title: String { continued.map { $0.romName ?? "Unknown Game" } ?? game.name }
     var coverURL: URL? { continued == nil ? game.coverURL : nil }
 
