@@ -34,6 +34,24 @@ final class StreamFileLog: PStreamLog {
     }
 }
 
+#if REMOTE_LOGS
+/// Hands every line to the app's log, which test builds send to the log server.
+/// Always on there, nobody turns on a log before something goes wrong.
+@MainActor
+final class StreamRemoteLog: PStreamLog {
+    private let file: PStreamLog?
+
+    init(file: PStreamLog?) {
+        self.file = file
+    }
+
+    func append(_ line: String) {
+        Logger.emulator.info("stream: \(line)")
+        file?.append(line)
+    }
+}
+#endif
+
 extension StreamStatistics {
     /// For the player, `logLine` has everything.
     var summary: String {
