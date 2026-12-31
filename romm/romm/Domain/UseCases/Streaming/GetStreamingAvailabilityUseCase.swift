@@ -7,7 +7,8 @@ protocol PGetStreamingAvailabilityUseCase {
     func reset()
 }
 
-/// Asks once per account, server version and app start, every game page wants to know.
+/// Remembers the answer for a while, every game page wants to know. Not for good:
+/// an Apple TV keeps apps open for days, and the admin may add a platform.
 @MainActor
 final class GetStreamingAvailabilityUseCase: PGetStreamingAvailabilityUseCase {
     private struct Key: Equatable {
@@ -16,13 +17,16 @@ final class GetStreamingAvailabilityUseCase: PGetStreamingAvailabilityUseCase {
         let signIn: Int
     }
 
+    private static let lifetime: TimeInterval = 5 * 60
+
     private let repository: PStreamingSessionRepository
     private let heartbeatRepository: PHeartbeatRepository
     /// Changes with the server and the signed-in user, but accounts paired by
     /// code all have the same name.
     private let account: () -> String?
+    private let now: () -> Date
     private var signIn = 0
-    private var known: (key: Key, availability: StreamingAvailability)?
+    private var known: (key: Key, availability: StreamingAvailability, date: Date)?
     private var running: (key: Key, request: Task<StreamingAvailability?, Never>)?
 
     private var key: Key {
@@ -32,17 +36,20 @@ final class GetStreamingAvailabilityUseCase: PGetStreamingAvailabilityUseCase {
     init(
         repository: PStreamingSessionRepository,
         heartbeatRepository: PHeartbeatRepository,
-        account: @escaping () -> String?
+        account: @escaping () -> String?,
+        now: @escaping () -> Date = Date.init
     ) {
         self.repository = repository
         self.heartbeatRepository = heartbeatRepository
         self.account = account
+        self.now = now
     }
 
-    /// A server that did not answer counts as unavailable until the next call.
+    /// Without an answer the last one still counts, and the next call asks again.
     func execute() async -> StreamingAvailability {
         let key = key
-        if let known, known.key == key { return known.availability }
+        let last = known.flatMap { $0.key == key ? $0 : nil }
+        if let last, now().timeIntervalSince(last.date) < Self.lifetime { return last.availability }
 
         let request = running.flatMap { $0.key == key ? $0.request : nil }
             ?? Task { [repository] in try? await repository.availability() }
@@ -50,8 +57,8 @@ final class GetStreamingAvailabilityUseCase: PGetStreamingAvailabilityUseCase {
         let answer = await request.value
 
         if running?.request == request { running = nil }
-        if let answer, key == self.key { known = (key, answer) }
-        return answer ?? .unavailable
+        if let answer, key == self.key { known = (key, answer, now()) }
+        return answer ?? last?.availability ?? .unavailable
     }
 
     func reset() { signIn += 1 }
