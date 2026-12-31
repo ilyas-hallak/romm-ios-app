@@ -72,8 +72,6 @@ class DefaultConfigurationService: ConfigurationService {
     }
     
     func getConfiguration() -> AppConfiguration? {
-        logger.debug("Getting configuration from JSON...")
-        
         guard let jsonString = UserDefaults.standard.string(forKey: setupConfigurationKey),
               !jsonString.isEmpty else {
             logger.debug("No configuration JSON found")
@@ -106,11 +104,6 @@ class DefaultConfigurationService: ConfigurationService {
                 token: token,
                 refreshToken: refreshToken
             )
-            
-            logger.info("Configuration loaded from JSON - Server: \(serverURL)")
-            logger.debug("Password: \(password != nil ? "found" : "not found")")
-            logger.debug("Access Token: \(token != nil ? "found (length: \(token!.count))" : "not found")")
-            logger.debug("Refresh Token: \(refreshToken != nil ? "found (length: \(refreshToken!.count))" : "not found")")
             
             return appConfig
             
@@ -198,12 +191,10 @@ class DefaultConfigurationService: ConfigurationService {
                 }
                 
                 logger.info("Token refreshed successfully")
-                logger.debug("New access token length: \(newAccessToken.count)")
                 return true
                 
             } else {
                 logger.error("Token refresh failed with status: \(httpResponse.statusCode)")
-                logger.debug("Response: \(String(data: data, encoding: .utf8) ?? "nil")")
                 return false
             }
             
@@ -240,8 +231,6 @@ class DefaultConfigurationService: ConfigurationService {
         request.setValue("Basic \(base64LoginString)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.timeoutInterval = 30.0
-        
-        logger.debug("Request headers: \(request.allHTTPHeaderFields ?? [:])")
         
         do {
             logger.debug("Sending Basic Auth test request...")

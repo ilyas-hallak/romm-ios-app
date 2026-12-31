@@ -110,8 +110,7 @@ final class DeviceAuthService {
         }
 
         guard (200...299).contains(http.statusCode) else {
-            let body = String(data: data, encoding: .utf8) ?? "non-utf8"
-            logger.error("device/init failed HTTP \(http.statusCode): \(body)")
+            logger.error("device/init failed HTTP \(http.statusCode)")
             throw DeviceAuthError.network("Server rejected the pairing request (HTTP \(http.statusCode)).")
         }
 

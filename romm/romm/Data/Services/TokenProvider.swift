@@ -44,17 +44,9 @@ class TokenProvider: PTokenProvider {
     }
     
     func getAuthToken() -> String? {
-        logger.debug("Getting auth token...")
-        
         // Try to get token from setup repository first (preferred)
         if let setupConfig = setupRepository.getSetupConfiguration() {
-            logger.info("Setup config found - Server: \(setupConfig.serverURL)")
-            logger.debug("Setup config found - Has username: \(!setupConfig.username.isEmpty)")
-            logger.debug("Setup config found - Setup Date: \(setupConfig.setupDate)")
-            logger.debug("Setup config has refresh token: \(setupConfig.refreshToken != nil)")
-            
             if let token = setupConfig.token, !token.isEmpty {
-                logger.info("Token found in setup repository (length: \(token.count))")
                 return token
             } else {
                 logger.warning("Setup config exists but token is nil/empty")
@@ -65,10 +57,7 @@ class TokenProvider: PTokenProvider {
         
         // Fallback to configuration service
         if let config = configurationService.getConfiguration() {
-            logger.info("Fallback config found - Server: \(config.serverURL)")
-            
             if let token = config.token, !token.isEmpty {
-                logger.info("Token found in configuration service (length: \(token.count))")
                 return token
             } else {
                 logger.warning("Fallback config exists but token is nil/empty")
@@ -82,18 +71,13 @@ class TokenProvider: PTokenProvider {
     }
     
     func getServerURL() -> String? {
-        logger.debug("Getting server URL...")
-        
         // Try to get from setup repository first (preferred)
         if let setupConfig = setupRepository.getSetupConfiguration() {
-            let serverURL = activeServerURL(of: setupConfig)
-            logger.info("Server URL found in setup repository: \(serverURL)")
-            return serverURL
+            return activeServerURL(of: setupConfig)
         }
         
         // Fallback to configuration service
         if let config = configurationService.getConfiguration() {
-            logger.info("Server URL found in configuration service: \(config.serverURL)")
             return config.serverURL
         }
         
@@ -128,19 +112,14 @@ class TokenProvider: PTokenProvider {
     }
 
     func getUsername() -> String? {
-        logger.debug("Getting username...")
-        
         // Try to get from setup repository first (preferred)
         if let setupConfig = setupRepository.getSetupConfiguration() {
-            logger.info("Username found in setup repository")
             return setupConfig.username
         }
         
         // Fallback to configuration service
         if let config = configurationService.getConfiguration() {
-            let username = config.username
-            logger.info("Username found in configuration service")
-            return username
+            return config.username
         }
         
         logger.warning("No username found")
@@ -148,12 +127,9 @@ class TokenProvider: PTokenProvider {
     }
     
     func getPassword() -> String? {
-        logger.debug("Getting password...")
-        
         // Try to get from setup repository first (preferred)
         if let setupConfig = setupRepository.getSetupConfiguration() {
             if let password = setupConfig.password {
-                logger.info("Password found in setup repository")
                 return password
             }
         }
@@ -161,7 +137,6 @@ class TokenProvider: PTokenProvider {
         // Fallback to configuration service
         if let config = configurationService.getConfiguration() {
             if let password = config.password {
-                logger.info("Password found in configuration service")
                 return password
             }
         }
@@ -190,21 +165,17 @@ class TokenProvider: PTokenProvider {
     }
     
     func getAuthMethod() -> AuthMethod {
-        let method = setupRepository.getAuthMethod()
-        logger.debug("Current auth method: \(method.displayName)")
-        return method
+        setupRepository.getAuthMethod()
     }
 
     // MARK: - Client Token Methods
 
     func getClientToken() -> String? {
-        logger.debug("Getting client token...")
         let service = ClientTokenAuthService()
         guard let token = service.getToken() else {
             logger.debug("No client token found")
             return nil
         }
-        logger.info("Client token found")
         return token
     }
 

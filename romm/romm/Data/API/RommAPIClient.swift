@@ -331,9 +331,6 @@ class RommAPIClient: PRommAPIClient {
         request.timeoutInterval = 60.0
 
         logger.debug("Download URL: \(url.absoluteString)")
-        #if DEBUG
-        logger.debug("Download Auth header (debug-only): \(authHeader)")
-        #endif
 
         return request
     }

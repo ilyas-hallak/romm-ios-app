@@ -137,8 +137,6 @@ class SetupRepository: PSetupRepository {
     }
     
     func getSetupConfiguration() -> SetupConfiguration? {
-        logger.debug("Reading setup configuration from JSON...")
-        
         guard let jsonString = UserDefaults.standard.string(forKey: setupConfigurationKey),
               !jsonString.isEmpty else {
             logger.warning("No setup configuration JSON found")
@@ -153,16 +151,7 @@ class SetupRepository: PSetupRepository {
         do {
             let config = try JSONDecoder().decode(SetupConfiguration.self, from: jsonData)
             
-            logger.info("Setup configuration loaded from JSON")
-            logger.debug("Server URL: \(config.serverURL)")
-            logger.debug("Has username: \(!config.username.isEmpty)")
-            logger.debug("Has Password: \(config.password != nil)")
-            logger.debug("Has Access Token: \(config.token != nil)")
-            logger.debug("Has Refresh Token: \(config.refreshToken != nil)")
-            logger.debug("Allow Incompatible Version Login: \(config.allowIncompatibleVersionLogin)")
-            logger.debug("Setup Date: \(config.setupDate)")
-            logger.debug("Version: \(config.version)")
-            
+            logLoadedOnce(config)
             return config
             
         } catch {
@@ -171,6 +160,24 @@ class SetupRepository: PSetupRepository {
         }
     }
     
+    /// The configuration is read for every request, one entry per launch is enough.
+    private static var hasLoggedLoad = false
+
+    private func logLoadedOnce(_ config: SetupConfiguration) {
+        guard !Self.hasLoggedLoad else { return }
+        Self.hasLoggedLoad = true
+
+        logger.info("Setup configuration loaded")
+        logger.debug("Server URL: \(config.serverURL)")
+        logger.debug("Has username: \(!config.username.isEmpty)")
+        logger.debug("Has Password: \(config.password != nil)")
+        logger.debug("Has Access Token: \(config.token != nil)")
+        logger.debug("Has Refresh Token: \(config.refreshToken != nil)")
+        logger.debug("Allow Incompatible Version Login: \(config.allowIncompatibleVersionLogin)")
+        logger.debug("Setup Date: \(config.setupDate)")
+        logger.debug("Version: \(config.version)")
+    }
+
     func isSetupComplete() -> Bool {
         let config = getSetupConfiguration()
         let isComplete = config != nil
@@ -324,9 +331,6 @@ class SetupRepository: PSetupRepository {
         }
         request.httpBody = httpBody
 
-        logger.debug("Request headers: \(request.allHTTPHeaderFields ?? [:])")
-        logger.debug("Request body: \(formData)")
-
         await connectionLogger.logConnecting()
         await connectionLogger.log("POST \(tokenURL.path)", type: .info)
 
@@ -345,7 +349,6 @@ class SetupRepository: PSetupRepository {
 
             logger.debug("Response received")
             logger.debug("Response data size: \(data.count) bytes")
-            logger.debug("Response data: \(String(data: data, encoding: .utf8) ?? "nil")")
 
             guard let httpResponse = response as? HTTPURLResponse else {
                 logger.error("Not an HTTP response")
@@ -367,7 +370,6 @@ class SetupRepository: PSetupRepository {
                 }
 
                 logger.info("Token received successfully")
-                logger.debug("Token length: \(accessToken.count)")
                 await connectionLogger.logAuthSuccess()
                 return accessToken
 
