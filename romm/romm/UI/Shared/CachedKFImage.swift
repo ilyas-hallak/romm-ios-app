@@ -146,7 +146,7 @@ private struct CachedKFImageLoader<Content: View, Placeholder: View>: View {
                     loadedImage = value.image
 
                 case .failure(let error):
-                    Logger.general.error("❌ Failed to load image from \(url): \(error.localizedDescription)")
+                    Logger.general.error("❌ Failed to load image from \(url): \(error.logText)")
                 }
             }
         }

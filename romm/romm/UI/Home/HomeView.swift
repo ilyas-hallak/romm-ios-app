@@ -70,7 +70,7 @@ struct HomeView: View {
                         IncomingURLRouter.shared.handle(url)
                     }
                 case .failure(let error):
-                    Logger.data.error("ROM import failed: \(error.localizedDescription)")
+                    Logger.data.error("ROM import failed: \(error.logText)")
                 }
             }
             .refreshable {

@@ -289,7 +289,7 @@ extension ClientTokenAuthService {
         do {
             try keychainService.save(key: Self.tokenKeychainKey, value: token)
         } catch {
-            logger.error("Failed to save client token to Keychain: \(error.localizedDescription)")
+            logger.error("Failed to save client token to Keychain: \(error.logText)")
             throw ClientTokenError.tokenSaveFailed
         }
 
@@ -302,7 +302,7 @@ extension ClientTokenAuthService {
         } catch let error as ClientTokenError {
             throw error
         } catch {
-            logger.error("Failed to save client token info to Keychain: \(error.localizedDescription)")
+            logger.error("Failed to save client token info to Keychain: \(error.logText)")
             throw ClientTokenError.tokenSaveFailed
         }
 

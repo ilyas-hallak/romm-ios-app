@@ -248,7 +248,7 @@ class AppViewModel {
         do {
             appData.updateUser(try await getCurrentUserUseCase.execute())
         } catch {
-            logger.warning("Unable to load current user: \(error.localizedDescription)")
+            logger.warning("Unable to load current user: \(error.logText)")
         }
     }
 
@@ -372,7 +372,7 @@ class AppViewModel {
             handleHeartbeatError(error)
         } catch {
             // Network errors should not trigger anything
-            logger.warning("Version check failed (network error): \(error.localizedDescription)")
+            logger.warning("Version check failed (network error): \(error.logText)")
         }
     }
 
@@ -380,7 +380,7 @@ class AppViewModel {
     /// out automatically — instead an alert is presented so the user can decide.
     /// A version the user already acknowledged is not re-reported.
     private func handleHeartbeatError(_ error: HeartbeatError) {
-        logger.warning("Heartbeat error: \(error.localizedDescription)")
+        logger.warning("Heartbeat error: \(error.logText)")
 
         let affectedVersion: String?
         let alertTitle: String
@@ -396,7 +396,7 @@ class AppViewModel {
             alertTitle = "Unsupported Server Version"
         case .decodingError, .networkError:
             // Transient errors should not disturb the user or log them out.
-            logger.warning("Ignoring transient heartbeat error: \(error.localizedDescription)")
+            logger.warning("Ignoring transient heartbeat error: \(error.logText)")
             return
         }
 

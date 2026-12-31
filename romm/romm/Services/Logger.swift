@@ -225,7 +225,7 @@ struct Logger {
     
     func logNetworkError(method: String, url: String, error: Error) {
         guard config.shouldLog(.error, for: category) else { return }
-        self.error("❌ \(method) \(url) - Error: \(error.localizedDescription)")
+        self.error("❌ \(method) \(url) - Error: \(error.logText)")
     }
     
     func logPerformance(_ operation: String, duration: TimeInterval) {

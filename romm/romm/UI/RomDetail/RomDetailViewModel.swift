@@ -401,7 +401,7 @@ class RomDetailViewModel {
         case .success(let decision):
             return decision
         case .failure(let error):
-            logger.error("Failed to launch emulator: \(error.localizedDescription)")
+            logger.error("Failed to launch emulator: \(error.logText)")
             errorMessage = error.localizedDescription
             isLaunchingEmulator = false
             return nil

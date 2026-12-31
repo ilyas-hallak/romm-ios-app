@@ -5,6 +5,22 @@ import Foundation
 nonisolated enum ResponseSummary {
     private static let maxKeys = 40
 
+    /// Fixed texts of the server that carry no input, so they may be logged as they are.
+    private static let knownMessages: Set<String> = [
+        "Bad Request", "Unauthorized", "Not authenticated", "Forbidden", "Not Found", "Method Not Allowed",
+        "Internal Server Error", "Bad Gateway", "Service Unavailable", "Gateway Timeout",
+        "A library scan is already running",
+        "A scan is already running",
+        "No scan worker is listening, so the scan cannot be queued"
+    ]
+
+    /// Describes the body of an error response, `{"detail": "..."}` for RomM.
+    static func describeError(_ body: String) -> String {
+        let json = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any]
+        let message = json?["detail"] as? String ?? body
+        return knownMessages.contains(message) ? message : describe(Data(body.utf8))
+    }
+
     static func describe(_ data: Data) -> String {
         "\(shape(of: data)), \(data.count) bytes"
     }

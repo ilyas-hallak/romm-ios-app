@@ -223,7 +223,7 @@ class DefaultConfigurationService: ConfigurationService {
             logger.info("Basic Auth connection test successful")
             
         } catch let error as URLError {
-            logger.error("URLError: \(error.localizedDescription)")
+            logger.error("URLError: \(error.logText)")
             logger.debug("Error code: \(error.code.rawValue)")
             if let failingURL = error.failingURL {
                 logger.debug("Failing URL: \(failingURL)")

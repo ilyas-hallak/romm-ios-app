@@ -379,7 +379,7 @@ class SetupRepository: PSetupRepository {
             }
 
         } catch let error as URLError {
-            logger.error("URLError: \(error.localizedDescription)")
+            logger.error("URLError: \(error.logText)")
             await connectionLogger.logNetworkError(error)
             throw SetupRepositoryError.dataNotFound
         } catch let error as SetupRepositoryError {

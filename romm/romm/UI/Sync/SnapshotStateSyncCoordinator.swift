@@ -52,7 +52,7 @@ final class SnapshotStateSyncCoordinator: PStateSyncCoordinator {
             context = try await loadContext(romId: romId, scope: scope)
         } catch {
             guard !localSlots.isEmpty else { return [] }
-            return [.failed("ROM \(romId): could not read the save channel (\(error.localizedDescription))")]
+            return [failed("ROM \(romId): could not read the save channel", error)]
         }
         let slots = localSlots.union(context.bank.entries.keys).sorted()
         return await sync(romId: romId, slots: slots, context: context, mode: mode, scope: scope)
@@ -63,7 +63,7 @@ final class SnapshotStateSyncCoordinator: PStateSyncCoordinator {
         do {
             context = try await loadContext(romId: romId, scope: scope)
         } catch {
-            return failed(romId, slot, "could not read the save channel (\(error.localizedDescription))")
+            return failed(romId, slot, "could not read the save channel", error)
         }
         let outcomes = await sync(romId: romId, slots: [slot], context: context, mode: .pushOnly, scope: scope)
         return outcomes.first ?? .skipped
@@ -122,7 +122,7 @@ final class SnapshotStateSyncCoordinator: PStateSyncCoordinator {
                         snapshotCreatedAt: context.bank.createdAt ?? .distantPast
                     )
                 } catch {
-                    outcomes[slot] = failed(romId, slot, "could not fetch server state (\(error.localizedDescription))")
+                    outcomes[slot] = failed(romId, slot, "could not fetch server state", error)
                     continue
                 }
             }
@@ -178,7 +178,7 @@ final class SnapshotStateSyncCoordinator: PStateSyncCoordinator {
             newSlots[upload.core, default: [:]][SnapshotStateBank.slotKey(upload.slot)] = upload.contentHash
         }
         guard let states = context.bank.manifestStates(uploading: newSlots) else {
-            return all(.failed("ROM \(romId): the server lists a state without a hash, pushing would drop it"))
+            return all(failed("ROM \(romId): the server lists a state without a hash, pushing would drop it"))
         }
 
         let channel = context.target.channel
@@ -211,7 +211,7 @@ final class SnapshotStateSyncCoordinator: PStateSyncCoordinator {
                 return all(.keptAsBranch)
             }
         } catch {
-            return all(.failed("ROM \(romId): snapshot push failed (\(error.localizedDescription))"))
+            return all(failed("ROM \(romId): snapshot push failed", error))
         }
     }
 
@@ -238,7 +238,7 @@ final class SnapshotStateSyncCoordinator: PStateSyncCoordinator {
             markIfFromOtherEmulator(romId: romId, slot: slot, entry: entry)
             return .downloaded
         } catch {
-            return failed(romId, slot, "state download failed (\(error.localizedDescription))")
+            return failed(romId, slot, "state download failed", error)
         }
     }
 
@@ -277,6 +277,21 @@ final class SnapshotStateSyncCoordinator: PStateSyncCoordinator {
     }
 
     private func failed(_ romId: Int, _ slot: Int, _ reason: String) -> SlotOutcome {
-        .failed("ROM \(romId) slot \(slot): \(reason)")
+        failed("ROM \(romId) slot \(slot): \(reason)")
+    }
+
+    private func failed(_ romId: Int, _ slot: Int, _ reason: String, _ error: Error) -> SlotOutcome {
+        failed("ROM \(romId) slot \(slot): \(reason)", error)
+    }
+
+    private func failed(_ message: String) -> SlotOutcome {
+        logger.error("\(message)")
+        return .failed(message)
+    }
+
+    /// The outcome is shown to the user and may repeat the server's answer, the log may not.
+    private func failed(_ message: String, _ error: Error) -> SlotOutcome {
+        logger.error("\(message) (\(error.logText))")
+        return .failed("\(message) (\(error.localizedDescription))")
     }
 }

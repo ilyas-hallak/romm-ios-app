@@ -22,7 +22,7 @@ enum EmulatorAudioSession {
             }
             try session.setActive(true, options: [])
         } catch {
-            Logger.ui.error("Audio session activation failed: \(error.localizedDescription)")
+            Logger.ui.error("Audio session activation failed: \(error.logText)")
         }
     }
 
@@ -30,7 +30,7 @@ enum EmulatorAudioSession {
         do {
             try AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
         } catch {
-            Logger.ui.error("Audio session deactivation failed: \(error.localizedDescription)")
+            Logger.ui.error("Audio session deactivation failed: \(error.logText)")
         }
     }
 }
