@@ -15,7 +15,7 @@ nonisolated enum RemoteLogStatus: Sendable, Equatable {
         switch self {
         case .notConfigured: "Off, no server in this build"
         case .nothingSentYet: "On, nothing sent yet"
-        case .paused(let waiting): "Paused, \(waiting) lines waiting"
+        case .paused(let waiting): "Paused, \(waiting) waiting"
         case .working(let lastSuccess): "On, last sent \(Self.time(lastSuccess))"
         case .failing(nil): "Failing, nothing sent yet"
         case .failing(let lastSuccess?): "Failing, last sent \(Self.time(lastSuccess))"
