@@ -94,6 +94,121 @@ struct TVStreamViewModelTests {
         await until { setup.viewModel.screen == .dialog(.reserving) }
     }
 
+    @Test func tellsWhenTheGameBeforeIsNeverGivenBack() async {
+        let setup = Setup()
+        setup.coordinator.refusals = 1
+        setup.coordinator.holdsEnd = true
+        setup.viewModel.start()
+        let expected = TVStreamViewModel.Screen.dialog(.failed(.streamingServerUnreachable))
+        await setup.clock.pass(.seconds(30), until: { setup.viewModel.screen == expected })
+        #expect(setup.viewModel.focusItems == [.choice(.tryAgain), .choice(.cancel)])
+        setup.coordinator.holdsEnd = false
+        setup.viewModel.activate(.choice(.tryAgain))
+        #expect(setup.viewModel.screen == .dialog(.reserving))
+    }
+
+    @Test func backClosesAStartThatFailed() async {
+        let setup = Setup()
+        setup.viewModel.start()
+        setup.coordinator.state = .failed(.streamingServerUnreachable)
+        await until { setup.viewModel.focusItems.contains(.choice(.tryAgain)) }
+        setup.viewModel.exitPressed()
+        #expect(setup.viewModel.screen == .closed)
+    }
+
+    @Test func aNewDialogStartsAtItsFirstChoice() async {
+        let setup = Setup()
+        setup.viewModel.start()
+        #expect(setup.viewModel.focusItems == [.choice(.cancel)])
+        setup.coordinator.state = .failed(.streamingServerUnreachable)
+        await until { setup.viewModel.focusItems.contains(.choice(.tryAgain)) }
+        #expect(setup.viewModel.focus(after: .choice(.cancel), in: setup.viewModel.focusItems) == .choice(.tryAgain))
+    }
+
+    @Test func theFocusStaysInTheMenuWhenItsRowsChange() async {
+        let setup = Setup()
+        await setup.play()
+        setup.pad.onMenuRequested?()
+        #expect(setup.viewModel.focus(after: .tile(.quit), in: setup.viewModel.focusItems) == .tile(.quit))
+        #expect(setup.viewModel.focus(after: .closeSettings, in: setup.viewModel.focusItems) == .tile(.resume))
+    }
+
+    /// The server can still reserve after the app gave up.
+    @Test func leavingTheAppAfterAFailedStartGivesTheServerBack() async {
+        let setup = Setup()
+        setup.coordinator.holdsEnd = true
+        setup.viewModel.start()
+        setup.coordinator.state = .failed(.streamingServerUnreachable)
+        await until { setup.viewModel.focusItems.contains(.choice(.tryAgain)) }
+        setup.viewModel.setInBackground(true)
+        #expect(setup.background.isRunning)
+        setup.coordinator.holdsEnd = false
+        await until { !setup.background.isRunning }
+        #expect(setup.coordinator.calls.last == .end(saving: true))
+    }
+
+    @Test func aStartThatFailsWhileTheAppIsAwayGivesTheServerBack() async {
+        let setup = Setup()
+        setup.viewModel.start()
+        setup.viewModel.setInBackground(true)
+        setup.coordinator.state = .failed(.streamingServerUnreachable)
+        await until { setup.viewModel.focusItems.contains(.choice(.tryAgain)) }
+        await setup.clock.pass(.seconds(10), until: { !setup.background.isRunning })
+        #expect(setup.coordinator.calls.last == .end(saving: true))
+    }
+
+    /// Another game can use the sound long before the server answers.
+    @Test func cancellingGivesTheSoundBackWithoutWaitingForTheServer() async {
+        let setup = Setup()
+        setup.coordinator.holdsEnd = true
+        setup.viewModel.start()
+        setup.viewModel.exitPressed()
+        await until { setup.audio.returns == 1 }
+        setup.coordinator.holdsEnd = false
+        await until { !setup.background.isRunning }
+        #expect(setup.audio.returns == 1)
+    }
+
+    @Test func quittingCanBeClosedWhenTheServerDoesNotAnswer() async {
+        let setup = Setup()
+        await setup.play()
+        setup.coordinator.holdsEnd = true
+        setup.viewModel.exitPressed()
+        setup.viewModel.activate(.tile(.quit))
+        await setup.clock.pass(.seconds(30), until: { setup.viewModel.screen == .dialog(.closingSlowly) })
+        setup.viewModel.exitPressed()
+        #expect(setup.viewModel.screen == .closed)
+        setup.coordinator.stateAfterEnd = .failed(.notReleased)
+        setup.coordinator.holdsEnd = false
+        await until { !setup.background.isRunning }
+        #expect(setup.viewModel.screen == .closed)
+        #expect(setup.audio.returns == 1)
+    }
+
+    @Test func cancellingAReconnectTellsWhenTheGameCouldNotBeEnded() async {
+        let setup = Setup()
+        await setup.play()
+        setup.coordinator.stateAfterEnd = .failed(.notReleased)
+        setup.player.report(.closed(.noPicture))
+        await until { setup.viewModel.focusItems.contains(.choice(.reconnect)) }
+        setup.viewModel.activate(.choice(.reconnect))
+        setup.viewModel.exitPressed()
+        await until { setup.viewModel.screen == .dialog(.failed(.notReleased)) }
+    }
+
+    /// The server is told meanwhile, also when the player leaves the app then.
+    @Test func cancellingAStartClosesAtOnce() async {
+        let setup = Setup()
+        setup.coordinator.holdsEnd = true
+        setup.viewModel.start()
+        setup.viewModel.exitPressed()
+        #expect(setup.viewModel.screen == .closed)
+        #expect(setup.background.isRunning)
+        setup.coordinator.holdsEnd = false
+        await until { !setup.background.isRunning }
+        #expect(setup.coordinator.calls.last == .end(saving: true))
+    }
+
     /// Nobody can ask the server how long it still saves.
     @Test func keepsWaitingWhileThePreviousGameIsSaved() async {
         let setup = Setup()
@@ -395,7 +510,7 @@ struct TVStreamViewModelTests {
         setup.viewModel.goBack()
         #expect(setup.viewModel.screen == .dialog(.reserving))
         setup.viewModel.exitPressed()
-        #expect(setup.viewModel.screen == .dialog(.closing))
+        #expect(setup.viewModel.screen == .closed)
     }
 
     @Test func theAnalogButtonWaitsForANewFrameRate() async {

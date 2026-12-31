@@ -15,4 +15,6 @@ protocol PStreamingSessionRepository {
     func heartbeat(_ session: StreamingSession) async throws -> Bool
     /// Ends the session. The server answers at once and saves on its own afterwards.
     func release(_ session: StreamingSession, saving: Bool) async throws
+    /// Whether RomM itself answers, whatever the container does.
+    func isServerReachable() async -> Bool
 }

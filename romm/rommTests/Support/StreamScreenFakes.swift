@@ -18,6 +18,8 @@ final class FakeStreamingSessionCoordinator: PStreamingSessionCoordinator {
     @ObservationIgnored private(set) var calls: [Call] = []
     /// How many of the next calls that start something are turned down.
     @ObservationIgnored var refusals = 0
+    /// `end` does not return for as long as this is set.
+    @ObservationIgnored var holdsEnd = false
     @ObservationIgnored var stateAfterEnd = StreamingSessionState.ended(byServer: false, reason: nil)
 
     func start(romId: Int, memoryCard: MemoryCardDecision?) -> Bool {
@@ -35,8 +37,11 @@ final class FakeStreamingSessionCoordinator: PStreamingSessionCoordinator {
     func end(saving: Bool) async {
         calls.append(.end(saving: saving))
         await Task.yield()
+        while holdsEnd { try? await Task.sleep(for: .milliseconds(1)) }
         state = stateAfterEnd
     }
+
+    func reasonForSilence() async -> StreamingError { .streamingServerUnreachable }
 
     func leaveRunning() {
         calls.append(.leaveRunning)

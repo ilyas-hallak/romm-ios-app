@@ -196,19 +196,24 @@ class RommAPIClient: PRommAPIClient {
     let urlSession: URLSession
     let logger = Logger.network
     private let sessionDelegate = PrivateNetworkURLSessionDelegate()
+    private let requestTimeout: TimeInterval
 
-    /// - Parameter waitsForConnectivity: False makes a request fail at once
-    ///   while offline, where it would otherwise wait up to an hour.
+    /// - Parameters:
+    ///   - waitsForConnectivity: False makes a request fail at once while
+    ///     offline, where it would otherwise wait up to an hour.
+    ///   - requestTimeout: How long the server may stay silent, in seconds.
     init(tokenProvider: PTokenProvider = TokenProvider(),
          urlSession: URLSession? = nil,
-         waitsForConnectivity: Bool = true) {
+         waitsForConnectivity: Bool = true,
+         requestTimeout: TimeInterval = 30) {
         self.tokenProvider = tokenProvider
+        self.requestTimeout = requestTimeout
 
         if let urlSession = urlSession {
             self.urlSession = urlSession
         } else {
             let configuration = URLSessionConfiguration.authenticated
-            configuration.timeoutIntervalForRequest = 30.0
+            configuration.timeoutIntervalForRequest = requestTimeout
             configuration.timeoutIntervalForResource = 60 * 60
             configuration.waitsForConnectivity = waitsForConnectivity
             configuration.allowsCellularAccess = true
@@ -249,7 +254,7 @@ class RommAPIClient: PRommAPIClient {
         request.setValue(authHeader, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.timeoutInterval = 30.0
+        request.timeoutInterval = requestTimeout
 
         if let body {
             request.httpBody = body

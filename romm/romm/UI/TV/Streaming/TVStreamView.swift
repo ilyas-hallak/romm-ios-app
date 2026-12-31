@@ -39,7 +39,7 @@ struct TVStreamView: View {
                 // The items are not on screen yet.
                 Task {
                     try? await Task.sleep(for: .milliseconds(50))
-                    if focus.map(items.contains) != true { focus = items.first }
+                    focus = viewModel.focus(after: focus, in: items)
                 }
             }
             .onChange(of: scenePhase) { _, phase in

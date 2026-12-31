@@ -35,6 +35,8 @@ final class TVStreamViewModel {
     /// Somebody who still taps the buttons of the game must not quit it when
     /// the connection drops.
     private static let accidentalPressTime = Duration.seconds(2)
+    /// Giving a game back takes seconds, unless the streaming server is gone.
+    private static let returnLimit = Duration.seconds(30)
     /// Background time kept back for telling the server.
     private static let releaseReserve = 10.0
 
@@ -101,6 +103,7 @@ final class TVStreamViewModel {
     @ObservationIgnored private var savingRounds = 0
     @ObservationIgnored private var busyChoiceTask: Task<Void, Never>?
     @ObservationIgnored private var beginTask: Task<Void, Never>?
+    @ObservationIgnored private var returnLimitTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var statisticsTask: Task<Void, Never>?
     @ObservationIgnored private var graceTask: Task<Void, Never>?
@@ -174,12 +177,28 @@ final class TVStreamViewModel {
         // The game before is still being given back.
         followsSession = false
         screen = .dialog(.savingPreviousGame)
+        returnLimitTask = Task {
+            try? await sleep(Self.returnLimit)
+            guard !Task.isCancelled else { return }
+            let reason = await coordinator.reasonForSilence()
+            guard !Task.isCancelled else { return }
+            stopWaiting()
+            screen = .dialog(.failed(reason))
+        }
         beginTask = Task {
             await coordinator.end(saving: true)
             guard !Task.isCancelled else { return }
+            returnLimitTask?.cancel()
             beginTask = nil
             if step(coordinator) { followsSession = true } else { screen = .dialog(.failed(.unreachable)) }
         }
+    }
+
+    /// For the game before to be given back.
+    private func stopWaiting() {
+        beginTask?.cancel()
+        beginTask = nil
+        returnLimitTask?.cancel()
     }
 
     private func isOpenedGame(_ running: RunningStream) -> Bool {
@@ -248,8 +267,7 @@ final class TVStreamViewModel {
     /// Closes without ending the game, which can go on on another device.
     private func leaveRunning() {
         followsSession = false
-        beginTask?.cancel()
-        beginTask = nil
+        stopWaiting()
         coordinator.leaveRunning()
         close()
         Task { [audioSession] in await audioSession.giveBack() }
@@ -263,14 +281,20 @@ final class TVStreamViewModel {
         isLeaving = true
         followsSession = false
         savingRounds = 0
-        beginTask?.cancel()
-        beginTask = nil
+        stopWaiting()
         stopStream()
         screen = .dialog(.closing)
+        returnLimitTask = Task {
+            try? await sleep(Self.returnLimit)
+            if !Task.isCancelled { screen = .dialog(.closingSlowly) }
+        }
         leaveTask = Task {
             await coordinator.end(saving: true)
-            await audioSession.giveBack()
+            returnLimitTask?.cancel()
+            // Once closed, the sound is given back already.
+            if screen != .closed { await audioSession.giveBack() }
             isLeaving = false
+            guard screen != .closed else { return }
             switch coordinator.state {
             case .failed(.notReleased): screen = .dialog(.failed(.notReleased))
             case .failed(.alreadyPlaying(let running)): screen = .dialog(.stillRunning(running))
@@ -291,12 +315,23 @@ final class TVStreamViewModel {
     func dismissed() {
         guard screen != .closed else { return }
         if mayRunElsewhere, followsSession { return leaveRunning() }
+        closeNow()
+    }
+
+    /// Closes at once, the server is told meanwhile. One that does not answer
+    /// must not hold up a player who has nothing to lose.
+    private func closeNow() {
         followsSession = false
-        beginTask?.cancel()
+        savingRounds = 0
+        graceTask?.cancel()
+        stopWaiting()
         close()
-        Task { [coordinator, audioSession] in
+        backgroundTime.begin()
+        // Not after the server answered, another game can use the sound by then.
+        Task { [audioSession] in await audioSession.giveBack() }
+        Task { [coordinator, backgroundTime] in
             await coordinator.end(saving: true)
-            await audioSession.giveBack()
+            backgroundTime.end()
         }
     }
 
@@ -399,9 +434,15 @@ final class TVStreamViewModel {
             screen = .dialog(hasConnected ? .reconnecting : .connecting)
         }
         // Ending it would take the game from the device it was opened on.
-        guard !isPlayedElsewhere, isLeaving || followsSession || beginTask != nil else { return }
+        guard !isPlayedElsewhere else { return }
         backgroundTime.begin()
         graceTask = Task {
+            guard isLeaving || followsSession || beginTask != nil else {
+                // A failed start can still reserve the server.
+                await coordinator.end(saving: true)
+                if !Task.isCancelled { backgroundTime.end() }
+                return
+            }
             if !isLeaving {
                 let grace = min(Self.backgroundGrace, max(0, backgroundTime.remaining - Self.releaseReserve))
                 try? await sleep(.seconds(grace))
@@ -411,6 +452,9 @@ final class TVStreamViewModel {
                     leaveRunning()
                 } else if followsSession || beginTask != nil {
                     leave(showing: offeringAgain(.leftApp))
+                } else {
+                    // The start failed meanwhile and can still reserve the server.
+                    await coordinator.end(saving: true)
                 }
             }
             await leaveTask?.value
@@ -464,7 +508,8 @@ final class TVStreamViewModel {
         switch screen {
         case .playing: if menu == .settings { menu = .main } else if menu == .main { resume() }
         case .dialog(let dialog):
-            if let choice = [.close, .leaveRunning].first(where: dialog.choices.contains) { choose(choice) }
+            let ways: [TVStreamDialog.Choice] = [.close, .leaveRunning] + (dialog.isBusy ? [] : [.cancel])
+            if let choice = ways.first(where: dialog.choices.contains) { choose(choice) }
         case .closed: break
         }
     }
@@ -484,6 +529,14 @@ final class TVStreamViewModel {
         case (.playing, .settings): settings.map(TVStreamFocus.setting) + [.closeSettings]
         case (.playing, nil), (.closed, _): []
         }
+    }
+
+    /// Where the focus goes once `items` are on screen. A new dialog starts at its
+    /// first choice, even when the one before had the focused choice as well.
+    func focus(after current: TVStreamFocus?, in items: [TVStreamFocus]) -> TVStreamFocus? {
+        if case .dialog = screen { return items.first }
+        guard let current, items.contains(current) else { return items.first }
+        return current
     }
 
     var title: String { continued.map { $0.romName ?? "Unknown Game" } ?? game.name }
@@ -571,11 +624,11 @@ final class TVStreamViewModel {
             reconnect(showing: .connecting)
         case .leaveRunning: leaveRunning()
         case .cancel where mayRunElsewhere && followsSession: leaveRunning()
-        case .cancel, .saveAndQuit, .releaseAgain: leave()
-        case .close:
-            close()
-            // A start without a clear answer may have reserved the server.
-            Task { [coordinator] in await coordinator.end(saving: true) }
+        case .saveAndQuit, .releaseAgain: leave()
+        // The game was on already, so the player wants to know whether it is saved.
+        case .cancel where hasConnected && followsSession: leave()
+        // Also after a failed start, which may have reserved the server.
+        case .cancel, .close: closeNow()
         }
     }
 }

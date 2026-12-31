@@ -38,4 +38,7 @@ protocol PStreamingSessionCoordinator: AnyObject {
     /// Lets go of a running game without ending it, because it goes on on
     /// another device or was never opened here.
     func leaveRunning()
+    /// What to tell a player who waited too long: RomM is gone or only the
+    /// container that streams.
+    func reasonForSilence() async -> StreamingError
 }

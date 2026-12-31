@@ -2,13 +2,22 @@ import Foundation
 
 final class StreamingSessionRepository: PStreamingSessionRepository {
     private static let minimumServerVersion = "5.5.0"
+    /// The server waits up to 120 seconds for the container before it answers a
+    /// claim. Giving up earlier would leave a session nobody knows about.
+    private static let claimTimeout: TimeInterval = 150
 
     private let apiClient: PRommAPIClient
+    private let claimClient: PRommAPIClient
     private let heartbeatRepository: PHeartbeatRepository
     private let serverURL: () -> String?
 
-    init(apiClient: PRommAPIClient, heartbeatRepository: PHeartbeatRepository, serverURL: @escaping () -> String?) {
+    /// - Parameter claimClient: Sends the claims, which take longer than the rest.
+    init(
+        apiClient: PRommAPIClient, claimClient: PRommAPIClient? = nil,
+        heartbeatRepository: PHeartbeatRepository, serverURL: @escaping () -> String?
+    ) {
         self.apiClient = apiClient
+        self.claimClient = claimClient ?? apiClient
         self.heartbeatRepository = heartbeatRepository
         self.serverURL = serverURL
     }
@@ -18,6 +27,9 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
     convenience init(tokenProvider: PTokenProvider, heartbeatRepository: PHeartbeatRepository) {
         self.init(
             apiClient: RommAPIClient(tokenProvider: tokenProvider, waitsForConnectivity: false),
+            claimClient: RommAPIClient(
+                tokenProvider: tokenProvider, waitsForConnectivity: false, requestTimeout: Self.claimTimeout
+            ),
             heartbeatRepository: heartbeatRepository,
             serverURL: { tokenProvider.getServerURL() }
         )
@@ -45,7 +57,7 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
 
     func claim(romId: Int, memoryCard: MemoryCardDecision?) async throws -> StreamingSession {
         do {
-            let claim = try await apiClient.post(
+            let claim = try await claimClient.post(
                 "api/streaming/sessions",
                 body: StreamingClaimRequest(rom_id: romId, card_import: memoryCard.map(Self.answer)),
                 responseType: StreamingClaimSchema.self
@@ -90,6 +102,8 @@ final class StreamingSessionRepository: PStreamingSessionRepository {
             // Nothing left to release.
         }
     }
+
+    func isServerReachable() async -> Bool { await apiClient.isServerReachable() }
 
     private func isServerNewEnough() async throws -> Bool {
         let version: String

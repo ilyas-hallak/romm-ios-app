@@ -19,6 +19,15 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
     private static let busyPollsAfterRelease = 2
     private static let claimRetries: [Duration] = [.seconds(2), .seconds(5)]
     private static let releaseRetries: [Duration] = [.seconds(1), .seconds(3)]
+    /// How long the player waits without a sign of the container. Reserving took
+    /// 2.2 seconds at most when measured, but the server itself may wait 20 for
+    /// the saves of the game before.
+    private static let signLimit = Duration.seconds(30)
+    /// The server asks the container before it tells the status of a launch, and
+    /// gives up after 5 seconds. A quicker answer means the container is there.
+    private static let silentAnswer = Duration.seconds(4)
+    /// The server itself is gone. Long enough for it to restart.
+    private static let offlineLimit = Duration.seconds(60)
 
     private struct Unreleased {
         let session: StreamingSession
@@ -31,6 +40,8 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
 
     @ObservationIgnored private let repository: PStreamingSessionRepository
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private let waitForLimit: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private let now: @Sendable () -> SuspendingClock.Instant
     @ObservationIgnored private var session: StreamingSession?
     /// Could not be given back yet, the next `end` or start tries again.
     @ObservationIgnored private var unreleased: [Unreleased] = []
@@ -49,10 +60,14 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
 
     init(
         repository: PStreamingSessionRepository,
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        waitForLimit: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0, clock: .suspending) },
+        now: @escaping @Sendable () -> SuspendingClock.Instant = { SuspendingClock().now }
     ) {
         self.repository = repository
         self.sleep = sleep
+        self.waitForLimit = waitForLimit
+        self.now = now
     }
 
     @discardableResult
@@ -118,6 +133,7 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
         let task = Task {
             // A claim on its way is waited for, the server may have reserved already.
             await work?.value
+            _ = await pendingRelease?.value
             let running = await findLostSession()
             await releaseLeftovers(saving: saving)
             var isReleased = unreleased.isEmpty && openClaim == nil
@@ -140,7 +156,7 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
         guard let openClaim else { return nil }
         do {
             // Without the old answer about the memory card, it may be another one by now.
-            session = try await claim(romId: openClaim.romId, memoryCard: nil)
+            session = try await claimInTime(romId: openClaim.romId, memoryCard: nil)
             ownsSession = true
         } catch StreamingError.alreadyPlaying(let running) {
             self.openClaim = nil
@@ -167,10 +183,12 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
         guard canBegin else { return false }
         state = first
         work = Task {
-            _ = await pendingRelease?.value
-            pendingRelease = nil
-            for index in unreleased.indices { unreleased[index].isCurrent = false }
             do {
+                if let pendingRelease {
+                    guard await inTime({ await pendingRelease.value }) != nil else { throw await reasonForSilence() }
+                    self.pendingRelease = nil
+                }
+                for index in unreleased.indices { unreleased[index].isCurrent = false }
                 try Task.checkCancellation()
                 try await steps(self)
             } catch {
@@ -199,13 +217,15 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
             }
             if let lost = takeSession() { _ = await release(lost, saving: true, isCurrent: false).value }
             // Going on would forget a game that may hold a container.
-            guard openClaim == nil else { throw StreamingError.unreachable }
+            guard openClaim == nil else { throw await reasonForSilence() }
         }
         try Task.checkCancellation()
         let session = try await claimWhenFree(romId: romId, memoryCard: memoryCard)
         self.session = session
         ownsSession = true
         released = []
+        try Task.checkCancellation()
+        state = .launching(isUnpacking: false)
         try await play(session, isNew: true)
     }
 
@@ -224,7 +244,7 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
         for _ in 0..<Self.maximumSavingPolls {
             try Task.checkCancellation()
             do {
-                return try await claim(romId: romId, memoryCard: memoryCard)
+                return try await claimInTime(romId: romId, memoryCard: memoryCard)
             } catch StreamingError.savingPreviousGame {
             } catch StreamingError.alreadyPlaying(let running) where released.contains(running.session.claimedAt) {
             } catch StreamingError.busy where busyPolls > 0 {
@@ -237,6 +257,42 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
             try await sleep(Self.savingPollInterval)
         }
         throw StreamingError.savingPreviousGame
+    }
+
+    /// The server answers a claim once it reached the container, which takes
+    /// minutes when that one is gone. The claim goes on then, and what it still
+    /// reserves is given back. The next start waits for that.
+    private func claimInTime(romId: Int, memoryCard: MemoryCardDecision?) async throws -> StreamingSession {
+        let claim = Task { try await self.claim(romId: romId, memoryCard: memoryCard) }
+        let result = await withTaskCancellationHandler {
+            await inTime { await claim.result }
+        } onCancel: {
+            claim.cancel()
+        }
+        if let result { return try result.get() }
+        // Only ends the retries, not a request on its way.
+        claim.cancel()
+        pendingRelease = Task {
+            guard let session = try? await claim.value else { return false }
+            return await release(session, saving: true, isCurrent: false).value
+        }
+        throw await reasonForSilence()
+    }
+
+    func reasonForSilence() async -> StreamingError {
+        await repository.isServerReachable() ? .streamingServerUnreachable : .unreachable
+    }
+
+    /// Nil when it takes longer than the player should wait. It goes on then.
+    private func inTime<Answer: Sendable>(_ answer: @escaping @MainActor () async -> Answer) async -> Answer? {
+        let (answers, continuation) = AsyncStream.makeStream(of: Answer?.self)
+        Task { continuation.yield(await answer()) }
+        let limit = Task { [waitForLimit] in
+            if (try? await waitForLimit(Self.signLimit)) != nil { continuation.yield(nil) }
+        }
+        defer { limit.cancel() }
+        // A task of its own, because a cancelled one would not wait.
+        return await Task { await answers.first { _ in true } ?? nil }.value
     }
 
     /// Without a clear answer the server may have reserved the container, asking
@@ -267,16 +323,27 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
     private func waitUntilReady(_ session: StreamingSession, isNew: Bool) async throws -> StreamRoom? {
         var missedPolls = 0
         var polls = 0
+        var silentSince: SuspendingClock.Instant?
+        var offlineSince: SuspendingClock.Instant?
         while polls < Self.maximumLaunchPolls {
+            let asked = now()
             do {
                 let status = try await repository.status(of: session)
                 try Task.checkCancellation()
                 missedPolls = 0
+                offlineSince = nil
                 switch status {
                 case .ready(let room): return room
                 case .launching(let isUnpacking):
                     state = .launching(isUnpacking: isUnpacking)
                     if !isUnpacking { polls += 1 }
+                    if isUnpacking || now() - asked < Self.silentAnswer {
+                        silentSince = nil
+                    } else {
+                        let start = silentSince ?? asked
+                        guard now() - start < Self.signLimit else { throw StreamingError.streamingServerUnreachable }
+                        silentSince = start
+                    }
                 case .ended(let reason?):
                     endedByServer(reason: reason)
                     return nil
@@ -289,7 +356,13 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
                     throw StreamingError.launchFailed
                 }
             } catch let error where Self.isPassing(error) {
-                guard missedPolls < Self.missedPollPauses.count else { throw StreamingError.unreachable }
+                // Says nothing about the container.
+                silentSince = nil
+                let start = offlineSince ?? asked
+                offlineSince = start
+                guard missedPolls < Self.missedPollPauses.count, now() - start < Self.offlineLimit else {
+                    throw StreamingError.unreachable
+                }
                 try await sleep(Self.missedPollPauses[missedPolls])
                 missedPolls += 1
                 continue
@@ -339,7 +412,12 @@ final class StreamingSessionCoordinator: PStreamingSessionCoordinator {
         if case .alreadyPlaying = error { openClaim = nil }
         guard let session = takeSession(), ownsSession else { return }
         // The player did not choose to leave, so the game is saved.
-        pendingRelease = release(session, saving: true, isCurrent: true)
+        let release = release(session, saving: true, isCurrent: true)
+        // A late claim may still be on its way.
+        pendingRelease = Task { [pendingRelease] in
+            _ = await pendingRelease?.value
+            return await release.value
+        }
     }
 
     private func takeSession() -> StreamingSession? {
