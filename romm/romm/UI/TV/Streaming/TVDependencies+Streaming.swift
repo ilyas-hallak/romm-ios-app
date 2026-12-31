@@ -15,7 +15,7 @@ extension TVDependencies {
             display: SystemDisplayCriteriaMatcher(),
             audioSession: SystemStreamAudioSession(),
             backgroundTime: SystemBackgroundTime(),
-            log: streamingPreferences.keepsLogs ? StreamFileLog() : nil
+            log: makeStreamLog()
         ) { room, quality, frameRate, onEvent in
             guard let endpoint = SelkiesEndpoint(room: room) else { return nil }
             let settings = SelkiesStreamSettings(
@@ -27,5 +27,14 @@ extension TVDependencies {
             )
         }
         return TVStreamView(viewModel: viewModel, display: display, onQuit: onQuit)
+    }
+
+    private func makeStreamLog() -> PStreamLog? {
+        let file = streamingPreferences.keepsLogs ? StreamFileLog() : nil
+        #if REMOTE_LOGS
+        return StreamRemoteLog(file: file)
+        #else
+        return file
+        #endif
     }
 }
