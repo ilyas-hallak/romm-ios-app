@@ -1,0 +1,16 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Waits for the native engine to run. With save states around the app asks
+# first, START is `New Game` or `Continue`.
+- evalScript: "${output.start = typeof START == 'undefined' ? 'New Game' : START}"
+- extendedWaitUntil:
+    visible: "Menu|New Game"
+    timeout: 40000
+- runFlow:
+    when:
+      visible: "New Game"
+    commands:
+      - tapOn: ${output.start}
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 60000

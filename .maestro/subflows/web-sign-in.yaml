@@ -1,0 +1,8 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# The web player has a session of its own and asks once after a fresh install.
+- tapOn: "Username|Benutzername"
+- inputText: ${ROMM_USER}
+- tapOn: "Password|Passwort"
+- inputText: ${MAESTRO_ROMM_PASSWORD}
+- pressKey: Enter

@@ -1,0 +1,7 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Runs a sync on the Save Sync screen and waits for its summary.
+- tapOn: "Sync Now"
+- extendedWaitUntil:
+    visible: "[0-9]+ uploaded.*|Nothing to sync.*"
+    timeout: 60000

@@ -1,0 +1,28 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Signs in on the setup screen. Needs ROMM_URL, ROMM_USER and
+# MAESTRO_ROMM_PASSWORD, which Maestro reads from the environment.
+- tapOn: "https://romm.example.com"
+- inputText: ${ROMM_URL}
+- tapOn: "ROM Management System"
+# RomM 4 has no sign-in with the browser and shows the fields right away.
+- extendedWaitUntil:
+    visible: "Other sign-in options|v4[.].*"
+    timeout: 15000
+- runFlow:
+    when:
+      visible: "Other sign-in options"
+    commands:
+      - tapOn: "Other sign-in options"
+- tapOn: ${ROMM_URL}
+- pressKey: Enter
+- inputText: ${ROMM_USER}
+- pressKey: Enter
+- inputText: ${MAESTRO_ROMM_PASSWORD}
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Später|Not Now|Home|Same Server as Before.*|Which Account Is This.*|Are These Your Saves.*"
+    timeout: 20000
+- tapOn:
+    text: "Später|Not Now"
+    optional: true

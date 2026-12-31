@@ -1,0 +1,8 @@
+appId: de.ilyashallak.rommanagerplus
+---
+- tapOn: "More"
+- tapOn: "Exit"
+- tapOn: "Quit"
+- extendedWaitUntil:
+    visible: "Details"
+    timeout: 15000

@@ -1,0 +1,9 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Saves the running game to slot 0.
+- tapOn: "Menu"
+- tapOn: "Save"
+- extendedWaitUntil:
+    visible: "Slot 0 saved"
+    timeout: 10000
+- tapOn: "Done"

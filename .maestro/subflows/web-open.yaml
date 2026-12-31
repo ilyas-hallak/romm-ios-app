@@ -1,0 +1,8 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Opens the web player's page for GAME, a downloaded game.
+# Start the app with ENGINE `web` first.
+- runFlow: downloads.yaml
+- tapOn:
+    text: "Play"
+    below: "E2E ${GAME}"

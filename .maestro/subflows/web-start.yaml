@@ -1,0 +1,24 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# From the player's page on: signs in there if needed, starts, presses A twice.
+- extendedWaitUntil:
+    visible: "Play|Spielen|Password|Passwort"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Password|Passwort"
+    file: web-sign-in.yaml
+- extendedWaitUntil:
+    visible: "Play|Spielen"
+    timeout: 30000
+- tapOn: "Play|Spielen"
+- extendedWaitUntil:
+    visible: "Rewind"
+    timeout: 60000
+# The controls show up a little before the game reads them.
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "A"
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn: "A"

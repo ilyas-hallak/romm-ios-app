@@ -1,0 +1,15 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Opens the conflict listed on the Save Sync screen. KEEP is the version to keep.
+- tapOn: "This Device.*"
+- tapOn: "Resolve…"
+- extendedWaitUntil:
+    visible: ${KEEP}
+    timeout: 20000
+# The sheet still slides in, and the buttons are next to each other.
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: ${KEEP}
+- extendedWaitUntil:
+    notVisible: ${KEEP}
+    timeout: 30000
