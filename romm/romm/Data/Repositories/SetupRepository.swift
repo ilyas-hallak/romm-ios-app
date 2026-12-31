@@ -116,7 +116,7 @@ class SetupRepository: PSetupRepository {
         defer { NotificationCenter.default.post(name: .credentialsDidChange, object: nil) }
         logger.info("Saving setup configuration...")
         logger.debug("Server URL: \(config.serverURL)")
-        logger.debug("Username: \(config.username)")
+        logger.debug("Has username: \(!config.username.isEmpty)")
         logger.debug("Setup Date: \(config.setupDate)")
         logger.debug("Version: \(config.version)")
         logger.debug("Has Password: \(config.password != nil)")
@@ -135,18 +135,29 @@ class SetupRepository: PSetupRepository {
             return nil
         }
 
+        logLoadedOnce(config)
+        return config
+    }
+    
+    /// The configuration is read for every request, one entry per launch is enough.
+    private static var hasLoggedLoad = false
+
+    private func logLoadedOnce(_ config: SetupConfiguration) {
+        guard !Self.hasLoggedLoad else { return }
+        Self.hasLoggedLoad = true
+
         logger.info("Setup configuration loaded")
+        logger.debug("Auth method: \(getAuthMethod().displayName)")
         logger.debug("Server URL: \(config.serverURL)")
-        logger.debug("Username: \(config.username)")
+        logger.debug("Has username: \(!config.username.isEmpty)")
         logger.debug("Has Password: \(config.password != nil)")
         logger.debug("Has Access Token: \(config.token != nil)")
         logger.debug("Has Refresh Token: \(config.refreshToken != nil)")
         logger.debug("Allow Incompatible Version Login: \(config.allowIncompatibleVersionLogin)")
         logger.debug("Setup Date: \(config.setupDate)")
         logger.debug("Version: \(config.version)")
-        return config
     }
-    
+
     func isSetupComplete() -> Bool {
         let config = getSetupConfiguration()
         let isComplete = config != nil
@@ -215,7 +226,7 @@ class SetupRepository: PSetupRepository {
 
         logger.info("Starting configuration validation and save...")
         logger.debug("Server URL: \(serverURL)")
-        logger.debug("Username: \(username)")
+        logger.debug("Has username: \(!username.isEmpty)")
         logger.debug("Allow Incompatible Version Login: \(allowIncompatibleVersionLogin)")
 
         // Clean URL
@@ -342,7 +353,6 @@ class SetupRepository: PSetupRepository {
                 }
 
                 logger.info("Token received successfully")
-                logger.debug("Token length: \(accessToken.count)")
                 await connectionLogger.logAuthSuccess()
                 return accessToken
 
@@ -369,7 +379,7 @@ class SetupRepository: PSetupRepository {
             }
 
         } catch let error as URLError {
-            logger.error("URLError: \(error.localizedDescription)")
+            logger.error("URLError: \(error.logText)")
             await connectionLogger.logNetworkError(error)
             throw SetupRepositoryError.dataNotFound
         } catch let error as SetupRepositoryError {
@@ -429,15 +439,11 @@ class SetupRepository: PSetupRepository {
     private var authMethodKey: String { "\(userDefaultsPrefix)auth_method" }
 
     func getAuthMethod() -> AuthMethod {
-        logger.debug("📖 Reading auth method...")
-        
         guard let methodString = UserDefaults.standard.string(forKey: authMethodKey),
               let method = AuthMethod(rawValue: methodString) else {
-            logger.debug("No auth method found, defaulting to classic")
             return .classic
         }
-        
-        logger.info("✅ Auth method: \(method.displayName)")
+
         return method
     }
     

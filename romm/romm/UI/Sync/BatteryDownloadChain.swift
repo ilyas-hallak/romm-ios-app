@@ -69,7 +69,7 @@ final class BatteryDownloadChain {
         do {
             _ = try await confirmSaveDownloadUseCase.execute(id: saveId, deviceId: deviceId)
         } catch {
-            logger.warning("Download confirmation failed (save \(saveId)): \(error.localizedDescription)")
+            logger.warning("Download confirmation failed (save \(saveId)): \(error.logText)")
         }
     }
 }

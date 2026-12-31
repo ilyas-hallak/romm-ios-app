@@ -49,6 +49,20 @@ nonisolated struct LogEntry: Identifiable, Codable {
     }
 }
 
+#if REMOTE_LOGS
+nonisolated extension RemoteLogRecord {
+    init(_ entry: LogEntry) {
+        self.init(
+            time: entry.timestamp,
+            level: LogStore.levelName(for: entry.level).lowercased(),
+            category: entry.category.rawValue,
+            message: entry.message,
+            source: "\(entry.fileName):\(entry.line)"
+        )
+    }
+}
+#endif
+
 // MARK: - Log Store
 
 actor LogStore {
@@ -61,7 +75,7 @@ actor LogStore {
         self.maxEntries = maxEntries
     }
 
-    func addEntry(_ entry: LogEntry) {
+    func addEntry(_ entry: LogEntry) async {
         // Redact sensitive data before it ever reaches the in-memory store or export.
         let redactedEntry = LogEntry(
             id: entry.id,
@@ -79,6 +93,10 @@ actor LogStore {
         if entries.count > maxEntries {
             entries.removeFirst(entries.count - maxEntries)
         }
+
+        #if REMOTE_LOGS
+        await RemoteLogShipper.shared?.enqueue(RemoteLogRecord(redactedEntry))
+        #endif
     }
 
     // MARK: - Redaction
@@ -88,35 +106,48 @@ actor LogStore {
     /// Internal rather than private so the redaction rules can be tested directly;
     /// a leak here is silent and only shows up in an exported log.
     static func redact(_ message: String) -> String {
-        var result = message
-
-        let patterns: [(pattern: String, template: String)] = [
-            // Bearer tokens: "Bearer <token>" -> "Bearer <redacted>"
-            ("(?i)(Bearer)\\s+[A-Za-z0-9._-]+", "$1 <redacted>"),
-            // Credentials in query strings: "?sspassword=hunter2&..." -> "?sspassword=<redacted>&..."
-            // Has to run before the host is masked, and cannot be left to the
-            // length rule below: passwords and API keys are routinely shorter
-            // than its 20-character threshold.
-            ("(?i)([?&][^=&\\s]*(?:pass(?:word)?|secret|token|api_?key|auth|credential|sig)[^=&\\s]*=)[^&\\s]+",
-             "$1<redacted>"),
-            // URLs: keep scheme and path, mask the host
-            ("(?i)(https?://)[^/\\s]+", "$1<redacted-host>"),
-            // Long token-like strings (>= 20 chars) -> "<redacted>"
-            ("[A-Za-z0-9._-]{20,}", "<redacted>")
-        ]
-
-        for (pattern, template) in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
-            let range = NSRange(result.startIndex..<result.endIndex, in: result)
-            result = regex.stringByReplacingMatches(
-                in: result,
-                options: [],
-                range: range,
-                withTemplate: template
+        redactionRules.reduce(message) { text, rule in
+            rule.regex.stringByReplacingMatches(
+                in: text,
+                range: NSRange(text.startIndex..., in: text),
+                withTemplate: rule.template
             )
         }
+    }
 
-        return result
+    /// Applied in this order. Compiled once, every log line passes through here.
+    private static let redactionRules: [(regex: NSRegularExpression, template: String)] = [
+        // Auth headers: "Bearer <token>" -> "Bearer <redacted>"
+        ("(Bearer|Basic)\\s+(?!auth)[A-Za-z0-9._~+/=-]+", "$1 <redacted>"),
+        // Credentials in query strings: "?sspassword=hunter2&..." -> "?sspassword=<redacted>&..."
+        // Has to run before the host is masked, and cannot be left to the
+        // length rule below: passwords and API keys are routinely shorter
+        // than its 20-character threshold.
+        ("([?&][^=&\\s]*(?:pass(?:word)?|secret|token|api_?key|auth|credential|sig)[^=&\\s]*=)[^&\\s]+",
+         "$1<redacted>"),
+        // Labelled credentials: "password: hunter2", "\"access_token\":\"abc\"".
+        // Flags such as "Password: true" stay readable.
+        ("((?:password|passwd|secret|token|api_?key|authorization|cookie)\"?\\s*[:=]\\s*[\"']?)(?!true\\b|false\\b|nil\\b|<)[^\\s\"',&}]+",
+         "$1<redacted>"),
+        // User names: "Username: ilyas", "user retrieved: ilyas"
+        ("(\\buser(?:_?name)?\\b\"?[^:=\\n]{0,40}[:=]\\s*[\"']?)(?!true\\b|false\\b|nil\\b|<)[^\\s\"',&}]+",
+         "$1<redacted>"),
+        ("(/(?:home|Users)/)[^/\\s]+", "$1<redacted>"),
+        ("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "<redacted>"),
+        // URLs: keep scheme and path, mask the host
+        ("([a-z][a-z0-9+.-]*://)[^/\\s]+", "$1<redacted-host>"),
+        // Servers without a scheme: "Server: romm.example:8080"
+        ("(\\b(?:url|server|host)\\s*[:=]\\s*[\"']?)(?!true\\b|false\\b|nil\\b|none\\b|<|[a-z]+://)[^\\s\"',/]+",
+         "$1<redacted-host>"),
+        ("\\b[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:local|lan|home|internal|fritz\\.box)\\b(?::\\d+)?", "<redacted-host>"),
+        ("\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b(?::\\d+)?", "<redacted-host>"),
+        ("(?<![\\w:])(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{1,4}(?![\\w:])", "<redacted-host>"),
+        // Long token-like strings (>= 20 chars) -> "<redacted>"
+        ("[A-Za-z0-9._-]{20,}", "<redacted>")
+    ].map { pattern, template in
+        // The patterns are fixed, a typo has to fail loudly rather than let
+        // secrets through.
+        (try! NSRegularExpression(pattern: pattern, options: .caseInsensitive), template)
     }
 
     func getEntries() -> [LogEntry] {
@@ -332,7 +363,7 @@ actor LogStore {
         }
     }
 
-    nonisolated private static func levelName(for level: LogLevel) -> String {
+    nonisolated static func levelName(for level: LogLevel) -> String {
         switch level.rawValue {
         case 0: return "DEBUG"
         case 1: return "INFO"

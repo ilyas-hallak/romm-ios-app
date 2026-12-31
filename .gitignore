@@ -4,6 +4,9 @@
 # Per-developer code signing (team ID + bundle prefix), never commit
 romm/Config/Signing.xcconfig
 
+# Address and password of the log server for test builds, never commit
+romm/Config/RemoteLogs.xcconfig
+
 # Logs (may contain usernames, hostnames, tokens)
 *.log
 log.txt

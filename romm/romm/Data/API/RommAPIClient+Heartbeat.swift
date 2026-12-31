@@ -49,7 +49,7 @@ extension RommAPIClient {
             let (_, response) = try await Self.reachabilitySession.data(for: request)
             return response is HTTPURLResponse
         } catch {
-            logger.info("Server not reachable: \(error.localizedDescription)")
+            logger.info("Server not reachable: \(error.logText)")
             return false
         }
     }
@@ -90,9 +90,8 @@ extension RommAPIClient {
                     logger.info("✅ [Network] - Heartbeat successful: v\(heartbeat.SYSTEM.VERSION)")
                     return heartbeat
                 } catch {
-                    let preview = String(data: data.prefix(500), encoding: .utf8) ?? "binary data"
                     logger.error("Failed to decode heartbeat response: \(error)")
-                    logger.error("Raw response (first 500 chars): \(preview)")
+                    logger.error("Response was: \(ResponseSummary.describe(data))")
                     throw APIClientError.decodingError(error)
                 }
                 
@@ -107,7 +106,7 @@ extension RommAPIClient {
                 }
                 
                 // Regular 403
-                logger.error("❌ [Network] - Forbidden (not Cloudflare): \(msg.prefix(200))")
+                logger.error("❌ [Network] - Forbidden (not Cloudflare): \(ResponseSummary.describeError(msg))")
                 throw APIClientError.invalidResponse(httpResponse.statusCode, msg)
                 
             case 401:
@@ -116,7 +115,7 @@ extension RommAPIClient {
                 
             default:
                 let errorMessage = String(data: data, encoding: .utf8) ?? "Unknown error"
-                logger.error("❌ [Network] - Unexpected status \(httpResponse.statusCode): \(errorMessage.prefix(200))")
+                logger.error("❌ [Network] - Unexpected status \(httpResponse.statusCode): \(ResponseSummary.describeError(errorMessage))")
                 throw APIClientError.invalidResponse(httpResponse.statusCode, errorMessage)
             }
             
@@ -124,7 +123,7 @@ extension RommAPIClient {
             // Re-throw API client errors
             throw error
         } catch let urlError as URLError {
-            logger.error("❌ [Network] - URLError during heartbeat: \(urlError.code.rawValue) - \(urlError.localizedDescription)")
+            logger.error("❌ [Network] - URLError during heartbeat: \(urlError.code.rawValue) - \(urlError.logText)")
             
             // Log specific error codes that might indicate Cloudflare issues
             if urlError.code == .networkConnectionLost ||

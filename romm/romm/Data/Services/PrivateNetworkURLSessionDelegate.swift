@@ -134,7 +134,7 @@ class PrivateNetworkURLSessionDelegate: NSObject, URLSessionDelegate {
 
         // Only handle ServerTrust authentication (HTTPS certificate validation)
         guard authMethod == NSURLAuthenticationMethodServerTrust else {
-            logger.debug("🔐 Non-ServerTrust challenge for \(host) - using default handling")
+            logger.debug("🔐 Non-ServerTrust challenge - using default handling")
             completionHandler(.performDefaultHandling, nil)
             return
         }
@@ -145,18 +145,18 @@ class PrivateNetworkURLSessionDelegate: NSObject, URLSessionDelegate {
 
         if isPrivate {
             // Private IP: Accept self-signed certificates and HTTP
-            logger.info("🔓 Private IP detected [\(ipType)]: \(host) - accepting ServerTrust")
+            logger.info("🔓 Private IP detected [\(ipType)] - accepting ServerTrust")
 
             if let serverTrust = challenge.protectionSpace.serverTrust {
                 let credential = URLCredential(trust: serverTrust)
                 completionHandler(.useCredential, credential)
             } else {
-                logger.warning("⚠️ ServerTrust is nil for \(host) - using credential anyway")
+                logger.warning("⚠️ ServerTrust is nil - using credential anyway")
                 completionHandler(.useCredential, nil)
             }
         } else {
             // Public IP/Domain: Use strict iOS HTTPS validation
-            logger.info("🔒 Public server detected [\(ipType)]: \(host) - using default HTTPS validation")
+            logger.info("🔒 Public server detected [\(ipType)] - using default HTTPS validation")
             completionHandler(.performDefaultHandling, nil)
         }
     }

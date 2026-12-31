@@ -196,7 +196,7 @@ final class CloudSaveSyncService {
             }
             return true
         } catch {
-            logger.warning("Negotiate failed, using full sync: \(error.localizedDescription)")
+            logger.warning("Negotiate failed, using full sync: \(error.logText)")
             return false
         }
     }
@@ -301,7 +301,7 @@ final class CloudSaveSyncService {
                 serverBatteryUpdatedAt = op.serverUpdatedAt
             }
         } catch {
-            logger.error("Negotiate battery download failed (id=\(saveId)): \(error.localizedDescription)")
+            logger.error("Negotiate battery download failed (id=\(saveId)): \(error.logText)")
         }
     }
 
@@ -332,7 +332,7 @@ final class CloudSaveSyncService {
                 logger.info("Battery pull: candidate is blank, keeping the local save")
             }
         } catch {
-            logger.error("Battery pull failed: \(error.localizedDescription)")
+            logger.error("Battery pull failed: \(error.logText)")
         }
     }
 
@@ -437,7 +437,7 @@ final class CloudSaveSyncService {
                 romIds: [config.romId]
             ))
         } catch {
-            logger.warning("Negotiate failed at push, falling back: \(error.localizedDescription)")
+            logger.warning("Negotiate failed at push, falling back: \(error.logText)")
             return await pushBatteryViaLegacyTarget(data: data)
         }
         guard let operation = pickBatteryOperation(in: response.operations) else {
@@ -489,7 +489,7 @@ final class CloudSaveSyncService {
             recordPushRun(conflicts: 1)
             return .notUploaded
         } catch {
-            logger.error("Battery push failed: \(error.localizedDescription)")
+            logger.error("Battery push failed: \(error.logText)")
             recordPushRun(failed: 1)
             return .notUploaded
         }
@@ -620,7 +620,7 @@ final class CloudSaveSyncService {
         do {
             saves = try await listSavesUseCase.execute(romId: config.romId)
         } catch {
-            return .leaveAlone(reason: "could not check the server row (\(error.localizedDescription))")
+            return .leaveAlone(reason: "could not check the server row (\(error.logText))")
         }
         guard let current = saves.first(where: { $0.id == serverId }) else {
             // Deleted, or pruned by autocleanup. A fresh upload is guarded.

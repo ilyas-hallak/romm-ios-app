@@ -70,7 +70,7 @@ final class IncomingURLRouter {
             do {
                 incomingFileState.pendingFile = try await stage.execute(url: url)
             } catch {
-                fileLogger.error("Could not stage incoming ROM file: \(error.localizedDescription)")
+                fileLogger.error("Could not stage incoming ROM file: \(error.logText)")
             }
         }
     }

@@ -35,6 +35,17 @@ struct LoggingConfigurationView: View {
                 Text("When disabled, no logs will be collected and the system has no performance impact.")
             }
 
+            #if REMOTE_LOGS
+            Section {
+                RemoteLogStatusReader { status, isSending in
+                    LabeledContent("Log Server", value: status)
+                    Toggle("Send Logs", isOn: isSending)
+                }
+            } footer: {
+                Text("Test builds only. Logs go to the server this build was made with. While sending is off they are kept and sent later, until the app is closed.")
+            }
+            #endif
+
             if config.isLoggingEnabled {
                 // MARK: - Global Settings
                 Section {

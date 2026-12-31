@@ -326,7 +326,7 @@ class SFTPService: PSFTPService {
                         if uploadCompleted {
                             self.logger.debug("Upload threw after reaching 100%, treating it as a success")
                         } else {
-                            self.logger.error("Upload failed before reaching 100%: \(error.localizedDescription)")
+                            self.logger.error("Upload failed before reaching 100%: \(error.logText)")
                             throw self.mapClientError(error)
                         }
                     }

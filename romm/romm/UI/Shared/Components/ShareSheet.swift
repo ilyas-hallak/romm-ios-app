@@ -40,7 +40,7 @@ struct ShareSheet: UIViewControllerRepresentable {
         // Be notified of the result when the share sheet is dismissed
         controller.completionWithItemsHandler = { activityType, completed, returnedItems, error in
             if let error {
-                logger.error("Share failed: \(error.localizedDescription)")
+                logger.error("Share failed: \(error.logText)")
             } else if completed {
                 logger.info("Share completed with \(activityType?.rawValue ?? "unknown")")
                 onCompleted?(activityType?.rawValue)

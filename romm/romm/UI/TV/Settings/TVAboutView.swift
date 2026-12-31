@@ -29,6 +29,17 @@ struct TVAboutView: View {
                 TVSettingsInfoRow(title: "Version", value: serverVersion ?? "Checking…")
             }
 
+            #if REMOTE_LOGS
+            RemoteLogStatusReader { status, isSending in
+                TVSettingsSection(
+                    footer: "Test builds only. While sending is off, logs are kept and sent later, until the app is closed."
+                ) {
+                    TVSettingsInfoRow(title: "Log Server", value: status)
+                    TVSettingsToggleRow(title: "Send Logs", isOn: isSending)
+                }
+            }
+            #endif
+
             TVSettingsSection {
                 TVSettingsLinkRow(title: "Licenses") {
                     TVLicensesView()
