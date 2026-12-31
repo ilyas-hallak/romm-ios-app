@@ -22,6 +22,10 @@
 extern "C" {
 #endif
 
+/// Receives every line with its `retro_log_level`. Called on the thread of the
+/// core, so it must not block.
+typedef void (*LibretroLogSink)(int level, const char *message);
+
 /// Traegt unseren Log-Printf in die `struct retro_log_callback *` ein, die der
 /// Core hereinreicht. `data` ist bewusst `void *`, damit der Bridging-Header
 /// libretro.h nicht nach Swift durchreichen muss.
@@ -30,7 +34,7 @@ extern "C" {
 /// Funktion, und Swift kann keine solche implementieren.
 ///
 /// Gibt false zurueck, wenn der Core keinen Puffer mitgibt.
-bool libretroInstallLogInterface(void *data);
+bool libretroInstallLogInterface(void *data, LibretroLogSink sink);
 
 #ifdef __cplusplus
 }
