@@ -168,6 +168,7 @@ class SetupRepository: PSetupRepository {
         Self.hasLoggedLoad = true
 
         logger.info("Setup configuration loaded")
+        logger.debug("Auth method: \(getAuthMethod().displayName)")
         logger.debug("Server URL: \(config.serverURL)")
         logger.debug("Has username: \(!config.username.isEmpty)")
         logger.debug("Has Password: \(config.password != nil)")
@@ -456,15 +457,11 @@ class SetupRepository: PSetupRepository {
     private var authMethodKey: String { "\(userDefaultsPrefix)auth_method" }
 
     func getAuthMethod() -> AuthMethod {
-        logger.debug("📖 Reading auth method...")
-        
         guard let methodString = UserDefaults.standard.string(forKey: authMethodKey),
               let method = AuthMethod(rawValue: methodString) else {
-            logger.debug("No auth method found, defaulting to classic")
             return .classic
         }
-        
-        logger.info("✅ Auth method: \(method.displayName)")
+
         return method
     }
     
