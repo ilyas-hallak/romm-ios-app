@@ -9,11 +9,11 @@ struct ActivateServerDataUseCaseTests {
 
     private func makeUseCase(
         _ device: TestDevice, url: String, alternative: String? = nil, client: DeviceClient? = nil,
-        downloads: PDownloadCancelling? = nil
+        downloads: PDownloadCancelling? = nil, user: FakeAuthRepository = signedInUser(), signInAt: Date = Date()
     ) -> ActivateServerDataUseCase {
         ActivateServerDataUseCase(
-            setupRepository: SignedInSetup(url: url, alternative: alternative),
-            apiClient: client ?? DeviceClient(), serverData: device.serverData,
+            setupRepository: SignedInSetup(url: url, alternative: alternative, signInAt: signInAt),
+            authRepository: user, apiClient: client ?? DeviceClient(), serverData: device.serverData,
             downloads: downloads ?? IdleDownloads()
         )
     }
@@ -67,12 +67,12 @@ struct ActivateServerDataUseCaseTests {
         let (device, serverId) = try deviceSignedInToOldServer(deviceId: nil)
         let useCase = makeUseCase(device, url: newURL)
 
-        let question = SameServerQuestion(serverId: try #require(serverId), previousURL: oldURL)
+        let question = SignInQuestion.sameServer(serverId: try #require(serverId), previousURL: oldURL)
         #expect(await useCase.execute() == .needsAnswer(question))
         // Nothing is decided before the answer.
         #expect(device.serverData.currentServerId == serverId)
 
-        useCase.execute(answer: isSame ? question.serverId : nil)
+        _ = await useCase.answer(.sameServer(isSame))
         #expect((device.serverData.currentServerId == serverId) == isSame)
         #expect(await useCase.execute() == .activated(isSwitch: false))
     }
@@ -103,13 +103,30 @@ final class DeviceClient: StubRommAPIClient, @unchecked Sendable {
     }
 }
 
+/// Answers who is signed in, `nil` for a server that is out of reach.
+func signedInUser(_ id: Int? = 1, name: String? = nil, error: Error? = nil) -> FakeAuthRepository {
+    let repository = FakeAuthRepository()
+    if let error {
+        repository.getCurrentUserResult = .failure(error)
+    } else if let id {
+        repository.getCurrentUserResult = .success(user(id, name: name))
+    } else {
+        repository.getCurrentUserResult = .failure(AuthError.networkError)
+    }
+    return repository
+}
+
+func user(_ id: Int, name: String? = nil) -> User {
+    User(id: id, username: name ?? "user\(id)", email: "", role: .viewer, avatarPath: nil, enabled: true)
+}
+
 final class SignedInSetup: PSetupRepository {
     private let config: SetupConfiguration
 
-    init(url: String, alternative: String? = nil) {
+    init(url: String, alternative: String? = nil, signInAt: Date = Date()) {
         var config = SetupConfiguration(
             serverURL: url, username: "demo", password: nil, token: "token", refreshToken: nil,
-            setupDate: Date(), version: "1.0"
+            setupDate: signInAt, version: "1.0"
         )
         config.alternativeServerURL = alternative
         self.config = config

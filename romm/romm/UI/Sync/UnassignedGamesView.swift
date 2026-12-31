@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Games whose saves are held back from sync until their server is known.
+/// Games whose saves are held back from sync until it is known whose they are.
 struct UnassignedGamesView: View {
     @State private var viewModel: UnassignedGamesViewModel
 
@@ -15,12 +15,12 @@ struct UnassignedGamesView: View {
                     row(for: game)
                 }
                 if viewModel.games.isEmpty {
-                    Text("Every game is assigned to a server.")
+                    Text("Every game is assigned.")
                         .foregroundStyle(.secondary)
                 }
             } footer: {
-                Text("These games were saved before the app kept servers apart, "
-                    + "and they could not be matched to this server. "
+                Text("These games were saved before the app kept servers and accounts apart, "
+                    + "and it is not certain that they belong to this one. "
                     + "They stay on this device and stay playable, their saves are not synced.")
             }
         }

@@ -17,6 +17,8 @@ class EmulatorViewModel {
     var showControls: Bool = false
     var errorMessage: String?
     var emulatorURL: URL?
+    /// `nil` until it is known whose the web player's storage is.
+    private(set) var dataStore: WKWebsiteDataStore?
 
     /// Read once per session, so the frame cannot appear or vanish while a game
     /// is running. A change applies the next time a game is started.
@@ -25,19 +27,22 @@ class EmulatorViewModel {
     // Dependencies
     private let rom: Rom
     private let tokenProvider: PTokenProvider
+    private let getStorage: PGetWebPlayerStorageUseCase
     private let logger = Logger.viewModel
 
     init(
         rom: Rom,
         tokenProvider: PTokenProvider = TokenProvider(),
+        getStorage: PGetWebPlayerStorageUseCase,
         bezelPreference: PEmulatorBezelPreference
     ) {
         self.rom = rom
         self.tokenProvider = tokenProvider
+        self.getStorage = getStorage
         self.showsBezel = bezelPreference.isEnabled
     }
 
-    func startEmulator() {
+    func startEmulator() async {
         logger.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
         logger.info("🎮 Starting emulator for ROM: \(rom.name) (ID: \(rom.id))")
         logger.info("Platform: \(rom.platformSlug ?? "unknown")")
@@ -52,13 +57,21 @@ class EmulatorViewModel {
 
         // Build ROMM's EmulatorJS player URL
         let cleanServerURL = serverURLString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard let url = URL(string: "\(cleanServerURL)/rom/\(rom.id)/ejs") else {
+        guard let serverURL = URL(string: cleanServerURL),
+              let url = URL(string: "\(cleanServerURL)/rom/\(rom.id)/ejs") else {
             logger.error("❌ Failed to create emulator URL")
             errorMessage = "Failed to create emulator URL"
             isLoading = false
             return
         }
 
+        guard let storage = await getStorage.execute(serverURL: serverURL) else {
+            logger.error("❌ The server did not say who is signed in to the web player")
+            errorMessage = "The server did not answer. Please try again."
+            isLoading = false
+            return
+        }
+        dataStore = .webPlayer(storage)
         emulatorURL = url
         logger.info("✅ Emulator URL: \(url.absoluteString)")
         logger.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
@@ -80,28 +93,14 @@ class EmulatorViewModel {
         logger.info("🗑️ Clearing cache and reloading emulator...")
 
         Task {
-            // Clear all website data (cookies, cache, local storage, etc.)
-            let dataStore = WKWebsiteDataStore.default()
-            let dataTypes = WKWebsiteDataStore.allWebsiteDataTypes()
-
-            await dataStore.removeData(ofTypes: dataTypes, modifiedSince: .distantPast)
-            logger.info("✅ Cache cleared")
-
-            // Reload emulator
             isLoading = true
             errorMessage = nil
 
-            // Re-sync cookies from HTTPCookieStorage
-            let sharedCookies = HTTPCookieStorage.shared.cookies ?? []
-            logger.info("🍪 Re-syncing \(sharedCookies.count) cookies after cache clear")
-            for cookie in sharedCookies {
-                await dataStore.httpCookieStore.setCookie(cookie)
-            }
-
-            // Trigger reload by resetting and setting URL again
+            // The page has to be gone before its databases can be deleted.
             let currentURL = emulatorURL
             emulatorURL = nil
             try? await Task.sleep(nanoseconds: 100_000_000) // 0.1 second
+            if let currentURL { await dataStore?.clearWebPlayerCache(serverURL: currentURL) }
             emulatorURL = currentURL
 
             logger.info("✅ Emulator reloading with fresh cache")

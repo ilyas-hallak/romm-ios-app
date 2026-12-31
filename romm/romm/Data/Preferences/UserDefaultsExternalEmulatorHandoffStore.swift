@@ -97,10 +97,10 @@ final class UserDefaultsExternalEmulatorHandoffStore: PExternalEmulatorHandoffSt
         Set(userDefaults.array(forKey: key) as? [Int] ?? [])
     }
 
-    /// Every server gets a list of its own, ids mean different games there.
+    /// Every account gets a list of its own, ids mean different games elsewhere.
     private func location(of romId: Int, inKey key: String) -> (key: String, romId: Int) {
         let data = serverData.key(for: romId)
-        return (data.serverId.map { "\(key).\($0)" } ?? key, data.romId)
+        return (data.accountId.map { "\(key).\($0)" } ?? key, data.romId)
     }
 
     private func contains(romId: Int, inKey key: String) -> Bool {

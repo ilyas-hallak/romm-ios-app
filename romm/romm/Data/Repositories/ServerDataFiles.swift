@@ -4,8 +4,12 @@ import Foundation
 nonisolated protocol PServerDataFiles: Sendable {
     /// Every ROM id with data that carries no server.
     func legacyRomIds() throws -> Set<Int>
-    func hasData(serverId: String, romId: Int) -> Bool
-    func hasSaves(serverId: String, romId: Int) -> Bool
+    /// Those of them that have saves.
+    func legacySaveIds() throws -> Set<Int>
+    func hasROM(serverId: String, romId: Int) -> Bool
+    func hasSaves(accountId: String, romId: Int) -> Bool
+    /// Whether there is a save of any game.
+    func hasSaves(accountId: String) -> Bool
 }
 
 nonisolated struct ServerDataFiles: PServerDataFiles {
@@ -21,25 +25,34 @@ nonisolated struct ServerDataFiles: PServerDataFiles {
     }
 
     func legacyRomIds() throws -> Set<Int> {
+        try legacySaveIds().union(romTags().filter { $0.serverId == nil }.map(\.romId))
+    }
+
+    func legacySaveIds() throws -> Set<Int> {
         let saves = try contents(of: "Saves").compactMap { Int($0.lastPathComponent) }
         let coreSaves = try contents(of: "LibretroSaves").compactMap { file in
             file.lastPathComponent.split(separator: "-").first.flatMap { Int($0) }
         }
-        let roms = try romTags().filter { $0.serverId == nil }.map(\.romId)
-        return Set(saves + coreSaves + roms)
+        return Set(saves + coreSaves)
     }
 
-    func hasData(serverId: String, romId: Int) -> Bool {
-        hasSaves(serverId: serverId, romId: romId)
-            || ((try? romTags()) ?? []).contains { $0.serverId == serverId && $0.romId == romId }
+    func hasROM(serverId: String, romId: Int) -> Bool {
+        ((try? romTags()) ?? []).contains { $0.serverId == serverId && $0.romId == romId }
     }
 
-    func hasSaves(serverId: String, romId: Int) -> Bool {
-        let key = ServerDataKey(serverId: serverId, romId: romId)
+    func hasSaves(accountId: String, romId: Int) -> Bool {
+        let key = ServerDataKey(accountId: accountId, romId: romId)
         let saves = documents.appendingPathComponent("Saves").appendingPathComponent(key.path)
-        if FileManager.default.fileExists(atPath: saves.path) { return true }
-        return ((try? contents(of: "LibretroSaves")) ?? [])
-            .contains { $0.lastPathComponent.hasPrefix(key.fileNamePrefix + "-") }
+        return FileManager.default.fileExists(atPath: saves.path) || hasCoreSave(prefix: key.fileNamePrefix)
+    }
+
+    func hasSaves(accountId: String) -> Bool {
+        let folder = documents.appendingPathComponent("Saves").appendingPathComponent(accountId)
+        return FileManager.default.fileExists(atPath: folder.path) || hasCoreSave(prefix: accountId)
+    }
+
+    private func hasCoreSave(prefix: String) -> Bool {
+        ((try? contents(of: "LibretroSaves")) ?? []).contains { $0.lastPathComponent.hasPrefix(prefix + "-") }
     }
 
     private func romTags() throws -> [Tag] {

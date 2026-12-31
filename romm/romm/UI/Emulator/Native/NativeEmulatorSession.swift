@@ -379,6 +379,14 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
             await self.cloudSync?.pullBeforeLaunch()
             // The player may have quit while the pull was still running.
             guard self.phase == .launching else { return }
+            do {
+                try self.coreSaveOwnership.takeOver()
+            } catch {
+                self.logger.error("The save next to the ROM could not be put aside: \(error.localizedDescription)")
+                self.onResumeFailed?("This game cannot start, its save file is in use by another account. "
+                    + error.localizedDescription)
+                return
+            }
             self.loadBatteryIfAvailable()
             // First: DeltaCore picks its output volume as the core comes up, and
             // would mute itself if another app still held the audio by then.
@@ -836,9 +844,15 @@ final class NativeEmulatorSession: NSObject, GameViewControllerDelegate {
 
     // MARK: - Battery
 
+    private var coreSaveURL: URL { Game(fileURL: gameURL, type: gameType).gameSaveURL }
+
+    private var coreSaveOwnership: CoreSaveOwnership {
+        CoreSaveOwnership(saveURL: coreSaveURL, key: ServerDataRepository.shared.key(for: romId))
+    }
+
     private var batteryFile: CoreBatteryFile {
         CoreBatteryFile(
-            url: Game(fileURL: gameURL, type: gameType).gameSaveURL,
+            url: coreSaveURL,
             romId: romId,
             saveStates: saveStates
         )
