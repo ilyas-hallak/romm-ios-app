@@ -150,6 +150,21 @@ struct RemoteLogTests {
             == ["2 log lines were dropped before this one", "3", "4", "5"])
     }
 
+    @Test func keepsLinesWhilePausedAndSendsThemLater() async throws {
+        let server = FakeLogServer(.status(200))
+        let shipper = makeShipper(server)
+        await shipper.setPaused(true)
+        await shipper.enqueue(record("played without sending"))
+        await shipper.flush()
+        #expect(await server.requests.isEmpty)
+        #expect(await shipper.status == .paused(waiting: 2))
+
+        await shipper.setPaused(false)
+        await shipper.flush()
+        #expect(try await Set(server.lines(ofRequest: 0).compactMap { $0["message"] })
+            == ["sending paused", "played without sending", "sending resumed"])
+    }
+
     @Test func stopsAfterRefusedCredentials() async {
         let server = FakeLogServer(.status(401))
         let shipper = makeShipper(server)
