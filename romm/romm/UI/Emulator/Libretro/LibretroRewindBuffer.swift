@@ -17,6 +17,8 @@ import Foundation
 /// random-access scheme would need.
 enum LibretroStateDelta {
 
+    private static let comparedBlock = 256
+
     /// Encodes `a XOR b` as a stream of (zero-run length, literal-run length,
     /// literal bytes) varint-prefixed triples. A trailing run of unchanged
     /// bytes needs no entry: `decode` leaves anything past the last triple
@@ -24,34 +26,33 @@ enum LibretroStateDelta {
     static func encode(_ a: Data, _ b: Data) -> Data {
         precondition(a.count == b.count, "states must be the same size to delta-encode")
         var out = Data()
-        var zeroRun: UInt64 = 0
-        var literal: [UInt8] = []
-
-        func flush() {
-            guard !literal.isEmpty else { return }
-            appendVarint(zeroRun, to: &out)
-            appendVarint(UInt64(literal.count), to: &out)
-            out.append(contentsOf: literal)
-            zeroRun = 0
-            literal.removeAll(keepingCapacity: true)
-        }
-
-        a.withUnsafeBytes { (aRaw: UnsafeRawBufferPointer) in
-            b.withUnsafeBytes { (bRaw: UnsafeRawBufferPointer) in
-                let ap = aRaw.bindMemory(to: UInt8.self)
-                let bp = bRaw.bindMemory(to: UInt8.self)
-                for i in 0..<ap.count {
-                    let x = ap[i] ^ bp[i]
-                    if x == 0 {
-                        flush()
-                        zeroRun += 1
-                    } else {
-                        literal.append(x)
+        a.withUnsafeBytes { aRaw in
+            b.withUnsafeBytes { bRaw in
+                guard let aBase = aRaw.baseAddress, let bBase = bRaw.baseAddress else { return }
+                let count = aRaw.count
+                /// Where the last literal run ended, the zero run before the next starts here.
+                var written = 0
+                var i = 0
+                while i < count {
+                    // Most of a state is unchanged. This runs on the main thread
+                    // between two frames, so skip whole blocks where possible.
+                    if count - i >= comparedBlock, memcmp(aBase + i, bBase + i, comparedBlock) == 0 {
+                        i += comparedBlock
+                        continue
+                    }
+                    let blockEnd = min(i + comparedBlock, count)
+                    while i < blockEnd {
+                        guard aRaw[i] != bRaw[i] else { i += 1; continue }
+                        let start = i
+                        while i < count, aRaw[i] != bRaw[i] { i += 1 }
+                        appendVarint(UInt64(start - written), to: &out)
+                        appendVarint(UInt64(i - start), to: &out)
+                        out.append(contentsOf: (start..<i).lazy.map { aRaw[$0] ^ bRaw[$0] })
+                        written = i
                     }
                 }
             }
         }
-        flush()
         return out
     }
 
