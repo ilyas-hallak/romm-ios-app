@@ -55,7 +55,7 @@ final class HelpRepository: PHelpRepository {
             guard let text = String(data: data, encoding: .utf8), !text.isEmpty else { return nil }
             return text
         } catch {
-            logger.info("HelpRepository: \(error.localizedDescription), falling back to the bundled help")
+            logger.info("HelpRepository: \(error.logText), falling back to the bundled help")
             return nil
         }
     }

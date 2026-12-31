@@ -56,7 +56,7 @@ final class ServerEndpointRepository: PServerEndpointRepository {
             let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
             return (200..<300).contains(statusCode)
         } catch {
-            logger.info("Server not reachable at \(base): \(error.localizedDescription)")
+            logger.info("Server not reachable at \(base): \(error.logText)")
             return false
         }
     }

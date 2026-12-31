@@ -86,7 +86,7 @@ final class StateSyncCoordinator: PStateSyncCoordinator {
             serverStates = try await listStatesUseCase.execute(romId: romId)
         } catch {
             guard !localSlots.isEmpty else { return [] }
-            return [.failed("ROM \(romId): could not list server states (\(error.localizedDescription))")]
+            return [failed("ROM \(romId): could not list server states", error)]
         }
 
         let serverBySlot = Self.assignSlots(serverStates, warnOnOverflow: logger)
@@ -109,7 +109,7 @@ final class StateSyncCoordinator: PStateSyncCoordinator {
             states = try await listStatesUseCase.execute(romId: romId)
         } catch {
             // Treating this as "server has nothing" would upload a second row.
-            return failed(romId, slot, "could not list server states (\(error.localizedDescription))")
+            return failed(romId, slot, "could not list server states", error)
         }
         let server = Self.assignSlots(states, warnOnOverflow: logger)[slot]
         return await syncSlot(romId: romId, slot: slot, server: server, mode: .pushOnly, emulator: emulator)
@@ -235,7 +235,7 @@ final class StateSyncCoordinator: PStateSyncCoordinator {
         do {
             serverData = try await downloadStateUseCase.execute(id: server.id)
         } catch {
-            return failed(romId, slot, "could not fetch server state to compare (\(error.localizedDescription))")
+            return failed(romId, slot, "could not fetch server state to compare", error)
         }
         let serverHash = SaveContentHash.of(serverData)
         let serverInfo = StateSyncDecision.ServerInfo(id: server.id, updatedAt: server.updatedAt, fileName: server.fileName)
@@ -294,7 +294,7 @@ final class StateSyncCoordinator: PStateSyncCoordinator {
             logger.warning("ROM \(romId) slot \(slot): state \(existing?.id ?? 0) is held by a sync channel")
             return .heldBySyncChannel
         } catch {
-            return failed(romId, slot, "state upload failed (\(error.localizedDescription))")
+            return failed(romId, slot, "state upload failed", error)
         }
         return .uploaded
     }
@@ -304,7 +304,7 @@ final class StateSyncCoordinator: PStateSyncCoordinator {
             let data = try await downloadStateUseCase.execute(id: server.id)
             return await applyDownload(romId: romId, slot: slot, server: server, data: data)
         } catch {
-            return failed(romId, slot, "state download failed (\(error.localizedDescription))")
+            return failed(romId, slot, "state download failed", error)
         }
     }
 
@@ -321,13 +321,28 @@ final class StateSyncCoordinator: PStateSyncCoordinator {
             recordBaseline(romId: romId, slot: slot, server: server, contentHash: SaveContentHash.of(data))
             markIfFromOtherEmulator(romId: romId, slot: slot, server: server)
         } catch {
-            return failed(romId, slot, "could not write downloaded state (\(error.localizedDescription))")
+            return failed(romId, slot, "could not write downloaded state", error)
         }
         return .downloaded
     }
 
     private func failed(_ romId: Int, _ slot: Int, _ reason: String) -> SlotOutcome {
-        .failed("ROM \(romId) slot \(slot): \(reason)")
+        failed("ROM \(romId) slot \(slot): \(reason)")
+    }
+
+    private func failed(_ romId: Int, _ slot: Int, _ reason: String, _ error: Error) -> SlotOutcome {
+        failed("ROM \(romId) slot \(slot): \(reason)", error)
+    }
+
+    private func failed(_ message: String) -> SlotOutcome {
+        logger.error("\(message)")
+        return .failed(message)
+    }
+
+    /// The outcome is shown to the user and may repeat the server's answer, the log may not.
+    private func failed(_ message: String, _ error: Error) -> SlotOutcome {
+        logger.error("\(message) (\(error.logText))")
+        return .failed("\(message) (\(error.localizedDescription))")
     }
 
     private func recordBaseline(romId: Int, slot: Int, server: StateSchema, contentHash: String) {

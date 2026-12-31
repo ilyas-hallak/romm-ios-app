@@ -56,7 +56,7 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
         } catch let error as SyncPreviewError {
             throw error
         } catch {
-            logger.warning("Sync preview failed: \(error.localizedDescription)")
+            logger.warning("Sync preview failed: \(error.logText)")
             throw SyncPreviewError.negotiationFailed(error.localizedDescription)
         }
         let response = negotiated.response
@@ -92,8 +92,8 @@ final class SyncPreviewUseCase: PSyncPreviewUseCase {
                 SyncNegotiateRequest(deviceId: deviceId, saves: saves, romIds: romIds)
             )
             return (response, deviceId)
-        } catch APIClientError.invalidResponse(404, let message) {
-            logger.warning("Server does not know device \(deviceId) (\(message)), registering again")
+        } catch APIClientError.invalidResponse(404, _) {
+            logger.warning("Server does not know device \(deviceId), registering again")
             syncDevice.forgetDevice()
             guard let freshId = await syncDevice.deviceId(), freshId != deviceId else {
                 throw SyncPreviewError.deviceRegistrationFailed

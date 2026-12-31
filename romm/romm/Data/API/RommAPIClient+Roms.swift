@@ -167,8 +167,7 @@ extension RommAPIClient {
             case 200...299:
                 if let contentType = httpResponse.allHeaderFields["Content-Type"] as? String,
                    contentType.contains("text/html") {
-                    let htmlContent = String(data: data, encoding: .utf8) ?? "HTML content"
-                    logger.error("Received HTML instead of PDF: \(htmlContent.prefix(200))")
+                    logger.error("Received HTML instead of PDF: \(ResponseSummary.describe(data))")
                     throw APIClientError.invalidResponse(200, "Received HTML instead of PDF - authentication may have failed")
                 }
                 return data
@@ -179,7 +178,7 @@ extension RommAPIClient {
                 throw APIClientError.invalidResponse(httpResponse.statusCode, msg)
             default:
                 let msg = String(data: data, encoding: .utf8) ?? "PDF download failed"
-                logger.error("PDF download failed (\(httpResponse.statusCode)): \(msg)")
+                logger.error("PDF download failed (\(httpResponse.statusCode)): \(ResponseSummary.describeError(msg))")
                 throw APIClientError.invalidResponse(httpResponse.statusCode, msg)
             }
         } catch let error as URLError {

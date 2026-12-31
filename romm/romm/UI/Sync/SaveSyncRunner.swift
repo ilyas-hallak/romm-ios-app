@@ -235,7 +235,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
                     operationsFailed: negotiatedFailed
                 )
             } catch {
-                logger.warning("Could not close sync session \(sessionId): \(error.localizedDescription)")
+                logger.warning("Could not close sync session \(sessionId): \(error.logText)")
             }
         }
 
@@ -297,7 +297,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
             // plans around whatever state it is in.
             return .conflict
         } catch {
-            return .failed("ROM \(op.romId): battery upload failed (\(error.localizedDescription))")
+            return failed("ROM \(op.romId): battery upload failed", error)
         }
         return .uploaded
     }
@@ -354,7 +354,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
             }
             return result.wrote ? .downloaded : .skipped
         } catch {
-            return .failed("ROM \(op.romId): battery download failed (\(error.localizedDescription))")
+            return failed("ROM \(op.romId): battery download failed", error)
         }
     }
 
@@ -438,8 +438,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         do {
             data = try grant.withAccess { _ in try Data(contentsOf: file.url) }
         } catch {
-            return .failed("\(emulator.emulator.displayName): could not read \(file.fileName) "
-                + "(\(error.localizedDescription))")
+            return failed("\(emulator.emulator.displayName): could not read \(file.fileName)", error)
         }
 
         do {
@@ -461,8 +460,7 @@ final class SaveSyncRunner: PSaveSyncRunner {
         } catch APIClientError.conflict {
             return .conflict
         } catch {
-            return .failed("\(emulator.emulator.displayName): upload of \(file.fileName) failed "
-                + "(\(error.localizedDescription))")
+            return failed("\(emulator.emulator.displayName): upload of \(file.fileName) failed", error)
         }
         return .uploaded
     }
@@ -478,6 +476,12 @@ final class SaveSyncRunner: PSaveSyncRunner {
         /// already flagged up front, not as a failure.
         case conflict
         case failed(String)
+    }
+
+    /// The report is shown to the user and may repeat the server's answer, the log may not.
+    private func failed(_ message: String, _ error: Error) -> StepOutcome {
+        logger.error("\(message) (\(error.logText))")
+        return .failed("\(message) (\(error.localizedDescription))")
     }
 
     /// Separate from `apply`: this only feeds the session-completion call,
@@ -518,7 +522,6 @@ final class SaveSyncRunner: PSaveSyncRunner {
         case .failed(let message):
             report.failed += 1
             report.errors.append(message)
-            logger.error("\(message)")
         }
     }
 }

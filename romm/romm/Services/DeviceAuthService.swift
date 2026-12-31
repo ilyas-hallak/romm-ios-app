@@ -170,7 +170,7 @@ final class DeviceAuthService {
             } catch {
                 if Task.isCancelled { throw DeviceAuthError.cancelled }
                 // Transient network blip while polling — keep trying until the deadline.
-                logger.debug("device/token poll transient error: \(error.localizedDescription)")
+                logger.debug("device/token poll transient error: \(error.logText)")
                 continue
             }
 
@@ -206,7 +206,7 @@ final class DeviceAuthService {
             case .expired:
                 throw DeviceAuthError.expired
             case nil:
-                logger.error("device/token unexpected HTTP \(http.statusCode) detail=\(detail ?? "nil")")
+                logger.error("device/token unexpected HTTP \(http.statusCode): \(ResponseSummary.describe(data))")
                 throw DeviceAuthError.network("Sign-in failed (HTTP \(http.statusCode)).")
             }
         }

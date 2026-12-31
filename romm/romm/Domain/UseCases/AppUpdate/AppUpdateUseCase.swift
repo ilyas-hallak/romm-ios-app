@@ -73,7 +73,7 @@ final class AppUpdateUseCase: PAppUpdateUseCase {
         do {
             publishedBuild = try await repository.latestPublishedBuild()
         } catch {
-            logger.error("AppUpdate: fetch failed - \(error.localizedDescription)")
+            logger.error("AppUpdate: fetch failed - \(error.logText)")
             return result(for: stateStore.cachedPublishedBuild)
         }
 

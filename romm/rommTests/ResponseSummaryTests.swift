@@ -44,4 +44,24 @@ struct ResponseSummaryTests {
     @Test func hidesASingleValue() {
         #expect(describe(#""jane""#) == "single value, 6 bytes")
     }
+
+    // MARK: - Error bodies
+
+    @Test func keepsAKnownServerMessage() {
+        #expect(ResponseSummary.describeError(#"{"detail":"A library scan is already running"}"#)
+            == "A library scan is already running")
+        #expect(ResponseSummary.describeError("Forbidden") == "Forbidden")
+    }
+
+    @Test(arguments: [
+        #"{"detail":"User jane not found"}"#,
+        #"{"detail":[{"loc":["body","username"],"input":"jane"}]}"#,
+        "Forbidden for jane",
+        ""
+    ])
+    func hidesAnyOtherErrorBody(body: String) {
+        let summary = ResponseSummary.describeError(body)
+        #expect(!summary.contains("jane"))
+        #expect(summary.hasSuffix("\(body.utf8.count) bytes"))
+    }
 }
