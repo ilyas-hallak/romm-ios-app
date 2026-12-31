@@ -29,6 +29,16 @@ struct LibretroCoreLogTests {
         #expect(CoreLogLine(level: .info, rawText: " \n") == nil)
     }
 
+    @Test(arguments: [
+        "LibCrypt game detected with missing SBI/subchannel",
+        "LibCrypt detected, possible key=1234",
+        "game crash @80012345, ra=80054321",
+    ])
+    func raisesMessagesThatExplainAFreeze(text: String) throws {
+        #expect(try line(text, .info).level == .error)
+        #expect(try line("Loaded memory card", .info).level == .info)
+    }
+
     // MARK: - Limit
 
     @Test func countsRepeatedLinesInsteadOfLoggingThem() throws {
@@ -82,7 +92,22 @@ struct LibretroCoreLogTests {
         for number in 0..<10_000 {
             logged += limiter.accept(try line("info \(number)"), at: Double(number)).count
         }
-        #expect(logged <= CoreLogLimiter.maxLinesPerGame + 1)
+        #expect(logged <= CoreLogLimiter.maxLinesPerGame(for: .info) + 1)
+
+        // Late in a long game, the reason for a freeze still has to get through.
+        let error = try line("read failed", .error)
+        let crash = try line("game crash @80012345, ra=80054321")
+        #expect(limiter.accept(error, at: 10_001) == [error])
+        #expect(limiter.accept(crash, at: 10_002) == [crash])
+    }
+
+    @Test func errorsAreLimitedPerGameToo() throws {
+        var limiter = CoreLogLimiter()
+        var logged = 0
+        for number in 0..<10_000 {
+            logged += limiter.accept(try line("error \(number)", .error), at: Double(number)).count
+        }
+        #expect(logged <= CoreLogLimiter.maxLinesPerGame(for: .error) + 1)
     }
 
     @Test func startsOverInTheNextWindow() throws {

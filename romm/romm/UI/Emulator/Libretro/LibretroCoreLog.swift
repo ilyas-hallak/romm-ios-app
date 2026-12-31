@@ -17,8 +17,14 @@ nonisolated struct CoreLogLine: Equatable, Sendable {
     init?(level: Level, rawText: String) {
         let text = Self.shorteningPaths(in: rawText).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
-        self.level = level
+        self.level = Self.explainsAFrozenGame(text) ? max(level, .error) : level
         self.text = text
+    }
+
+    /// PCSX ReARMed writes these as info, but they are what a frozen game is
+    /// looked up for, so they get the room of an error.
+    private static func explainsAFrozenGame(_ text: String) -> Bool {
+        ["libcrypt", "game crash"].contains { text.localizedCaseInsensitiveContains($0) }
     }
 
     fileprivate init(level: Level, text: String) {
@@ -44,8 +50,11 @@ nonisolated struct CoreLogLine: Equatable, Sendable {
 /// every frame, and each logged line costs time while the game runs.
 nonisolated struct CoreLogLimiter {
     static let window: TimeInterval = 10
-    /// Half of what `LogStore` keeps, so one game cannot push out everything else.
-    static let maxLinesPerGame = 500
+    /// About half of what `LogStore` keeps, so one game cannot push out
+    /// everything else. The last 100 lines are kept free for errors.
+    static func maxLinesPerGame(for level: CoreLogLine.Level) -> Int {
+        level == .error ? 600 : 500
+    }
 
     /// Each level has room left once the ones below it have used theirs up.
     static func maxLines(for level: CoreLogLine.Level) -> Int {
@@ -70,12 +79,12 @@ nonisolated struct CoreLogLimiter {
         if windowStart.map({ now - $0 >= Self.window }) ?? true {
             windowStart = now
             passed = 0
-            if passedInGame < Self.maxLinesPerGame { output = summary() }
+            if passedInGame < Self.maxLinesPerGame(for: .info) { output = summary() }
         }
 
         if line == lastLine {
             repeats += 1
-        } else if passed < Self.maxLines(for: line.level), passedInGame < Self.maxLinesPerGame {
+        } else if passed < Self.maxLines(for: line.level), passedInGame < Self.maxLinesPerGame(for: line.level) {
             output += repeatSummary() + [line]
             lastLine = line
             passed += 1
