@@ -1,0 +1,16 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Opens the list of downloaded Game Boy games. A tap right after the start can
+# get lost, and the next one would then hit a game on the Home tab.
+- extendedWaitUntil:
+    visible: "Downloads"
+    timeout: 20000
+- repeat:
+    times: 5
+    while:
+      notVisible: ".* free"
+    commands:
+      - tapOn: "Downloads"
+      - waitForAnimationToEnd:
+          timeout: 2000
+- tapOn: "Game Boy|gb"  # without the server only the short name is known

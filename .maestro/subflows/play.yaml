@@ -1,0 +1,8 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Opens GAME, a downloaded game, in the native engine and waits for it to run.
+- runFlow: downloads.yaml
+- tapOn:
+    text: "Play"
+    below: "E2E ${GAME}"
+- runFlow: running.yaml

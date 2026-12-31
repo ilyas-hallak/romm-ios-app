@@ -1,0 +1,14 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Assigns the only game under Not Assigned to the server.
+- tapOn: "Not Assigned.*"
+- tapOn: "Assign"
+- extendedWaitUntil:
+    visible: "Assign to This Server.*"
+    timeout: 20000
+- tapOn:
+    text: "Assign"
+    index: 0
+- extendedWaitUntil:
+    visible: "Every game is assigned.*"
+    timeout: 10000

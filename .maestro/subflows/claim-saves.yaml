@@ -1,0 +1,10 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Answers the question the app asks once after the update. MINE is the button.
+- extendedWaitUntil:
+    visible: "Are These Your Saves.*"
+    timeout: 20000
+- tapOn: ${MINE}
+- extendedWaitUntil:
+    notVisible: "Are These Your Saves.*"
+    timeout: 10000

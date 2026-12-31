@@ -1,0 +1,13 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Starts GAME after it was played offline: the app has to ask which save counts.
+- runFlow: downloads.yaml
+- tapOn:
+    text: "Play"
+    below: "E2E ${GAME}"
+- extendedWaitUntil:
+    visible: ${KEEP}
+    timeout: 30000
+# The sheet still slides in, and the buttons are next to each other.
+- waitForAnimationToEnd:
+    timeout: 5000

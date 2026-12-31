@@ -1,0 +1,36 @@
+# One throwaway RomM server. servers.sh starts it twice, as two projects.
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+      MARIADB_DATABASE: romm
+      MARIADB_USER: romm
+      MARIADB_PASSWORD: ${E2E_DB_PASSWORD:?}
+    volumes: [db:/var/lib/mysql]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 2s
+      retries: 60
+  romm:
+    image: rommapp/romm:${E2E_VERSION:-5.5.2}
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DB_HOST: db
+      DB_NAME: romm
+      DB_USER: romm
+      DB_PASSWD: ${E2E_DB_PASSWORD:?}
+      ROMM_AUTH_SECRET_KEY: ${E2E_AUTH_KEY:?}
+    ports:
+      - 127.0.0.1:${E2E_PORT:?}:8080
+      # The same server under a second address.
+      - 127.0.0.1:${E2E_ALT_PORT:?}:8080
+    volumes:
+      - romm:/romm
+      - redis:/redis-data
+      - ${E2E_LIBRARY:?}:/romm/library:ro
+volumes:
+  db:
+  romm:
+  redis:

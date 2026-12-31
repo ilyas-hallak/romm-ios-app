@@ -1,0 +1,17 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Starts the app with the emulator and save sync switched on. The settings are
+# launch arguments, so they win over what is stored and nothing has to be tapped.
+# ENGINE is `native` or `web`, SYNC `YES` or `NO`. FOLDER is a bookmark of RetroArch's save folder.
+- evalScript: "${output.engine = typeof ENGINE == 'undefined' ? 'native' : ENGINE}"
+- evalScript: "${output.sync = typeof SYNC == 'undefined' ? 'YES' : SYNC}"
+- evalScript: "${output.folder = typeof FOLDER == 'undefined' ? 'none' : FOLDER}"
+- evalScript: "${output.apps = output.folder == 'none' ? '()' : '(retroarch)'}"
+- launchApp:
+    stopApp: true
+    arguments:
+      emulator.engine.preference: ${output.engine}
+      experimental_emulator_enabled: "YES"
+      cloud_save_sync_enabled: ${output.sync}
+      externalEmulator.configured: ${output.apps}
+      externalSaveFolder.retroarch: ${output.folder}

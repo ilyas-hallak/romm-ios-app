@@ -1,0 +1,15 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Plays GAME on the device although it is set to the web player, while the
+# server is off. Start the app with ENGINE `web` first.
+- runFlow: downloads.yaml
+- tapOn:
+    text: "Play"
+    below: "E2E ${GAME}"
+- extendedWaitUntil:
+    visible: "Play Offline"
+    timeout: 60000
+- tapOn: "Play Offline"
+- extendedWaitUntil:
+    visible: "Menu"
+    timeout: 20000

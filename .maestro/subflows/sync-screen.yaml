@@ -1,0 +1,9 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Opens Save Sync in the account sheet.
+- tapOn: "Home"
+- tapOn: "Account"
+- tapOn: "Save Sync"
+- extendedWaitUntil:
+    visible: "Sync Now|Not Available"
+    timeout: 60000

@@ -1,0 +1,31 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Downloads GAME, for example Alpha, from its page in the Platforms tab.
+# Home has a heading of the same name, and a tap on the tab right after the
+# start can get lost.
+- extendedWaitUntil:
+    visible: "Recently Added"
+    timeout: 20000
+- repeat:
+    times: 5
+    while:
+      visible: "Recently Added"
+    commands:
+      - tapOn:
+          text: "Platforms"
+          childOf: "Tab Bar"
+      - waitForAnimationToEnd:
+          timeout: 2000
+- tapOn: "Game Boy.*"
+# The list moves while it loads, and a tap would hit the game next to it.
+- extendedWaitUntil:
+    visible: "E2E ${GAME}"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "E2E ${GAME}"
+- extendedWaitUntil:
+    visible: "Download"
+    timeout: 20000
+- assertVisible: "E2E ${GAME}"
+- tapOn: "Download"

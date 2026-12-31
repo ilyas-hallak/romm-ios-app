@@ -1,0 +1,15 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Logs out. CHOICE is the button to press in the dialog.
+- runFlow: home.yaml
+- tapOn: "Account"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Logout"
+    centerElement: true
+- tapOn: "Logout"
+- extendedWaitUntil:
+    visible: "Cancel"
+    timeout: 15000
+- takeScreenshot: log-out
+- tapOn: ${CHOICE}

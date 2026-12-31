@@ -1,0 +1,6 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Plays GAME, a downloaded game, in the web player and presses A twice.
+# Start the app with ENGINE `web` first.
+- runFlow: web-open.yaml
+- runFlow: web-start.yaml

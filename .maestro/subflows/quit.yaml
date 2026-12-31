@@ -1,0 +1,10 @@
+appId: de.ilyashallak.rommanagerplus
+---
+# Leaves the native engine, which writes the battery save and uploads it.
+- tapOn: "Menu"
+- tapOn: "Quit"
+- assertVisible: "Quit Game\\?"
+- tapOn: "Quit"
+- extendedWaitUntil:
+    visible: "Play"
+    timeout: 15000
