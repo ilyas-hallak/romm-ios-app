@@ -220,9 +220,8 @@ class RommAPIClient: PRommAPIClient {
         do {
             return try JSONDecoder().decode(responseType, from: data)
         } catch {
-            let responsePreview = String(data: data.prefix(200), encoding: .utf8) ?? "Binary data"
             logger.error("Decoding error for \(responseType) at path \(path): \(error)")
-            logger.error("Response data preview: \(responsePreview)")
+            logger.error("Response was: \(ResponseSummary.describe(data))")
             throw APIClientError.decodingError(error)
         }
     }
