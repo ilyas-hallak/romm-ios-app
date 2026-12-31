@@ -16,6 +16,9 @@ final class RommTVAppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        #if REMOTE_LOGS
+        RemoteLogLifecycle.start()
+        #endif
         Task { @MainActor in
             await TVDependencies.shared.downloadQueueManager.resumeInterruptedJobs()
         }

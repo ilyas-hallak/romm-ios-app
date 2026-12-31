@@ -29,6 +29,14 @@ struct TVAboutView: View {
                 TVSettingsInfoRow(title: "Version", value: serverVersion ?? "Checking…")
             }
 
+            #if REMOTE_LOGS
+            TVSettingsSection(footer: "Test builds only. Logs go to the server this build was made with.") {
+                RemoteLogStatusReader { status in
+                    TVSettingsInfoRow(title: "Log Server", value: status)
+                }
+            }
+            #endif
+
             TVSettingsSection {
                 TVSettingsLinkRow(title: "Licenses") {
                     TVLicensesView()
