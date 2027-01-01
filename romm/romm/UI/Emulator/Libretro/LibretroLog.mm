@@ -6,7 +6,8 @@
 
 #import <stdarg.h>
 #import <stdio.h>
-#import <string.h>
+
+static LibretroLogSink gSink = NULL;
 
 /// Der Funktionspointer, den der Core aufruft. Muss C-variadisch sein.
 static void libretroLogPrintf(enum retro_log_level level, const char *fmt, ...)
@@ -25,25 +26,14 @@ static void libretroLogPrintf(enum retro_log_level level, const char *fmt, ...)
     vsnprintf(message, sizeof(message), fmt, args);
     va_end(args);
 
-    const char *label = "?";
-    switch (level) {
-        case RETRO_LOG_DEBUG: label = "debug"; break;
-        case RETRO_LOG_INFO:  label = "info";  break;
-        case RETRO_LOG_WARN:  label = "warn";  break;
-        case RETRO_LOG_ERROR: label = "error"; break;
-        default: break;
-    }
-
-    // Die Cores haengen ihr eigenes "\n" an; wir ergaenzen es nur, wenn es fehlt,
-    // damit die Zeilen im Konsolen-Log nicht verkleben.
-    size_t length = strlen(message);
-    const char *terminator = (length > 0 && message[length - 1] == '\n') ? "" : "\n";
-    printf("[Core:%s] %s%s", label, message, terminator);
+    LibretroLogSink sink = gSink;
+    if (sink != NULL) { sink((int)level, message); }
 }
 
-bool libretroInstallLogInterface(void *data)
+bool libretroInstallLogInterface(void *data, LibretroLogSink sink)
 {
     if (data == NULL) { return false; }
+    gSink = sink;
     ((struct retro_log_callback *)data)->log = libretroLogPrintf;
     return true;
 }

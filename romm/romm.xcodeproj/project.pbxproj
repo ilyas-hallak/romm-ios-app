@@ -390,6 +390,7 @@
 				"UI/Emulator/Libretro/LibretroAspectRatio+UI.swift",
 				UI/Emulator/Libretro/LibretroControllerInput.swift,
 				UI/Emulator/Libretro/LibretroControls.xcassets,
+				UI/Emulator/Libretro/LibretroCoreLog.swift,
 				UI/Emulator/Libretro/LibretroCoreLocator.swift,
 				UI/Emulator/Libretro/LibretroDiscDrive.swift,
 				UI/Emulator/Libretro/LibretroDisplayAspect.swift,

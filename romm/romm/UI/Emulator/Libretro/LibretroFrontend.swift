@@ -353,7 +353,7 @@ final class LibretroFrontend {
 
     // MARK: - Public API
 
-    enum FrontendError: LocalizedError {
+    nonisolated enum FrontendError: LocalizedError {
         case dylibNotFound(String)
         case symbolMissing(String)
         case loadGameFailed
@@ -368,9 +368,9 @@ final class LibretroFrontend {
 
         var diagnosticDescription: String {
             switch self {
-            case .dylibNotFound(let path): return "Dylib nicht gefunden: \(path)"
-            case .symbolMissing(let name): return "Libretro-Symbol fehlt: \(name)"
-            case .loadGameFailed: return "retro_load_game ist fehlgeschlagen."
+            case .dylibNotFound(let path): return "dylib not found: \(CoreLogLine.shorteningPaths(in: path))"
+            case .symbolMissing(let name): return "symbol missing: \(name)"
+            case .loadGameFailed: return "retro_load_game failed"
             }
         }
     }
@@ -390,6 +390,7 @@ final class LibretroFrontend {
         portDevice: UInt32
     ) throws {
         activeCore = core
+        LibretroCoreLog.start()
         guard FileManager.default.fileExists(atPath: corePath) else {
             throw FrontendError.dylibNotFound(corePath)
         }
@@ -687,6 +688,7 @@ final class LibretroFrontend {
         sramURL = nil
         retro_unload_game?()
         retro_deinit?()
+        LibretroCoreLog.finish()
         // Muss VOR dem dlclose laufen: der Teardown verwirft den gemerkten
         // context_reset/context_destroy des Cores, der sonst als Dangling
         // Pointer in die gleich entladene Dylib zeigen würde. Gibt zusätzlich

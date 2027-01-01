@@ -14,12 +14,12 @@ extension LibretroFrontend {
     func loadSRAMFromDisk() {
         guard let url = sramURL, let buf = sramBuffer() else { return }
         guard let data = try? Data(contentsOf: url) else {
-            print("[Libretro] SRAM: no existing file at \(url.lastPathComponent), starting blank (\(buf.count) bytes)")
+            Logger.emulator.info("memory card: no file yet, starting blank (\(buf.count) bytes)")
             return
         }
         let n = min(data.count, buf.count)
         data.copyBytes(to: buf.bindMemory(to: UInt8.self).baseAddress!, count: n)
-        print("[Libretro] SRAM: loaded \(n) bytes from \(url.lastPathComponent)")
+        Logger.emulator.info("memory card: loaded \(n) bytes")
     }
 
     func writeSRAMToDisk() {
@@ -27,9 +27,9 @@ extension LibretroFrontend {
         let data = Data(bytes: buf.baseAddress!, count: buf.count)
         do {
             try data.write(to: url, options: .atomic)
-            print("[Libretro] SRAM: wrote \(data.count) bytes to \(url.lastPathComponent)")
+            Logger.emulator.info("memory card: wrote \(data.count) bytes")
         } catch {
-            print("[Libretro] SRAM: write failed: \(error)")
+            Logger.emulator.error("memory card: write failed: \(error.emulatorLogText)")
         }
     }
 }

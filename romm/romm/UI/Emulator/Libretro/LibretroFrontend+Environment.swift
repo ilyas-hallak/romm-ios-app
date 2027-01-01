@@ -151,7 +151,7 @@ extension LibretroFrontend {
             // nicht gegen NULL und ruft ihn noch in retro_init auf — das killt
             // den Prozess. Siehe LibretroLog.h. Die struct wird in ObjC++
             // befuellt, weil retro_log_printf_t C-variadisch ist.
-            return libretroInstallLogInterface(data)
+            return libretroInstallLogInterface(data, libretroCoreDidLog)
 
         case LibretroABI.ENVIRONMENT_GET_VARIABLE_UPDATE:
             data?.assumingMemoryBound(to: Bool.self).pointee = false

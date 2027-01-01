@@ -326,7 +326,6 @@ final class LibretroSession: NSObject {
             do {
                 try self.loadState(slot: slot)
             } catch {
-                print("[Libretro] resume from slot \(slot) failed: \(error.localizedDescription)")
                 if let error = error as? LibretroDiscError {
                     self.onNotice?(error.localizedDescription)
                 }
@@ -429,8 +428,7 @@ final class LibretroSession: NSObject {
             let systemDirURL = libretroSystemDirectory()
             let systemDir = systemDirURL.path
             let saveDir = libretroSaveDirectory().path
-            print("[Libretro] core=\(corePath)")
-            print("[Libretro] system=\(systemDir) save=\(saveDir)")
+            Logger.emulator.info("\(core.rawValue): starting")
 
             // PPSSPP reads its runtime assets from <systemDir>/PPSSPP/ and only
             // warns when they are absent. They ship in the app bundle, so put
@@ -499,11 +497,8 @@ final class LibretroSession: NSObject {
 
             switchPadToAnalogIfNeeded()
             frontend.startRunLoop()
-        } catch let error as LibretroFrontend.FrontendError {
-            print("[Libretro] start failed: \(error.diagnosticDescription)")
-            viewController.showError(error.localizedDescription)
         } catch {
-            print("[Libretro] start failed: \(error.localizedDescription)")
+            logFailure(of: "start", error)
             viewController.showError(error.localizedDescription)
         }
     }
@@ -734,30 +729,48 @@ final class LibretroSession: NSObject {
     }
 
     func saveState(slot: Int) throws {
-        guard let data = frontend.saveStateData() else {
-            throw LibretroFrontend.FrontendError.symbolMissing("retro_serialize")
+        try loggingFailure(of: "saving slot \(slot)") {
+            guard let data = frontend.saveStateData() else {
+                throw LibretroFrontend.FrontendError.symbolMissing("retro_serialize")
+            }
+            try saveStates.backupSlotForUndoSave(romId: romId, slot: slot)
+            try saveStates.writeState(romId: romId, slot: slot, data: data)
+            let thumb = viewController.videoView.snapshot()?.pngData()
+            if let thumb {
+                try saveStates.writeThumbnail(romId: romId, slot: slot, data: thumb)
+            }
+            cloudSync?.pushState(slot: slot)
         }
-        try saveStates.backupSlotForUndoSave(romId: romId, slot: slot)
-        try saveStates.writeState(romId: romId, slot: slot, data: data)
-        let thumb = viewController.videoView.snapshot()?.pngData()
-        if let thumb {
-            try saveStates.writeThumbnail(romId: romId, slot: slot, data: thumb)
-        }
-        cloudSync?.pushState(slot: slot)
     }
 
     func loadState(slot: Int) throws {
-        guard let data = try saveStates.readState(romId: romId, slot: slot) else { return }
-        let snapshot = frontend.saveStateData()
-        let thumb = viewController.videoView.snapshot()?.pngData()
-        try apply(state: data, fallback: snapshot)
-        if let snapshot {
-            try saveStates.writeUndoLoadSnapshot(romId: romId, stateData: snapshot, thumbnailData: thumb)
+        try loggingFailure(of: "loading slot \(slot)") {
+            guard let data = try saveStates.readState(romId: romId, slot: slot) else { return }
+            let snapshot = frontend.saveStateData()
+            let thumb = viewController.videoView.snapshot()?.pngData()
+            try apply(state: data, fallback: snapshot)
+            if let snapshot {
+                try saveStates.writeUndoLoadSnapshot(romId: romId, stateData: snapshot, thumbnailData: thumb)
+            }
+            pendingResumeSlot = nil
+            switchPadToAnalogIfNeeded()
+            // Discard audio queued before the jump so sound doesn't trail the picture.
+            frontend.flushAudio()
         }
-        pendingResumeSlot = nil
-        switchPadToAnalogIfNeeded()
-        // Discard audio queued before the jump so sound doesn't trail the picture.
-        frontend.flushAudio()
+    }
+
+    /// Callers only tell the player, so the log entry is written here.
+    private func loggingFailure(of action: String, _ work: () throws -> Void) throws {
+        do {
+            try work()
+        } catch {
+            logFailure(of: action, error)
+            throw error
+        }
+    }
+
+    private func logFailure(of action: String, _ error: Error) {
+        Logger.emulator.error("\(core.rawValue): \(action) failed: \(error.emulatorLogText)")
     }
 
     func undoSave(slot: Int) throws {
@@ -1296,7 +1309,7 @@ extension LibretroSession: PControllerHotkeyActions {
             try saveState(slot: mostRecentSlot)
             onHotkeyFeedback?(.saved)
         } catch {
-            print("[Libretro] quick save failed: \(error.localizedDescription)")
+            // Already logged by `saveState`.
         }
     }
 
@@ -1309,7 +1322,7 @@ extension LibretroSession: PControllerHotkeyActions {
             try loadState(slot: mostRecentSlot)
             onHotkeyFeedback?(.loaded)
         } catch {
-            print("[Libretro] quick load failed: \(error.localizedDescription)")
+            // Already logged by `loadState`.
         }
     }
 
