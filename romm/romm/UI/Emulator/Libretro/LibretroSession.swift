@@ -770,8 +770,7 @@ final class LibretroSession: NSObject {
     }
 
     private func logFailure(of action: String, _ error: Error) {
-        let reason = (error as? LibretroFrontend.FrontendError)?.diagnosticDescription ?? error.localizedDescription
-        Logger.emulator.error("\(core.rawValue): \(action) failed: \(reason)")
+        Logger.emulator.error("\(core.rawValue): \(action) failed: \(error.emulatorLogText)")
     }
 
     func undoSave(slot: Int) throws {

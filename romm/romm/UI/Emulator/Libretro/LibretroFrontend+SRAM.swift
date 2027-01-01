@@ -29,7 +29,7 @@ extension LibretroFrontend {
             try data.write(to: url, options: .atomic)
             Logger.emulator.info("memory card: wrote \(data.count) bytes")
         } catch {
-            Logger.emulator.error("memory card: write failed: \(error.localizedDescription)")
+            Logger.emulator.error("memory card: write failed: \(error.emulatorLogText)")
         }
     }
 }

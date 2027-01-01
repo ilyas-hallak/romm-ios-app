@@ -14,33 +14,34 @@ nonisolated struct CoreLogLine: Equatable, Sendable {
     let text: String
 
     /// Nil for a line without text.
-    init?(level: Level, rawText: String) {
-        let text = Self.shorteningPaths(in: rawText).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        self.level = Self.explainsAFrozenGame(text) ? max(level, .error) : level
-        self.text = text
+    init?(level: Level, text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        self.init(level: level, trimmedText: trimmed)
+    }
+
+    fileprivate init(level: Level, trimmedText: String) {
+        self.level = level
+        text = trimmedText
     }
 
     /// PCSX ReARMed writes these as info, but they are what a frozen game is
     /// looked up for, so they get the room of an error.
-    private static func explainsAFrozenGame(_ text: String) -> Bool {
-        ["libcrypt", "game crash"].contains { text.localizedCaseInsensitiveContains($0) }
-    }
-
-    fileprivate init(level: Level, text: String) {
-        self.level = level
-        self.text = text
+    static func level(reported: Int32, message: UnsafePointer<CChar>) -> Level {
+        if strstr(message, "LibCrypt") != nil || strstr(message, "game crash") != nil { return .error }
+        return Level(rawValue: reported) ?? .info
     }
 
     /// Turns a path into `<file>.cue`, so neither folders nor game names are
     /// logged. A name without an extension stays. Names may contain spaces, so
-    /// text between two paths in one line can be lost as well.
+    /// text after a path, or between two of them, can be lost as well.
     static func shorteningPaths(in text: String) -> String {
-        let character = #"(?:[^/:"'\n]|(?<=\w)'(?=\w))"#
-        let folders = #"(?<=^|[\s"'<(\[=:,])/(?:\#(character)*/)+"#
+        guard text.contains("/") else { return text }
+        let folders = #"(?<=^|[\s"'<(\[=:,])/(?:[^/:"\n]*/)+"#
+        let fileExtension = #"(\.(?:[A-Za-z][A-Za-z0-9]{0,3}|[0-9]{1,2}[A-Za-z]))\b"#
         return text
             .replacingOccurrences(
-                of: folders + #"\#(character)*?(\.[A-Za-z0-9]{1,4})\b"#, with: "<file>$1", options: .regularExpression
+                of: folders + #"[^/:"\n]*"# + fileExtension, with: "<file>$1", options: .regularExpression
             )
             .replacingOccurrences(of: folders, with: "", options: .regularExpression)
     }
@@ -100,7 +101,7 @@ nonisolated struct CoreLogLimiter {
     mutating func summary() -> [CoreLogLine] {
         var output = repeatSummary()
         if dropped > 0 {
-            output.append(CoreLogLine(level: highestDroppedLevel, text: "\(dropped) more lines left out"))
+            output.append(CoreLogLine(level: highestDroppedLevel, trimmedText: "\(dropped) more lines left out"))
             dropped = 0
             highestDroppedLevel = .info
         }
@@ -110,7 +111,7 @@ nonisolated struct CoreLogLimiter {
     private mutating func repeatSummary() -> [CoreLogLine] {
         guard repeats > 0, let lastLine else { return [] }
         defer { repeats = 0 }
-        return [CoreLogLine(level: lastLine.level, text: "repeated \(repeats) times: \(lastLine.text)")]
+        return [CoreLogLine(level: lastLine.level, trimmedText: "repeated \(repeats) times: \(lastLine.text)")]
     }
 }
 
@@ -131,8 +132,12 @@ nonisolated enum LibretroCoreLog {
     }
 
     static func receive(level: Int32, message: UnsafePointer<CChar>?) {
-        guard let message,
-              let line = CoreLogLine(level: .init(rawValue: level) ?? .info, rawText: String(cString: message))
+        guard let message else { return }
+        // Checked first, unwanted lines must cost next to nothing in a frame
+        // and must not use up the limit.
+        let level = CoreLogLine.level(reported: level, message: message)
+        guard state.withLock({ $0.recordedLevels.contains(level.logLevel) }),
+              let line = CoreLogLine(level: level, text: String(cString: message))
         else { return }
         let now = ProcessInfo.processInfo.systemUptime
         write { $0.accept(line, at: now) }
@@ -146,14 +151,10 @@ nonisolated enum LibretroCoreLog {
     /// The core runs on the main thread and may hang there. So this neither
     /// waits nor goes through `Logger`, or its last lines would never arrive.
     private static func write(_ next: @Sendable (inout CoreLogLimiter) -> [CoreLogLine]) {
-        let entries = state.withLock { state in
-            next(&state.limiter)
-                .filter { state.recordedLevels.contains($0.level.logLevel) }
-                .map { entry(for: $0) }
-        }
+        let entries = state.withLock { next(&$0.limiter) }.map(entry)
         guard !entries.isEmpty else { return }
         for entry in entries {
-            osLog.log(level: entry.level.rawValue >= LogLevel.warning.rawValue ? .error : .info, "\(entry.message)")
+            osLog.log(level: entry.level.rawValue >= LogLevel.warning.rawValue ? .error : .info, "\(entry.message, privacy: .public)")
         }
         Task.detached {
             for entry in entries { await LogStore.shared.addEntry(entry) }
@@ -167,7 +168,7 @@ nonisolated enum LibretroCoreLog {
 
     private static func entry(for line: CoreLogLine) -> LogEntry {
         LogEntry(
-            level: line.level.logLevel, category: .emulator, message: "core: \(line.text)",
+            level: line.level.logLevel, category: .emulator, message: "core: \(CoreLogLine.shorteningPaths(in: line.text))",
             file: #fileID, function: #function, line: #line
         )
     }
@@ -181,6 +182,16 @@ private nonisolated extension CoreLogLine.Level {
         case .warning: .warning
         case .error: .error
         }
+    }
+}
+
+nonisolated extension Error {
+    /// For the log. The text of a file error names the file, and so the game.
+    var emulatorLogText: String {
+        if let error = self as? LibretroFrontend.FrontendError { return error.diagnosticDescription }
+        let error = self as NSError
+        let isFileError = [NSCocoaErrorDomain, NSPOSIXErrorDomain].contains(error.domain)
+        return isFileError ? "\(error.domain) \(error.code)" : error.localizedDescription
     }
 }
 

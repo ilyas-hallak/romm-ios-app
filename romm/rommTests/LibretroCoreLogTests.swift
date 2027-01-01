@@ -1,10 +1,11 @@
+import Foundation
 import Testing
 @testable import romm
 
 struct LibretroCoreLogTests {
 
     private func line(_ text: String, _ level: CoreLogLine.Level = .info) throws -> CoreLogLine {
-        try #require(CoreLogLine(level: level, rawText: text))
+        try #require(CoreLogLine(level: level, text: text))
     }
 
     // MARK: - Text
@@ -13,20 +14,23 @@ struct LibretroCoreLogTests {
         ("Loaded /var/mobile/Containers/Data/game.cue.", "Loaded <file>.cue."),
         ("Loaded '/Users/someone/My Games/Some Game (Europe).cue'", "Loaded '<file>.cue'"),
         ("/Users/someone/Bob's Games/Bob's Game.cue: I/O error", "<file>.cue: I/O error"),
+        ("Loaded /var/x/Saga Vol.2 Final Chapter.cue", "Loaded <file>.cue"),
+        ("Loaded /var/x/Rock 'n' Roll Racing.sfc", "Loaded <file>.sfc"),
+        ("Loaded '/var/x/Rock 'n' Roll.7z', 3.5 MB", "Loaded '<file>.7z', 3.5 MB"),
         ("open file:///var/mobile/x.sbi", "open file:<file>.sbi"),
         ("path=/Users/someone/x.bin", "path=<file>.bin"),
         ("two /Users/someone/a.cue /Users/someone/b.bin", "two <file>.bin"),
         ("missing /Users/someone/system", "missing system"),
         ("Error loading pcsx_rearmed_libretro_tvos", "Error loading pcsx_rearmed_libretro_tvos"),
         ("read/write error, 3 / 4 done", "read/write error, 3 / 4 done"),
-        ("game crash @80012345, ra=80054321\n", "game crash @80012345, ra=80054321"),
+        ("game crash @80012345, ra=80054321", "game crash @80012345, ra=80054321"),
     ])
     func removesFoldersAndFileNames(raw: String, expected: String) throws {
-        #expect(try line(raw).text == expected)
+        #expect(CoreLogLine.shorteningPaths(in: raw) == expected)
     }
 
     @Test func ignoresEmptyLines() {
-        #expect(CoreLogLine(level: .info, rawText: " \n") == nil)
+        #expect(CoreLogLine(level: .info, text: " \n") == nil)
     }
 
     @Test(arguments: [
@@ -35,8 +39,15 @@ struct LibretroCoreLogTests {
         "game crash @80012345, ra=80054321",
     ])
     func raisesMessagesThatExplainAFreeze(text: String) throws {
-        #expect(try line(text, .info).level == .error)
-        #expect(try line("Loaded memory card", .info).level == .info)
+        #expect(CoreLogLine.level(reported: 1, message: text) == .error)
+        #expect(CoreLogLine.level(reported: 1, message: "Loaded memory card") == .info)
+    }
+
+    @Test func fileErrorsDoNotNameTheGame() {
+        let url = URL(fileURLWithPath: "/missing/Some Game (Europe).srm")
+        let error = #expect(throws: (any Error).self) { try Data().write(to: url) }
+        #expect(error?.emulatorLogText.contains("Some Game") == false)
+        #expect(error?.emulatorLogText.contains(NSCocoaErrorDomain) == true)
     }
 
     // MARK: - Limit
@@ -96,7 +107,7 @@ struct LibretroCoreLogTests {
 
         // Late in a long game, the reason for a freeze still has to get through.
         let error = try line("read failed", .error)
-        let crash = try line("game crash @80012345, ra=80054321")
+        let crash = try line("game crash @80012345, ra=80054321", .error)
         #expect(limiter.accept(error, at: 10_001) == [error])
         #expect(limiter.accept(crash, at: 10_002) == [crash])
     }

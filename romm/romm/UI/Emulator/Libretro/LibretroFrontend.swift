@@ -353,7 +353,7 @@ final class LibretroFrontend {
 
     // MARK: - Public API
 
-    enum FrontendError: LocalizedError {
+    nonisolated enum FrontendError: LocalizedError {
         case dylibNotFound(String)
         case symbolMissing(String)
         case loadGameFailed
